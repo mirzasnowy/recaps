@@ -1,0 +1,44 @@
+# Secret & environment
+.env
+.env.*
+!.env.example
+!.env.web.example
+!.env.db.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / Next.js / extension
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Model & data lokal (diunduh/dihasilkan, bukan source)
+models/
+*.onnx
+*.bin
+data/
+backups/
+*.dump
+
+# Audio & rekaman uji (jangan commit data rapat)
+*.wav
+*.mp3
+*.m4a
+*.webm
+!eval/**/*.md
+
+# Editor & OS
+.vscode/
+.idea/
+.DS_Store
+*.log
