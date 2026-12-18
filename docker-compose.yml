@@ -1,0 +1,125 @@
+# Produksi: satu VPS, Docker Compose (brief Bagian 15.2).
+# Hanya Caddy yang publish port (80/443). Postgres/Redis/API/stream/web
+# hanya terjangkau lewat jaringan internal Compose.
+# Image ditarik dari GHCR; TAG diisi CD (sha commit / tag rilis).
+# Di dalam jaringan Compose host DB = postgres, host Redis = redis
+# (bukan localhost) — sesuaikan DATABASE_URL/REDIS_URL di .env server.
+services:
+  caddy:
+    image: caddy:2
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      # Domain publik, mis. recaps.example -> ganti domain aslimu di .env
+      RECAPS_DOMAIN: ${RECAPS_DOMAIN:-recaps.example}
+    depends_on: [api, stream, web]
+    restart: unless-stopped
+  migrate:
+    # Sekali jalan: alembic upgrade head sebelum api/stream/worker start.
+    image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
+    command: alembic upgrade head
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+  api:
+    image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 1g
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+  stream:
+    image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
+    command: uvicorn app.stream:app --host 0.0.0.0 --port 8001
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 3g
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://localhost:8001/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+  worker:
+    image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
+    command: rq worker default --url redis://redis:6379/0
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    mem_limit: 3g
+  web:
+    image: ghcr.io/mirzasnowy/recaps-web:${TAG:-latest}
+    env_file: .env.web
+    depends_on: [api]
+    restart: unless-stopped
+    mem_limit: 512m
+  postgres:
+    image: pgvector/pgvector:pg16
+    env_file: .env.db
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U recaps']
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+  redis:
+    image: redis:7
+    command: redis-server --appendonly yes
+    volumes: ['redisdata:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+  backup:
+    # Opsional: docker compose --profile backup run --rm backup
+    # (jadwal harian tetap lewat cron host, lihat scripts/backup.sh).
+    profiles: ['backup']
+    image: pgvector/pgvector:pg16
+    env_file: .env.db
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ['/bin/bash', '/usr/local/bin/backup.sh']
+    restart: 'no'
+volumes:
+  caddy_data:
+  caddy_config:
+  pgdata:
+  redisdata:

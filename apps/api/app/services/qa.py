@@ -1,0 +1,306 @@
+"""Tanya jawab RAG dengan sitasi tervalidasi (Bagian 9.6 dan 9.7)."""
+
+import re
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import Meeting, QaLog, TranscriptSegment, User
+from app.observability import (
+    get_logger,
+    llm_cost_usd_total,
+    llm_tokens_total,
+    qa_stage_seconds,
+)
+from app.services import prices, quota
+from app.services.embed import get_embedder
+from app.services.llm import get_llm_client, llm_model_name
+from app.services.llm.base import LlmUnavailable
+from app.services.prompts import QA_SYSTEM_PROMPT, REFUSAL
+from app.services.retrieval import search_documents, search_transcript
+from app.services.summary import estimate_tokens
+
+log = get_logger("recaps.qa")
+
+CONTEXT_TOKEN_BUDGET = 6000
+LIVE_CONTEXT_CHARS = 9000  # ~3000 token transkrip terakhir
+_CITATION_RE = re.compile(r"\[([TKL]\d+)\]")
+_PARTIAL_CITATION_RE = re.compile(r"\[[TKL]?\d*$")
+
+
+@dataclass
+class ContextBlock:
+    ref: str
+    kind: str  # transcript | document | live
+    text: str
+    score: float
+    citation: dict = field(default_factory=dict)
+
+
+def parse_citations(answer: str) -> list[str]:
+    return _CITATION_RE.findall(answer)
+
+
+class CitationSanitizer:
+    """Saring sitasi saat streaming: rujukan yang tidak ada di konteks dibuang,
+    termasuk yang terpotong di batas chunk."""
+
+    def __init__(self, valid_refs: set[str]):
+        self.valid_refs = valid_refs
+        self.buffer = ""
+        self.found: list[str] = []
+
+    def _process(self, text: str) -> str:
+        def replace(match: re.Match) -> str:
+            ref = match.group(1)
+            if ref in self.valid_refs:
+                if ref not in self.found:
+                    self.found.append(ref)
+                return match.group(0)
+            return ""
+
+        return _CITATION_RE.sub(replace, text)
+
+    def feed(self, chunk: str) -> str:
+        self.buffer += chunk
+        partial = _PARTIAL_CITATION_RE.search(self.buffer)
+        if partial:
+            head, self.buffer = self.buffer[: partial.start()], self.buffer[partial.start() :]
+        else:
+            head, self.buffer = self.buffer, ""
+        return self._process(head)
+
+    def flush(self) -> str:
+        tail, self.buffer = self.buffer, ""
+        return self._process(tail)
+
+
+def _fmt_ms(ms: int) -> str:
+    minutes, seconds = divmod(ms // 1000, 60)
+    return f"{minutes:02d}:{seconds:02d}"
+
+
+def build_context(
+    db: Session,
+    user: User,
+    meeting: Meeting | None,
+    question: str,
+    use_kb: bool,
+    mode: str,
+) -> tuple[list[ContextBlock], dict]:
+    timings: dict[str, int] = {}
+    started = time.perf_counter()
+    query_vec = get_embedder().embed_query(question)
+    timings["embed"] = int((time.perf_counter() - started) * 1000)
+
+    retrieve_started = time.perf_counter()
+    blocks: list[ContextBlock] = []
+    candidates: list[ContextBlock] = []
+
+    if meeting is not None and mode == "live":
+        segments = db.execute(
+            select(TranscriptSegment)
+            .where(
+                TranscriptSegment.meeting_id == meeting.id,
+                TranscriptSegment.user_id == user.id,
+            )
+            .order_by(TranscriptSegment.idx.desc())
+            .limit(200)
+        ).scalars().all()
+        picked: list[TranscriptSegment] = []
+        chars = 0
+        for seg in segments:
+            if chars + len(seg.text) > LIVE_CONTEXT_CHARS and picked:
+                break
+            picked.append(seg)
+            chars += len(seg.text)
+        for i, seg in enumerate(reversed(picked), start=1):
+            ref = f"L{i}"
+            blocks.append(
+                ContextBlock(
+                    ref=ref,
+                    kind="live",
+                    text=f"[{ref}] ({_fmt_ms(seg.start_ms)}-{_fmt_ms(seg.end_ms)}) {seg.text}",
+                    score=1.0,
+                    citation={
+                        "ref": ref,
+                        "type": "live",
+                        "start_ms": seg.start_ms,
+                        "end_ms": seg.end_ms,
+                    },
+                )
+            )
+    elif meeting is not None:
+        for item in search_transcript(db, user.id, meeting.id, query_vec, limit=6):
+            candidates.append(
+                ContextBlock(
+                    ref="",
+                    kind="transcript",
+                    text=item.text,
+                    score=item.score,
+                    citation={
+                        "type": "transcript",
+                        "start_ms": item.start_ms,
+                        "end_ms": item.end_ms,
+                    },
+                )
+            )
+
+    if use_kb or meeting is None:
+        for item in search_documents(db, user.id, query_vec, limit=4):
+            label = item.filename or "dokumen"
+            if item.page:
+                label = f"{label}, hal {item.page}"
+            candidates.append(
+                ContextBlock(
+                    ref="",
+                    kind="document",
+                    text=f"({label}) {item.text}",
+                    score=item.score,
+                    citation={
+                        "type": "document",
+                        "document_id": str(item.document_id),
+                        "filename": item.filename,
+                        "page": item.page,
+                    },
+                )
+            )
+
+    timings["retrieve"] = int((time.perf_counter() - retrieve_started) * 1000)
+
+    # Ambang penolakan untuk fallback ekstraktif: bukti terlalu lemah = menolak.
+    is_extractive = llm_model_name("qa") == "extractive-fallback"
+    if (
+        is_extractive and candidates and not blocks
+        and max(c.score for c in candidates) < get_settings().retrieval_min_score
+    ):
+        candidates = []
+
+    # Anggaran token: buang blok skor terendah lebih dulu.
+    budget = CONTEXT_TOKEN_BUDGET - sum(estimate_tokens(b.text) for b in blocks)
+    counters = {"transcript": 0, "document": 0}
+    prefixes = {"transcript": "T", "document": "K"}
+    for candidate in sorted(candidates, key=lambda c: c.score, reverse=True):
+        cost = estimate_tokens(candidate.text)
+        if cost > budget and blocks:
+            continue
+        budget -= cost
+        counters[candidate.kind] += 1
+        ref = f"{prefixes[candidate.kind]}{counters[candidate.kind]}"
+        candidate.ref = ref
+        candidate.citation = {"ref": ref, **candidate.citation}
+        if candidate.kind == "transcript":
+            start_ms = candidate.citation["start_ms"]
+            end_ms = candidate.citation["end_ms"]
+            candidate.text = (
+                f"[{ref}] ({_fmt_ms(start_ms)}-{_fmt_ms(end_ms)}) {candidate.text}"
+            )
+        else:
+            candidate.text = f"[{ref}] {candidate.text}"
+        blocks.append(candidate)
+    return blocks, timings
+
+
+def ask_stream(
+    db: Session,
+    user: User,
+    meeting: Meeting | None,
+    question: str,
+    use_kb: bool,
+    mode: str,
+) -> Iterator[tuple[str, dict]]:
+    """Hasilkan event SSE (token/citations/done/error) sesuai kontrak 7."""
+    total_started = time.perf_counter()
+    blocks, timings = build_context(db, user, meeting, question, use_kb, mode)
+    model = llm_model_name("qa")
+    answer_parts: list[str] = []
+    citations: list[dict] = []
+    error_code: str | None = None
+
+    if not blocks:
+        timings["llm_first_token"] = 0
+        answer_parts.append(REFUSAL)
+        yield "token", {"t": REFUSAL}
+    else:
+        context_text = "\n".join(b.text for b in blocks)
+        user_content = (
+            f"PROFIL PENGGUNA:\n{user.profile_text or '-'}\n\n"
+            f"KONTEKS:\n{context_text}\n\n"
+            f"PERTANYAAN:\n{question}"
+        )
+        messages = [
+            {"role": "system", "content": QA_SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ]
+        client = get_llm_client()
+        sanitizer = CitationSanitizer({b.ref for b in blocks})
+        first_token_at: float | None = None
+        try:
+            for raw_chunk in client.stream(
+                messages, model=model, max_tokens=1200, temperature=0.2
+            ):
+                if first_token_at is None:
+                    first_token_at = time.perf_counter()
+                clean = sanitizer.feed(raw_chunk)
+                if clean:
+                    answer_parts.append(clean)
+                    yield "token", {"t": clean}
+            tail = sanitizer.flush()
+            if tail:
+                answer_parts.append(tail)
+                yield "token", {"t": tail}
+        except LlmUnavailable:
+            error_code = "llm_unavailable"
+            timings["llm_first_token"] = (
+                int((first_token_at - total_started) * 1000) if first_token_at else 0
+            )
+            yield "error", {"code": "llm_unavailable",
+                            "message": "Penyedia AI sedang tidak tersedia."}
+        else:
+            timings["llm_first_token"] = (
+                int((first_token_at - total_started) * 1000) if first_token_at else 0
+            )
+            by_ref = {b.ref: b for b in blocks}
+            citations = [by_ref[ref].citation for ref in sanitizer.found if ref in by_ref]
+            # Catat pemakaian token LLM.
+            in_tok, out_tok = getattr(client, "last_usage", (0, 0))
+            if in_tok or out_tok:
+                llm_tokens_total.labels(direction="in", model=model).inc(in_tok)
+                llm_tokens_total.labels(direction="out", model=model).inc(out_tok)
+                cost = prices.llm_cost_usd(model, in_tok, out_tok)
+                llm_cost_usd_total.labels(model=model).inc(cost)
+                quota.record_usage(
+                    db, user.id, "llm_in_tokens", in_tok,
+                    prices.llm_cost_usd(model, in_tok, 0),
+                    meeting.id if meeting else None,
+                )
+                quota.record_usage(
+                    db, user.id, "llm_out_tokens", out_tok,
+                    prices.llm_cost_usd(model, 0, out_tok),
+                    meeting.id if meeting else None,
+                )
+
+    timings["total"] = int((time.perf_counter() - total_started) * 1000)
+    for stage, value in timings.items():
+        qa_stage_seconds.labels(stage=stage).observe(value / 1000.0)
+
+    qa_log = QaLog(
+        user_id=user.id,
+        meeting_id=meeting.id if meeting else None,
+        question=question,
+        answer="".join(answer_parts) if error_code is None else None,
+        citations=citations,
+        timings_ms=timings,
+        model=model if blocks else "none",
+    )
+    db.add(qa_log)
+    db.commit()
+    db.refresh(qa_log)
+
+    if error_code is None:
+        yield "citations", {"items": citations}
+        yield "done", {"qa_id": qa_log.id, "timings_ms": timings}

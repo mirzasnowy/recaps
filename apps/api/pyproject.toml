@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "recaps-api"
+version = "0.1.0"
+description = "Recaps backend: FastAPI API, live stream service, and RQ worker"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "sqlalchemy>=2.0.36",
+  "psycopg[binary]>=3.2",
+  "alembic>=1.14",
+  "pgvector>=0.3",
+  "redis>=5.2",
+  "rq>=2.0",
+  "boto3>=1.35",
+  "httpx>=0.27",
+  "structlog>=24.4",
+  "prometheus-client>=0.21",
+  "sentry-sdk>=2.18",
+  "argon2-cffi>=23.1",
+  "pypdf>=5.1",
+  "python-docx>=1.1",
+  "pyyaml>=6.0",
+  "python-multipart>=0.0.12",
+]
+
+[project.optional-dependencies]
+# Heavy ML runtimes. The API/worker run without them via documented fallbacks
+# (extractive LLM, hashing embedder, energy VAD); production installs [ml].
+ml = [
+  "faster-whisper>=1.1",
+  "sherpa-onnx>=1.10",
+  "onnxruntime>=1.19",
+  "transformers>=4.46",
+  "numpy>=1.26",
+]
+dev = [
+  "pytest>=8.3",
+  "httpx>=0.27",
+  "jiwer>=3.0",
+  "ruff>=0.8",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"] # FastAPI Depends() in argument defaults is the framework idiom.
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/*" = ["E501"]
+"tests/*" = ["E501"]
+"app/services/prompts.py" = ["E501"]  # prompt persis brief

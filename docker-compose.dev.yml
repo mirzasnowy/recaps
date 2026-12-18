@@ -1,0 +1,55 @@
+# Lingkungan dev lokal (brief Bagian 5): Postgres+pgvector, Redis, MinIO.
+# Jalankan: docker compose -f docker-compose.dev.yml up -d
+# Bucket recaps-audio dibuat otomatis oleh service minio-init (sekali jalan),
+# termasuk aturan CORS agar browser bisa upload presigned PUT (brief 9.1).
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: recaps
+      POSTGRES_PASSWORD: recaps_dev
+      POSTGRES_DB: recaps
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U recaps -d recaps']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    image: redis:7
+    ports: ['6379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  minio:
+    image: minio/minio
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio_dev_password
+    ports: ['9000:9000', '9001:9001']
+    volumes: ['miniodata:/data']
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  minio-init:
+    image: minio/mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minio minio_dev_password &&
+      mc mb --ignore-existing local/recaps-audio &&
+      printf '%s' '{\"CORSRules\":[{\"AllowedOrigins\":[\"http://localhost:3000\"],\"AllowedMethods\":[\"PUT\",\"GET\",\"HEAD\"],\"AllowedHeaders\":[\"Content-Type\"],\"ExposeHeaders\":[\"ETag\"],\"MaxAgeSeconds\":3600}]}' > /tmp/cors.json &&
+      mc cors set local/recaps-audio /tmp/cors.json &&
+      echo 'bucket recaps-audio siap + CORS terpasang'
+      "
+volumes:
+  pgdata:
+  miniodata:

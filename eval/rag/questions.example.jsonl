@@ -1,0 +1,2 @@
+{"id": "contoh-q001", "meeting": "contoh_rapat_a", "question": "Kapan deadline-nya?", "gold_answer": "Tanggal 5", "gold_refs": [[760000, 790000]], "answerable": true, "_contoh": "baris contoh format (brief 16.3), bukan data evaluasi asli"}
+{"id": "contoh-q002", "meeting": "contoh_rapat_a", "question": "Siapa CEO perusahaan klien?", "gold_answer": null, "gold_refs": [], "answerable": false, "_contoh": "baris contoh format (brief 16.3), bukan data evaluasi asli"}

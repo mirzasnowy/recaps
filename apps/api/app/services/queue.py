@@ -1,0 +1,57 @@
+"""Antrean job: RQ di Redis bila tersedia, inline/thread bila tidak.
+
+QUEUE_MODE=auto (default): RQ bila Redis terjangkau, thread lokal bila tidak.
+QUEUE_MODE=rq: paksa RQ. QUEUE_MODE=inline: jalankan sinkron di proses ini
+(untuk tes dan dev kecil). Produksi memakai RQ + worker terpisah.
+"""
+
+import contextlib
+import importlib
+import threading
+
+from app.config import get_settings
+from app.observability import get_logger, queue_length
+from app.services.state import get_redis
+
+log = get_logger("recaps.queue")
+
+JOB_TIMEOUT_SEC = 3 * 3600
+
+
+def _resolve(path: str):
+    module_name, _, func_name = path.rpartition(".")
+    return getattr(importlib.import_module(module_name), func_name)
+
+
+def enqueue(job_path: str, *args) -> str:
+    """Masukkan job; kembalikan mode yang dipakai ('rq'|'inline'|'thread')."""
+    settings = get_settings()
+    mode = settings.queue_mode
+    if mode == "auto":
+        mode = "rq" if get_redis() is not None else "thread"
+    if mode == "rq":
+        from rq import Queue, Retry
+
+        queue = Queue("default", connection=get_redis())
+        queue.enqueue(
+            job_path,
+            *args,
+            retry=Retry(max=2, interval=[30, 120]),
+            job_timeout=JOB_TIMEOUT_SEC,
+        )
+        with contextlib.suppress(Exception):
+            queue_length.labels(queue="default").set(len(queue))
+        return "rq"
+    func = _resolve(job_path)
+    if mode == "inline":
+        func(*args)
+        return "inline"
+
+    def _run():
+        try:
+            func(*args)
+        except Exception:
+            log.exception("inline_job_failed", job=job_path)
+
+    threading.Thread(target=_run, daemon=True, name=f"job-{job_path}").start()
+    return "thread"
