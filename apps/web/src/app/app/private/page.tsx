@@ -109,6 +109,8 @@ export default function PrivatePage() {
       URL.revokeObjectURL(url);
       return;
     }
+    // codeql[js/xss-through-dom]: url adalah blob: buatan URL.createObjectURL
+    // dari Blob lokal dan protokolnya divalidasi di atas; bukan teks DOM/HTML.
     audio.src = url;
     return () => {
       audio.removeAttribute('src');
