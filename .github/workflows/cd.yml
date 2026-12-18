@@ -31,7 +31,7 @@ jobs:
       - name: Tentukan tag image (sha pendek; latest hanya dari main)
         id: meta
         run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Login GHCR
         uses: docker/login-action@v3
         with:
