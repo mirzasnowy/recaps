@@ -26,8 +26,20 @@ _STOPWORDS = frozenset([
 ])
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]?")
 _WORD_RE = re.compile(r"[a-z0-9]+", re.IGNORECASE)
-_BLOCK_RE = re.compile(r"^\[([TKL]\d+)\]\s*(?:\([^)]*\)\s*)?(.*?)(?=^\[[TKL]\d+\]|\Z)",
-                       re.MULTILINE | re.DOTALL)
+_BLOCK_HEAD_RE = re.compile(r"^\[([TKL]\d+)\]\s*(?:\([^)]*\)\s*)?(.*)$")
+
+
+def _parse_blocks(context: str) -> list[tuple[str, str]]:
+    """Pecah konteks bernomor [T1]/[K1]/[L1] per baris (linear, tanpa regex
+    atas seluruh teks)."""
+    blocks: list[tuple[str, list[str]]] = []
+    for line in context.splitlines():
+        m = _BLOCK_HEAD_RE.match(line)
+        if m:
+            blocks.append((m.group(1), [m.group(2)]))
+        elif blocks:
+            blocks[-1][1].append(line)
+    return [(ref, " ".join(parts).strip()) for ref, parts in blocks]
 _ACTION_HINTS = (
     "akan ", "harus ", "perlu ", "tolong ", "deadline", "tenggat",
     "paling lambat", "sebelum hari", "action item", "tindak lanjut",
@@ -120,7 +132,7 @@ class ExtractiveLlmClient:
     def _answer(self, user: str) -> str:
         question = user.rsplit("PERTANYAAN:", 1)[-1].strip() if "PERTANYAAN:" in user else ""
         context = user.split("KONTEKS:", 1)[-1].split("PERTANYAAN:", 1)[0]
-        blocks = [(m.group(1), m.group(2).strip()) for m in _BLOCK_RE.finditer(context)]
+        blocks = _parse_blocks(context)
         if not blocks:
             return REFUSAL
         q_words = _keywords(question)

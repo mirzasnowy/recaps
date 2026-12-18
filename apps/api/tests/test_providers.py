@@ -112,7 +112,9 @@ def test_stripe_checkout_with_key(user_a, monkeypatch):
     c, _user = user_a
     resp = c.post("/api/v1/billing/checkout", json={"plan": "plus"})
     assert resp.status_code == 200, resp.text
-    assert resp.json()["checkout_url"].startswith("https://checkout.stripe.com")
+    from urllib.parse import urlparse
+
+    assert urlparse(resp.json()["checkout_url"]).hostname == "checkout.stripe.com"
     # Plan belum berubah sebelum webhook.
     assert c.get("/api/v1/me").json()["user"]["plan"] == "free"
 

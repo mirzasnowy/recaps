@@ -44,11 +44,25 @@ def _s3():
 
 
 def _local_path(key: str) -> Path:
-    root = Path(get_settings().local_storage_dir).resolve()
-    path = (root / key).resolve()
-    if root not in path.parents and path != root:
+    # Kunci objek selalu dibuat server (u/{user_id}/...); tolak apa pun di
+    # luar pola itu sebelum menyentuh filesystem.
+    parts = key.split("/")
+    if (
+        not key
+        or key.startswith("/")
+        or "\\" in key
+        or any(part in ("", ".", "..") for part in parts)
+        or not all(
+            part.replace("-", "").replace("_", "").replace(".", "").isalnum()
+            for part in parts
+        )
+    ):
+        raise ValueError("key storage tidak valid")
+    root = os.path.realpath(get_settings().local_storage_dir)
+    path = os.path.normpath(os.path.join(root, key))
+    if os.path.commonpath([root, path]) != root:
         raise ValueError("key di luar direktori storage")
-    return path
+    return Path(path)
 
 
 def _sign(method: str, key: str, expires: int) -> str:

@@ -476,7 +476,7 @@ export default function PrivatePage() {
               {audioUrl ? (
                 <div>
                   <label htmlFor="private-audio" className="mb-1 block text-sm font-medium">Audio (di perangkat ini)</label>
-                  <audio id="private-audio" ref={audioRef} controls src={audioUrl} className="w-full" />
+                  <audio id="private-audio" ref={audioRef} controls src={audioUrl.startsWith('blob:') ? audioUrl : undefined} className="w-full" />
                 </div>
               ) : (
                 <p className="text-sm text-zinc-500">Sesi ini belum punya audio.</p>

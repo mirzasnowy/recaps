@@ -137,7 +137,9 @@ def test_google_oauth_redirect_state_cookie(client, monkeypatch):
     monkeypatch.setattr(settings, "google_client_secret", "secret-uji")
     resp = client.get("/api/v1/auth/google", follow_redirects=False)
     assert resp.status_code == 302
-    assert "accounts.google.com" in resp.headers["location"]
+    from urllib.parse import urlparse
+
+    assert urlparse(resp.headers["location"]).hostname == "accounts.google.com"
     assert "state=" in resp.headers["location"]
     assert "recaps_oauth_state" in resp.headers.get("set-cookie", "")
     # Callback dengan state salah ditolak.

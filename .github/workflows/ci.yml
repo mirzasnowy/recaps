@@ -57,6 +57,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+      - name: Install ffmpeg (pipeline transkripsi)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Install dependensi
         run: uv sync --frozen --extra dev
       - name: Lint (ruff)
