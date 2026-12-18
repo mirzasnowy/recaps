@@ -12,6 +12,7 @@ import {
   Alert, Badge, btnDanger, btnPrimary, btnSecondary, cardCls, ConfirmDialog, EmptyState,
   ErrorState, Field, inputCls, Skeleton,
 } from '@/components/ui';
+import { InstallPrompt } from '@/components/pwa';
 
 const AUTO_RECORD_KEY = 'recaps-auto-record';
 
@@ -109,6 +110,16 @@ export default function SettingsPage() {
       <h1 className="text-2xl font-semibold">Pengaturan</h1>
       {notice ? <Alert kind="success">{notice}</Alert> : null}
       {error ? <Alert kind="error">{error}</Alert> : null}
+
+      <section aria-label="Aplikasi" className="space-y-3">
+        <h2 className="font-semibold">Aplikasi</h2>
+        <InstallPrompt />
+        <p className="text-sm text-zinc-600 dark:text-zinc-300">
+          Recaps bisa diinstall sebagai aplikasi (PWA) di HP dan desktop: buka dari layar
+          utama, dan mode Privat tetap bisa dipakai saat offline. Bila tombol install tidak
+          muncul, aplikasi mungkin sudah terinstall atau browser belum mendukungnya.
+        </p>
+      </section>
 
       <section className={`${cardCls} space-y-4`} aria-label="Akun">
         <h2 className="font-semibold">Akun</h2>

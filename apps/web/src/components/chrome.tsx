@@ -17,8 +17,17 @@ export function ThemeToggle() {
   return (
     <button type="button" onClick={toggle}
       aria-label={dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
-      className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-zinc-600 dark:hover:bg-zinc-800">
-      {dark === null ? 'Tema' : dark ? '☀ Terang' : '☾ Gelap'}
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-zinc-600 dark:hover:bg-zinc-800">
+      {dark ? (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+        </svg>
+      ) : (
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+        </svg>
+      )}
+      {dark === null ? 'Tema' : dark ? 'Terang' : 'Gelap'}
     </button>
   );
 }
@@ -37,13 +46,13 @@ export function Logo() {
 
 export function PublicHeader() {
   return (
-    <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+    <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:px-6">
       <Logo />
       <nav aria-label="Utama" className="flex items-center gap-2 text-sm sm:gap-4">
         <Link href="/status" className="hidden hover:underline sm:inline">Status</Link>
         <Link href="/login" className="hover:underline">Masuk</Link>
         <Link href="/register"
-          className="rounded-lg bg-teal-700 px-3 py-1.5 font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
+          className="inline-flex min-h-11 items-center rounded-lg bg-teal-700 px-4 py-1.5 font-medium text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
           Coba gratis
         </Link>
         <ThemeToggle />
@@ -69,11 +78,5 @@ export function PublicFooter() {
   );
 }
 
-export function ServiceWorkerRegister() {
-  React.useEffect(() => {
-    if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
-      navigator.serviceWorker.register('/sw.js').catch(() => { /* PWA opsional */ });
-    }
-  }, []);
-  return null;
-}
+
+export { ServiceWorkerRegister } from './pwa';

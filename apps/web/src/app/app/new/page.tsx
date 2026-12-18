@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, putFileWithProgress } from '@/lib/api';
 import { errorCodeOf, messageForError } from '@/lib/errors';
@@ -18,7 +19,16 @@ const MAX_BYTES = 500 * 1024 * 1024;
 type Phase = 'idle' | 'uploading' | 'processing' | 'done' | 'failed';
 
 export default function UploadPage() {
+  return (
+    <Suspense fallback={null}>
+      <UploadForm />
+    </Suspense>
+  );
+}
+
+function UploadForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const qc = useQueryClient();
   const usage = useQuery({ queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
   const [file, setFile] = React.useState<File | null>(null);
@@ -56,6 +66,38 @@ export default function UploadPage() {
     setFile(f);
     if (!title) setTitle(f.name.replace(/\.[^.]+$/, ''));
   }
+
+
+  // Share target PWA: service worker menyimpan file bagikan ke Cache
+  // Storage; ambil sekali di sini lalu hapus dari cache.
+  const shareParam = searchParams.get('share');
+  React.useEffect(() => {
+    if (!shareParam) return;
+    if (shareParam === 'manual' || shareParam === 'kosong') {
+      setError('File bagikan tidak terbawa. Pilih file-nya manual di bawah ini.');
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const cache = await caches.open('recaps-share');
+        const res = await cache.match('/shared-audio');
+        if (!res) {
+          if (!cancelled) setError('File bagikan tidak ditemukan. Pilih file-nya manual di bawah ini.');
+          return;
+        }
+        const blob = await res.blob();
+        const name = decodeURIComponent(res.headers.get('X-Recaps-Filename') || 'rekaman-bagikan.webm');
+        await cache.delete('/shared-audio');
+        if (!cancelled) pickFile(new File([blob], name, { type: blob.type }));
+      } catch {
+        if (!cancelled) setError('File bagikan gagal dibaca. Pilih file-nya manual di bawah ini.');
+      }
+    })();
+    return () => { cancelled = true; };
+    // pickFile stabil untuk pemakaian sekali ini
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareParam]);
 
   // Polling status tiap 3 detik sampai done/failed (Bagian 12.2).
   React.useEffect(() => {
@@ -159,7 +201,7 @@ export default function UploadPage() {
             setDragOver(false);
             pickFile(e.dataTransfer.files?.[0] || null);
           }}
-          className={`cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition-colors focus-visible:outline-2 focus-visible:outline-teal-600 ${dragOver ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/40' : 'border-zinc-300 dark:border-zinc-600'}`}
+          className={`cursor-pointer rounded-xl border-2 border-dashed p-8 text-center transition-colors focus-visible:outline-2 focus-visible:outline-teal-600 ${dragOver ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/40' : 'border-zinc-300 dark:border-zinc-600'}`}
         >
           <p className="font-medium">Tarik file audio atau video ke sini, atau pilih dari perangkat.</p>
           <p className="mt-1 text-sm text-zinc-500">mp3, m4a, wav, mp4, webm · maksimal 500 MB</p>

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { PublicFooter, PublicHeader } from '@/components/chrome';
+import { InstallPrompt } from '@/components/pwa';
 
 const FEATURES = [
   {
@@ -32,20 +33,21 @@ export default function LandingPage() {
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/register"
-                className="rounded-lg bg-teal-700 px-6 py-3 font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
+                className="inline-flex min-h-12 items-center rounded-lg bg-teal-700 px-6 py-3 font-medium text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
                 Coba gratis
               </Link>
               <a href="#cara-kerja"
-                className="rounded-lg border border-zinc-300 px-6 py-3 font-medium hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-zinc-600 dark:hover:bg-zinc-800">
+                className="inline-flex min-h-12 items-center rounded-lg border border-zinc-300 px-6 py-3 font-medium transition-colors hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-teal-600 dark:border-zinc-600 dark:hover:bg-zinc-800">
                 Lihat cara kerjanya
               </a>
             </div>
-            <p className="mt-4 text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-400">
               Gratis 300 menit transkripsi per bulan. Tanpa kartu kredit.
             </p>
+            <InstallPrompt variant="inline" />
           </div>
 
-          <div aria-hidden className="mt-14 rounded-3xl border border-zinc-200 bg-zinc-50 p-5 dark:border-zinc-800 dark:bg-zinc-900 sm:p-8">
+          <div aria-hidden className="mt-14 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800 sm:p-8">
             <div className="grid gap-6 md:grid-cols-2">
               <div className="space-y-3 text-sm">
                 <p className="flex items-center gap-2 font-medium">
@@ -55,7 +57,7 @@ export default function LandingPage() {
                 <p><span className="text-zinc-500">[12:40]</span> Klien bilang deadline-nya tanggal 5, budget disetujui 50 juta.</p>
                 <p><span className="text-zinc-500">[13:02]</span> Oke, saya kirim revisi kontraknya besok pagi.</p>
               </div>
-              <div className="rounded-2xl bg-white p-4 text-sm shadow-sm dark:bg-zinc-950">
+              <div className="border-t border-zinc-200 pt-5 text-sm dark:border-zinc-800 md:border-l md:border-t-0 md:pl-6 md:pt-0">
                 <p className="font-medium">Kamu: Kapan deadline-nya?</p>
                 <p className="mt-2 text-zinc-600 dark:text-zinc-300">
                   Deadline-nya tanggal 5 <span className="font-medium text-teal-800 dark:text-teal-200">[T2]</span>,
@@ -72,7 +74,7 @@ export default function LandingPage() {
         <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6" aria-label="Fitur">
           <div className="grid gap-5 md:grid-cols-3">
             {FEATURES.map((f) => (
-              <article key={f.title} className="rounded-2xl border border-zinc-200 p-6 dark:border-zinc-800">
+              <article key={f.title} className="border-t-2 border-teal-700 pt-5 dark:border-teal-500">
                 <h2 className="text-lg font-semibold">{f.title}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">{f.body}</p>
               </article>
@@ -88,7 +90,7 @@ export default function LandingPage() {
               ['2. Transkrip dan ringkasan', 'Recaps mentranskripsi per segmen dengan timestamp, lalu menyusun poin utama, keputusan, dan action items.'],
               ['3. Tanya apa saja', 'Bertanya saat rapat berjalan atau sesudahnya. Jawaban mengutip transkrip dan knowledge base pribadimu — dan bilang tidak ditemukan bila memang tidak ada.'],
             ].map(([title, body]) => (
-              <li key={title} className="rounded-2xl bg-zinc-50 p-6 dark:bg-zinc-900">
+              <li key={title} className="border-t border-zinc-200 pt-5 dark:border-zinc-800">
                 <h3 className="font-semibold">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">{body}</p>
               </li>
@@ -102,7 +104,7 @@ export default function LandingPage() {
         </section>
 
         <section className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
-          <div className="rounded-3xl border border-teal-200 bg-teal-50 p-8 dark:border-teal-900 dark:bg-teal-950/40">
+          <div className="rounded-xl border border-teal-200 bg-teal-50 p-6 dark:border-teal-900 dark:bg-teal-950/40 sm:p-8">
             <h2 className="text-xl font-semibold">Jujur soal data</h2>
             <p className="mt-3 max-w-3xl leading-relaxed text-zinc-700 dark:text-zinc-200">
               Recaps adalah proyek yang masih dikembangkan. Kami terbuka soal bagaimana datamu diproses.{' '}
@@ -117,7 +119,7 @@ export default function LandingPage() {
               Untuk data sensitif, pakai mode Privat yang berjalan di perangkatmu.
             </p>
             <Link href="/register"
-              className="mt-6 inline-block rounded-lg bg-teal-700 px-6 py-3 font-medium text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
+              className="mt-6 inline-flex min-h-12 items-center rounded-lg bg-teal-700 px-6 py-3 font-medium text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
               Coba gratis
             </Link>
           </div>

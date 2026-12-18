@@ -60,7 +60,7 @@ export default function PrivatePage() {
   const [notice, setNotice] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [confirmClear, setConfirmClear] = React.useState(false);
-  const [audioUrl, setAudioUrl] = React.useState<string | null>(null);
+  const [audioBlob, setAudioBlob] = React.useState<Blob | null>(null);
 
   const recorderRef = React.useRef<MediaRecorder | null>(null);
   const chunksRef = React.useRef<Blob[]>([]);
@@ -96,9 +96,21 @@ export default function PrivatePage() {
   React.useEffect(() => () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     try { recognitionRef.current?.stop(); } catch { /* abaikan */ }
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Object URL dibuat dari Blob di effect dan dipasang lewat ref —
+  // URL dari state/DOM tidak pernah masuk ke atribut src.
+  React.useEffect(() => {
+    const audio = audioRef.current;
+    if (!audioBlob || !audio) return;
+    const url = URL.createObjectURL(audioBlob);
+    audio.src = url;
+    return () => {
+      audio.removeAttribute('src');
+      audio.load();
+      URL.revokeObjectURL(url);
+    };
+  }, [audioBlob, current?.id]);
 
   function openSession(s: PrivateSession) {
     setCurrent(s);
@@ -107,8 +119,7 @@ export default function PrivatePage() {
     setSummary(null);
     setLocalAnswer(null);
     setCloudAnswer('');
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl(s.audio ? URL.createObjectURL(s.audio) : null);
+    setAudioBlob(s.audio ?? null);
   }
 
   async function persist(session: PrivateSession) {
@@ -159,8 +170,7 @@ export default function PrivatePage() {
           segments: segmentsRef.current,
         };
         await persist(saved);
-        if (audioUrl) URL.revokeObjectURL(audioUrl);
-        setAudioUrl(URL.createObjectURL(blob));
+        setAudioBlob(blob);
         setNotice('Rekaman tersimpan di perangkat ini (IndexedDB). Tidak ada audio atau transkrip yang keluar dari perangkat.');
       };
       recorderRef.current = recorder;
@@ -242,8 +252,7 @@ export default function PrivatePage() {
     };
     segmentsRef.current = [];
     await persist(session);
-    if (audioUrl) URL.revokeObjectURL(audioUrl);
-    setAudioUrl(URL.createObjectURL(file));
+    setAudioBlob(file);
     setNotice('File tersimpan di perangkat ini. Transkripsi otomatis hanya berjalan saat merekam langsung; untuk file upload, tulis atau tempel transkrip manual di bawah.');
     if (fileRef.current) fileRef.current.value = '';
   }
@@ -342,7 +351,7 @@ export default function PrivatePage() {
     await privateStore.remove(id);
     if (current?.id === id) {
       setCurrent(null);
-      setAudioUrl(null);
+      setAudioBlob(null);
     }
     await refresh();
     setNotice('Sesi privat dihapus dari perangkat ini.');
@@ -351,7 +360,7 @@ export default function PrivatePage() {
   async function clearAll() {
     await privateStore.clearAll();
     setCurrent(null);
-    setAudioUrl(null);
+    setAudioBlob(null);
     setConfirmClear(false);
     await refresh();
     setNotice('Semua data privat di perangkat ini sudah dihapus.');
@@ -473,10 +482,10 @@ export default function PrivatePage() {
             <EmptyState>Rekam, upload, atau buka sesi tersimpan untuk melihat transkripnya di sini.</EmptyState>
           ) : (
             <>
-              {audioUrl ? (
+              {audioBlob ? (
                 <div>
                   <label htmlFor="private-audio" className="mb-1 block text-sm font-medium">Audio (di perangkat ini)</label>
-                  <audio id="private-audio" ref={audioRef} controls src={audioUrl.startsWith('blob:') ? audioUrl : undefined} className="w-full" />
+                  <audio id="private-audio" ref={audioRef} controls preload="metadata" className="w-full" />
                 </div>
               ) : (
                 <p className="text-sm text-zinc-500">Sesi ini belum punya audio.</p>

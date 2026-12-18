@@ -12,6 +12,7 @@ import {
   Alert, Badge, btnPrimary, btnSecondary, cardCls, ConfirmDialog, EmptyState, ErrorState,
   inputCls, ProgressBar, Skeleton,
 } from '@/components/ui';
+import { InstallPrompt } from '@/components/pwa';
 
 export default function DashboardPage() {
   const qc = useQueryClient();
@@ -62,11 +63,12 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Rapatmu</h1>
         <div className="flex gap-2">
-          <Link href="/app/live" className={btnPrimary}>● Rekam</Link>
+          <Link href="/app/live" className={btnPrimary}><span aria-hidden className="h-2 w-2 rounded-full bg-white" /> Rekam</Link>
           <Link href="/app/new" className={btnSecondary}>Upload</Link>
         </div>
       </div>
 
+      <InstallPrompt />
       {usage.data ? <QuotaBanner usage={usage.data} /> : null}
       {actionError ? <Alert kind="error">{actionError}</Alert> : null}
 

@@ -4,15 +4,15 @@ import React from 'react';
 import { messageForError } from '@/lib/errors';
 
 export const btnPrimary =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-800 active:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600';
 export const btnSecondary =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 transition-colors hover:bg-zinc-50 active:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800';
 export const btnDanger =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-800 active:bg-red-900 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600';
 export const inputCls =
-  'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-500 focus:border-teal-600 focus:outline-2 focus:outline-teal-600/40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-50';
+  'min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-900 placeholder:text-zinc-500 sm:text-sm focus:border-teal-600 focus:outline-2 focus:outline-teal-600/40 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-50';
 export const cardCls =
-  'rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900';
+  'rounded-xl border border-zinc-200 bg-white p-5 shadow-[0_1px_2px_rgb(0_0_0/0.05)] dark:border-zinc-800 dark:bg-zinc-900';
 
 export function Field({
   id, label, hint, children,
@@ -34,9 +34,9 @@ export function Toggle({
       <button
         id={id} type="button" role="switch" aria-checked={checked} aria-label={label}
         disabled={disabled} onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50 ${checked ? 'bg-teal-700' : 'bg-zinc-300 dark:bg-zinc-600'}`}
+        className={`relative h-11 w-11 shrink-0 rounded-full transition-colors before:absolute before:inset-x-0 before:top-1/2 before:h-6 before:-translate-y-1/2 before:rounded-full before:content-[''] ${checked ? 'before:bg-teal-700' : 'before:bg-zinc-300 dark:before:bg-zinc-600'}  focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 disabled:opacity-50 `}
       >
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
+        <span className={`absolute top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-white shadow transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
       </button>
       <label htmlFor={id} className="text-sm">{label}</label>
     </div>
@@ -56,7 +56,7 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
   return (
     <div role="status" aria-label="Memuat" className="space-y-3 py-4">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} aria-hidden className="h-16 animate-pulse rounded-2xl bg-zinc-100 dark:bg-zinc-800" />
+        <div key={i} aria-hidden className="h-16 animate-pulse rounded-xl bg-zinc-100 dark:bg-zinc-800" />
       ))}
     </div>
   );
@@ -64,7 +64,7 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
-    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/40">
+    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/40">
       <p className="font-medium text-red-900 dark:text-red-100">Ada yang tidak beres</p>
       <p className="mt-1 text-sm text-red-800 dark:text-red-200">{messageForError(error)}</p>
       {onRetry ? (
@@ -76,7 +76,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
+    <div className="rounded-xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-300">
       {children}
     </div>
   );
@@ -121,7 +121,7 @@ export function ConfirmDialog({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
       role="dialog" aria-modal="true" aria-label={title}
       onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}>
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-zinc-900">
+      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-zinc-900">
         <h2 className="text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{body}</div>
         <div className="mt-6 flex flex-wrap justify-end gap-3">
