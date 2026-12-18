@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Token Recaps — satu aksen teal (brief), netral zinc ditintai hangat.
+   Kontras teks utama/muted >= 4.5:1 di kedua tema (lihat DESIGN.md). */
+:root {
+  --brand: #0f766e;
+  --brand-strong: #115e59;
+  --brand-soft: #f0fdfa;
+  --surface: #ffffff;
+  --surface-muted: #fafafa;
+  --ink: #18181b;
+  --ink-muted: #52525b;
+  --line: #e4e4e7;
+  --ring: #0d9488;
+}
+.dark {
+  --brand: #2dd4bf;
+  --brand-strong: #5eead4;
+  --brand-soft: #042f2e;
+  --surface: #09090b;
+  --surface-muted: #18181b;
+  --ink: #fafafa;
+  --ink-muted: #d4d4d8;
+  --line: #27272a;
+  --ring: #2dd4bf;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+}
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  @apply bg-white text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-50;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+::selection {
+  background: #99f6e4;
+  color: #042f2e;
+}
+.dark ::selection {
+  background: #115e59;
+  color: #f0fdfa;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Angka timestamp/timer tidak bergeser saat berubah. */
+.font-mono, time {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes blink-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.rec-dot {
+  animation: blink-dot 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot { animation: none; }
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  body { background: #fff; color: #000; }
+  .no-print { display: none !important; }
+}

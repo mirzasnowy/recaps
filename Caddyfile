@@ -1,0 +1,48 @@
+# Caddy: HTTPS otomatis + reverse proxy (brief Bagian 15.3).
+# Domain dari env RECAPS_DOMAIN (di-set di docker-compose.yml / .env).
+{$RECAPS_DOMAIN:recaps.example} {
+	encode zstd gzip
+
+	# Header keamanan dasar (brief Bagian 17).
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Log akses JSON; parameter ticket (WebSocket) disamarkan agar
+	# tiket sekali pakai tidak tersimpan di log (brief 10.1).
+	# Sintaks filter bisa berbeda antar versi Caddy; cek dokumentasi
+	# versi yang terpasang bila Caddy menolak konfigurasi ini.
+	log {
+		format filter {
+			wrap json
+			request>uri query {
+				replace ticket REDACTED
+			}
+		}
+	}
+
+	# /metrics hanya untuk jaringan internal: jangan diteruskan ke publik.
+	handle /metrics {
+		respond "not found" 404
+	}
+
+	handle /api/* {
+		reverse_proxy api:8000 {
+			# flush_interval -1: SSE diteruskan langsung tanpa buffer,
+			# jika tidak jawaban AI muncul sekaligus di akhir.
+			flush_interval -1
+		}
+	}
+
+	# WebSocket diteruskan otomatis oleh reverse_proxy.
+	handle /ws/* {
+		reverse_proxy stream:8001
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

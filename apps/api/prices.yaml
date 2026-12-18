@@ -1,0 +1,13 @@
+# Harga untuk estimasi biaya usage_events. Perbarui saat provider/model berubah.
+# LLM: USD per 1 juta token. ASR: USD per menit audio (0 = self-hosted).
+llm:
+  default:
+    input_per_million: 0.15
+    output_per_million: 0.60
+  extractive-fallback:
+    input_per_million: 0
+    output_per_million: 0
+asr:
+  per_minute: 0
+embed:
+  per_million_tokens: 0

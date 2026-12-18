@@ -1,0 +1,24 @@
+name: Release
+
+# Tag v* -> GitHub Release dengan catatan otomatis.
+# Image rilis dibangun CD (cd.yml) dengan tag yang sama.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buat GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Recaps $GITHUB_REF_NAME" \
+            --generate-notes \
+            --verify-tag

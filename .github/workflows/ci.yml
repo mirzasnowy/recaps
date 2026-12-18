@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API (lint, migrasi, tes)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: recaps
+          POSTGRES_PASSWORD: recaps_ci
+          POSTGRES_DB: recaps
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U recaps"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://recaps:recaps_ci@localhost:5432/recaps
+      REDIS_URL: redis://localhost:6379/0
+      # Fallback lokal untuk tes: tanpa LLM/ASR/embedding/storage asli
+      # (docs/adr/004-fallback-lokal-untuk-tes.md).
+      ASR_ENGINE: fake
+      EMBED_MODEL_DIR: ""
+      QUEUE_MODE: inline
+      S3_ENDPOINT: local
+      LLM_PROVIDER: ''
+      PUBLIC_WEB_ORIGIN: http://localhost:3000
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install ffmpeg (pipeline transkripsi)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Install dependensi
+        run: uv sync --frozen --extra dev
+      - name: Lint (ruff)
+        run: uv run ruff check .
+      - name: Migrasi naik-turun (upgrade head lalu downgrade base)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - name: Tes (pytest)
+        run: uv run pytest -q
+
+  web:
+    name: Web (typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  extension:
+    name: Extension (typecheck, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/extension/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Pastikan dist siap Load unpacked
+        run: |
+          test -f dist/manifest.json
+          test -f dist/background.js
+          test -f dist/sidepanel.html
+          test -f dist/options.html
+          test -f dist/offscreen.html
+          test -f dist/pcm-worklet.js
+          test -f dist/icons/icon128.png
+
+  docker:
+    name: Docker (build image, validasi compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validasi docker-compose.yml + dev
+        run: |
+          cp .env.example .env
+          cp .env.web.example .env.web
+          cp .env.db.example .env.db
+          docker compose config -q
+          docker compose -f docker-compose.dev.yml config -q
+      - name: Build image API
+        run: docker build -t recaps-api:ci apps/api
+      - name: Build image web
+        run: docker build -t recaps-web:ci apps/web
