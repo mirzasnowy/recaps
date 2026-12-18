@@ -60,7 +60,7 @@ def _local_path(key: str) -> Path:
         raise ValueError("key storage tidak valid")
     root = os.path.realpath(get_settings().local_storage_dir)
     path = os.path.normpath(os.path.join(root, key))
-    if os.path.commonpath([root, path]) != root:
+    if not path.startswith(root + os.sep):
         raise ValueError("key di luar direktori storage")
     return Path(path)
 

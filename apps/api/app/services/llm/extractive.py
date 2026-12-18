@@ -26,7 +26,7 @@ _STOPWORDS = frozenset([
 ])
 _SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]?")
 _WORD_RE = re.compile(r"[a-z0-9]+", re.IGNORECASE)
-_BLOCK_HEAD_RE = re.compile(r"^\[([TKL]\d+)\]\s*(?:\([^)]*\)\s*)?(.*)$")
+_BLOCK_HEAD_RE = re.compile(r"^\[([TKL]\d+)\](.*)$")
 
 
 def _parse_blocks(context: str) -> list[tuple[str, str]]:
@@ -36,7 +36,10 @@ def _parse_blocks(context: str) -> list[tuple[str, str]]:
     for line in context.splitlines():
         m = _BLOCK_HEAD_RE.match(line)
         if m:
-            blocks.append((m.group(1), [m.group(2)]))
+            rest = m.group(2).strip()
+            if rest.startswith("(") and ")" in rest:  # buang penanda waktu/sumber
+                rest = rest.split(")", 1)[1].strip()
+            blocks.append((m.group(1), [rest]))
         elif blocks:
             blocks[-1][1].append(line)
     return [(ref, " ".join(parts).strip()) for ref, parts in blocks]
