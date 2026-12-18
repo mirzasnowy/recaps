@@ -104,6 +104,11 @@ export default function PrivatePage() {
     const audio = audioRef.current;
     if (!audioBlob || !audio) return;
     const url = URL.createObjectURL(audioBlob);
+    // Hanya blob: URL buatan sendiri yang boleh masuk ke elemen audio.
+    if (new URL(url).protocol !== 'blob:') {
+      URL.revokeObjectURL(url);
+      return;
+    }
     audio.src = url;
     return () => {
       audio.removeAttribute('src');
