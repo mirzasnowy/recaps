@@ -99,12 +99,15 @@
   margin-top: 31px;
 }
 .intro-actions .secondary {
-  background: var(--on);
+  background: transparent;
   color: var(--press);
   box-shadow: none;
-  border-color: color-mix(in srgb, var(--press) 30%, transparent);
+  border: 1px solid var(--demo-outline, #777280);
 }
-.intro-actions .secondary:hover {
+.dark .intro-actions {
+  --demo-outline: #95919f;
+}
+.intro-actions .secondary:is(:hover, :focus-visible) {
   border-color: var(--press);
 }
 .intro-actions .secondary svg {

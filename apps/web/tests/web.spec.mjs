@@ -229,25 +229,37 @@ test('local audio stays playable after reopening a private session', async ({ pa
   await expect.poll(() => audio.evaluate((a) => a.duration)).toBeCloseTo(0.1);
 });
 
-test('landing actions stay monochrome in both themes and open registration', async ({ page }) => {
+test('landing actions keep the demo outlined and open their destinations', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const start = page.locator('.intro-actions .primary');
   const demo = page.locator('.intro-actions .secondary');
   const black = 'rgb(0, 0, 0)';
   const white = 'rgb(255, 255, 255)';
-  for (const [foreground, background] of [
-    [black, white],
-    [white, black],
+  const transparent = 'rgba(0, 0, 0, 0)';
+  for (const [foreground, background, outline] of [
+    [black, white, 'rgb(149, 145, 159)'],
+    [white, black, 'rgb(119, 114, 128)'],
   ]) {
     await start.hover();
     await expect(start).toHaveCSS('background-color', background);
     await expect(start).toHaveCSS('color', foreground);
+    await expect(demo).toHaveCSS('background-color', transparent);
+    await expect(demo).toHaveCSS('border-top-color', outline);
+    await expect(demo).toHaveCSS('border-top-width', '1px');
     await demo.hover();
-    await expect(demo).toHaveCSS('background-color', foreground);
+    await expect(demo).toHaveCSS('background-color', transparent);
+    await expect(demo).toHaveCSS('border-top-color', background);
     await expect(demo).toHaveCSS('color', background);
     await page.getByRole('button', { name: 'Tema gelap' }).click();
   }
+  await page.mouse.move(0, 0);
+  await start.focus();
+  await page.keyboard.press('Tab');
+  await expect(demo).toBeFocused();
+  await expect(demo).toHaveCSS('outline-style', 'solid');
+  await demo.press('Enter');
+  await expect(page).toHaveURL(/#demo$/);
   await start.click();
   await expect(page).toHaveURL(/\/register$/);
 });

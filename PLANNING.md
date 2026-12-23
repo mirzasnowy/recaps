@@ -37,6 +37,8 @@ server first so that two Next.js processes never write to the same `.next`.
 - [x] Kept the centered hero, white beam, interactive proposal demo, compact
   team cards, scroll-driven storage illustration and folding free-plan ticket.
   The brand uses Mira from the existing cast. Primary actions stay monochrome.
+  The hero's demo link uses a transparent fill and a thin contrasting border
+  with the filled free-registration action beside it.
 - [x] Reworked sign-in and registration into one minimal layout. Mira and Bima
   appear with small audio meters that react to typing. Removed the pinned
   papers and oversized panel. Shared type, focus states, theme controls and
@@ -129,7 +131,8 @@ GitHub Actions passed all seven checks on `2b5760b` before the extension
 follow-up. The follow-up also passed the local API suite and extension build.
 The extension job loads the packaged extension in Chromium and checks the
 settings form, token persistence with a synthetic value, per-session consent,
-small-width layouts and both themes.
+small-width layouts and both themes. The Chromium job uses Ubuntu 24.04
+for compatibility with the locked Playwright version.
 
 The web production dependency audit found an outdated PostCSS copy bundled
 through Next.js. The lockfile now resolves PostCSS to 8.5.35. The production
