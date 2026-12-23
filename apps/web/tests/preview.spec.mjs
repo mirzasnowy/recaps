@@ -90,6 +90,9 @@ test('returning to the preview resumes the same sample without resetting its dat
   await resume.click();
   await expect(page.locator('.records a')).toHaveCount(3);
   await expect(page.locator('.records a').first()).toHaveAttribute('href', id);
+  await page.goto('/app/settings');
+  await expect(page.getByText('Contoh lokal')).toBeVisible();
+  await expect(page.getByText('Email belum terverifikasi')).toHaveCount(0);
 });
 
 test('shared sample, keyboard search, real document citations and saved tasks', async ({

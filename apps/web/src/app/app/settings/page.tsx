@@ -24,10 +24,12 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { InstallPrompt } from '@/components/pwa';
+import { useOptions } from '@/components/Access';
 
 const AUTO_RECORD_KEY = 'recaps-auto-record';
 
 export default function SettingsPage() {
+  const options = useOptions();
   const [pane, select] = React.useState('Akun');
   const router = useRouter();
   const qc = useQueryClient();
@@ -60,7 +62,8 @@ export default function SettingsPage() {
   }, []);
 
   const patchMut = useMutation({
-    mutationFn: (body: Record<string, unknown>) => apiFetch<{ user: User }>('/me', { method: 'PATCH', body }),
+    mutationFn: (body: Record<string, unknown>) =>
+      apiFetch<{ user: User }>('/me', { method: 'PATCH', body }),
     onSuccess: () => {
       setNotice('Pengaturan tersimpan.');
       qc.invalidateQueries({ queryKey: ['me'] });
@@ -180,11 +183,14 @@ export default function SettingsPage() {
   if (me.isPending) return <Skeleton rows={5} />;
   if (me.isError) return <ErrorState error={me.error} onRetry={() => me.refetch()} />;
   const user = me.data;
+  const isSample = options.data?.preview && user.email.endsWith('@recaps.invalid');
   const removalField = (
     <label className="stack mt-4">
-      {user.has_password
-        ? 'Masukkan kata sandi untuk mengonfirmasi.'
-        : 'Ketik email akunmu untuk mengonfirmasi.'}
+      {user.has_password ? (
+        'Masukkan kata sandi untuk mengonfirmasi.'
+      ) : (
+        <span className="break-all">Ketik {user.email} untuk mengonfirmasi.</span>
+      )}
       <input
         className={inputCls}
         autoComplete={user.has_password ? 'current-password' : 'off'}
@@ -232,10 +238,16 @@ export default function SettingsPage() {
                   <span aria-hidden>{user.email[0].toUpperCase()}</span>Akun
                 </h2>
                 <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-medium">{user.email}</span>
-                  <Badge tone={user.email_verified ? 'teal' : 'amber'}>
-                    {user.email_verified ? 'Email terverifikasi' : 'Email belum terverifikasi'}
-                  </Badge>
+                  <span className="font-medium break-all">
+                    {isSample ? 'Ruang contoh' : user.email}
+                  </span>
+                  {isSample ? (
+                    <Badge>Contoh lokal</Badge>
+                  ) : user.email_verified || options.data?.mail ? (
+                    <Badge tone={user.email_verified ? 'teal' : 'amber'}>
+                      {user.email_verified ? 'Email terverifikasi' : 'Email belum terverifikasi'}
+                    </Badge>
+                  ) : null}
                   <Badge>Paket {user.plan === 'plus' ? 'Plus (sandbox)' : 'Gratis'}</Badge>
                 </p>
                 <div className="flex flex-wrap gap-3">
@@ -295,7 +307,8 @@ export default function SettingsPage() {
                 </h2>
                 <InstallPrompt />
                 <p className="muted">
-                  Buka menu browser untuk menambahkan Recaps ke layar utama jika perangkatmu mendukungnya.
+                  Buka menu browser untuk menambahkan Recaps ke layar utama jika perangkatmu
+                  mendukungnya.
                 </p>
               </section>
             </>
@@ -331,9 +344,9 @@ export default function SettingsPage() {
                     <option value="0">Hapus setelah transkripsi</option>
                     <option value="30">Hapus audio setelah 30 hari</option>
                     {user.plan === 'plus' && <option value="365">Hapus setelah 1 tahun</option>}
-                    {![0, 30, ...(user.plan === 'plus' ? [365] : [])].includes(user.audio_retention_days) && (
-                      <option value={audioRetention}>{audioRetention} hari</option>
-                    )}
+                    {![0, 30, ...(user.plan === 'plus' ? [365] : [])].includes(
+                      user.audio_retention_days,
+                    ) && <option value={audioRetention}>{audioRetention} hari</option>}
                   </select>
                 </Field>
                 <Field id="transcript-retention" label="Retensi transkrip">
@@ -358,8 +371,8 @@ export default function SettingsPage() {
                   </select>
                 </Field>
                 <p className="hint">
-                  Perubahan disimpan setelah kamu memilih opsi. Rekaman privat dikelola langsung di browser
-                  ini.
+                  Perubahan disimpan setelah kamu memilih opsi. Rekaman privat dikelola langsung di
+                  browser ini.
                 </p>
               </section>
             </>
@@ -369,8 +382,8 @@ export default function SettingsPage() {
               <section className={`${cardCls} space-y-4`} aria-label="Token extension">
                 <h2 className="font-semibold">Token ekstensi</h2>
                 <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                  Token dipakai Chrome extension untuk masuk sebagai kamu. Tempel token di halaman opsi
-                  extension. Token ditampilkan sekali saja; simpan di tempat aman.
+                  Token dipakai Chrome extension untuk masuk sebagai kamu. Tempel token di halaman
+                  opsi extension. Token ditampilkan sekali saja; simpan di tempat aman.
                 </p>
                 {newToken ? (
                   <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-950/40">
@@ -393,7 +406,11 @@ export default function SettingsPage() {
                       >
                         Salin token
                       </button>
-                      <button type="button" className={btnSecondary} onClick={() => setNewToken(null)}>
+                      <button
+                        type="button"
+                        className={btnSecondary}
+                        onClick={() => setNewToken(null)}
+                      >
                         Sudah saya simpan
                       </button>
                     </div>
@@ -424,7 +441,9 @@ export default function SettingsPage() {
                   </button>
                 </form>
                 {tokens.isPending ? <Skeleton rows={2} /> : null}
-                {tokens.isError ? <ErrorState error={tokens.error} onRetry={() => tokens.refetch()} /> : null}
+                {tokens.isError ? (
+                  <ErrorState error={tokens.error} onRetry={() => tokens.refetch()} />
+                ) : null}
                 {tokens.data && tokens.data.length === 0 ? (
                   <EmptyState>Belum ada token extension.</EmptyState>
                 ) : null}
@@ -486,8 +505,8 @@ export default function SettingsPage() {
               <section className={`${cardCls} space-y-4`} aria-label="Data saya">
                 <h2 className="font-semibold">Data saya</h2>
                 <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                  Ekspor berisi data akun, rapat, transkrip, ringkasan, dan dokumenmu dalam JSON. Data mode
-                  Privat tersimpan di browser dan diekspor dari halaman mode Privat.
+                  Ekspor berisi data akun, rapat, transkrip, ringkasan, dan dokumenmu dalam JSON.
+                  Data mode Privat tersimpan di browser dan diekspor dari halaman mode Privat.
                 </p>
                 <div className="flex flex-wrap gap-3">
                   <button type="button" className={btnSecondary} onClick={exportData}>
@@ -509,7 +528,8 @@ export default function SettingsPage() {
               <section className="panel" aria-label="Hapus akun">
                 <h2 className="font-semibold text-red-900 dark:text-red-100">Hapus akun</h2>
                 <p className="mt-1 text-sm text-red-800 dark:text-red-200">
-                  Menghapus akun beserta semua data secara permanen. Tindakan ini tidak bisa dibatalkan.
+                  Menghapus akun beserta semua data secara permanen. Tindakan ini tidak bisa
+                  dibatalkan.
                 </p>
                 <button
                   type="button"
@@ -532,7 +552,8 @@ export default function SettingsPage() {
         body={
           <>
             <p>
-              Semua rapat, transkrip, ringkasan, dokumen, dan indeksmu dihapus permanen. Akunmu tetap ada.
+              Semua rapat, transkrip, ringkasan, dokumen, dan indeksmu dihapus permanen. Akunmu
+              tetap ada.
             </p>
             {removalField}
           </>
@@ -549,8 +570,8 @@ export default function SettingsPage() {
         body={
           <>
             <p>
-              Akun dan semua datamu dihapus permanen, termasuk audio, transkrip, dokumen, dan indeks. Ini
-              tidak bisa dibatalkan.
+              Akun dan semua datamu dihapus permanen, termasuk audio, transkrip, dokumen, dan
+              indeks. Ini tidak bisa dibatalkan.
             </p>
             {removalField}
           </>

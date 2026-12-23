@@ -609,3 +609,30 @@ test('onboarding switches recording mode', async ({ page }) => {
   expect((await request).postDataJSON()).toMatchObject({ default_mode: 'private' });
   await expect(page).toHaveURL(/app\/private/);
 });
+
+test.describe('installed web app', () => {
+  test.use({ serviceWorkers: 'allow' });
+  test('private notes and the fallback document work offline', async ({ page, context }) => {
+    await page.goto('/app/private');
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, {
+      timeout: 20000,
+    });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Mulai dengan teks' }).click();
+    await page.getByLabel('Tambah teks manual').fill('Catatan tanpa koneksi.');
+    await page.getByRole('button', { name: 'Tambah segmen' }).click();
+    await page
+      .getByRole('button', { name: /1 segmen/ })
+      .first()
+      .waitFor();
+    await context.setOffline(true);
+    await page.reload();
+    await page
+      .getByRole('button', { name: /1 segmen/ })
+      .first()
+      .click();
+    await expect(page.getByText('Catatan tanpa koneksi.')).toBeVisible();
+    await page.goto('/unknown-offline');
+    await expect(page.getByRole('heading', { name: 'Koneksi terputus' })).toBeVisible();
+  });
+});

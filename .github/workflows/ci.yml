@@ -90,7 +90,15 @@ jobs:
       - run: npm run build
         env:
           NEXT_PUBLIC_API_BASE: http://127.0.0.1:8000
-      - run: npx playwright install --with-deps chromium
+      - name: Select browser for the UI suite
+        timeout-minutes: 5
+        run: |
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "BROWSER_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps --only-shell chromium
+          fi
       - uses: astral-sh/setup-uv@v5
       - name: Verify product screens and isolated preview sessions
         timeout-minutes: 12
@@ -147,6 +155,8 @@ jobs:
           cp .env.db.example .env.db
           docker compose config -q
           docker compose -f docker-compose.dev.yml config -q
+      - name: Validasi Caddyfile
+        run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
       - name: Build image API
         run: docker build -t recaps-api:ci apps/api
       - name: Build image web
