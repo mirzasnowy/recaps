@@ -5,6 +5,7 @@ import { Friend } from '@/components/Cast';
 import { RoomDemo } from '@/components/RoomDemo';
 import { Team } from '@/components/Team';
 import { Soundscape } from '@/components/LandingArt';
+import { HeroSources } from '@/components/HeroSources';
 import { HeroLaser } from '@/components/HeroLaser';
 import { LandingMotion } from '@/components/LandingMotion';
 import { StorageComparison } from '@/components/StorageComparison';
@@ -28,6 +29,10 @@ const faq = [
     'Buka penanda waktu atau nama dokumen di bawah jawaban untuk membaca sumbernya. AI bisa keliru, jadi periksa kutipannya sebelum mengambil keputusan.',
   ],
   [
+    'Aplikasi dan dokumen apa yang bisa dipakai?',
+    'Di browser desktop, bagikan audio tab Google Meet, Zoom, atau Microsoft Teams. Untuk rapat tatap muka, pakai mikrofon. Dokumen referensi bisa berupa PDF, DOCX, TXT, atau Markdown. Simpan PowerPoint dan Excel sebagai PDF dulu.',
+  ],
+  [
     'Bisa merekam lewat HP?',
     'Kamu bisa memakai mikrofon di browser yang mendukung perekaman atau mengunggah rekaman dari HP. Untuk berbagi audio tab, gunakan browser desktop yang mendukungnya.',
   ],
@@ -45,10 +50,8 @@ export default function Landing() {
               <br />
               <span>Recaps catat.</span>
             </h1>
-            <p>
-              Ikuti transkrip rapat, tanya AI soal dokumen tim, lalu cek ringkasan dan tugas
-              masing-masing.
-            </p>
+            <HeroSources />
+            <p>Baca transkrip dan tanya AI soal dokumen tim. Setelah rapat, cek ringkasan dan tugasmu.</p>
             <div className="intro-actions">
               <Link className="button ts-button primary" href="/register">
                 Mulai gratis <ArrowRight />
@@ -61,6 +64,7 @@ export default function Landing() {
           <HeroLaser />
         </section>
         <div className="preview-wrap" id="demo">
+          <div className="demo-prism" aria-hidden="true" />
           <RoomDemo />
         </div>
         <section className="editorial" id="fitur">
@@ -96,6 +100,9 @@ export default function Landing() {
               </ul>
               <Link href="/register" className="button primary">
                 Buat akun gratis <ArrowRight />
+              </Link>
+              <Link href="/pricing" className="compare-plans">
+                Bandingkan paket
               </Link>
             </div>
           </div>

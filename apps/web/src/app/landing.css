@@ -1,5 +1,7 @@
 .landing {
   --max: min(1184px, 88vw);
+  --section-size: clamp(38px, 3.65vw, 54px);
+  --copy-size: clamp(17px, 1.35vw, 19px);
   --display: Figtree, 'Inter Variable', sans-serif;
   --lavender: #7843b1;
   --press: #000;
@@ -17,7 +19,8 @@
 }
 .dark .landing {
   --ink: #faf9fd;
-  --bg: #17161b;
+  --bg: #08080a;
+  background: linear-gradient(#000 0 590px, var(--bg) 1060px);
   --secondary: #c4c0cd;
   --line: #35343c;
   --rim: #494752;
@@ -29,11 +32,11 @@
   --ring: #fff;
 }
 .landing .button {
-  min-height: 50px;
+  min-height: 46px;
   gap: 12px;
   border-radius: 15px;
-  padding: 12px 23px;
-  font-size: 16px;
+  padding: 10px 20px;
+  font-size: 15px;
   font-weight: 630;
   letter-spacing: -0.01em;
 }
@@ -59,7 +62,7 @@
   --travel: 0;
   position: relative;
   isolation: isolate;
-  padding: clamp(66px, 7.25vw, 124px) 0 clamp(82px, 8vw, 138px);
+  padding: clamp(50px, 5.5vw, 98px) 0 clamp(98px, 9vw, 148px);
   text-align: center;
 }
 .lead {
@@ -67,7 +70,7 @@
   margin-inline: auto;
 }
 .lead h1 {
-  font: 640 clamp(72px, 7.1vw, 112px)/1.015 var(--display);
+  font: 660 clamp(58px, 5.45vw, 84px)/1.04 var(--display);
   letter-spacing: -0.045em;
   transform: translateY(calc(var(--travel) * 26%)) scale(calc(1 - var(--travel) * 0.085));
   transform-origin: center top;
@@ -81,10 +84,10 @@
 .dark .landing .lead h1 > span {
   color: #fff;
 }
-.lead p {
-  margin: 27px auto 0;
-  max-width: 49ch;
-  font-size: clamp(18px, 1.48vw, 21px);
+.lead > p {
+  margin: 19px auto 0;
+  max-width: 52ch;
+  font-size: var(--copy-size);
   line-height: 1.48;
   letter-spacing: -0.01em;
   color: var(--secondary);
@@ -96,7 +99,45 @@
   justify-content: center;
   align-items: center;
   gap: 12px;
-  margin-top: 31px;
+  margin-top: 25px;
+}
+.hero-sources {
+  margin: clamp(18px, 1.8vw, 26px) auto 0;
+  width: fit-content;
+  max-width: 100%;
+  position: relative;
+
+  --tile: clamp(24px, 7.95vw, 44px);
+  display: flex;
+  gap: clamp(4px, 1.4vw, 10px);
+  align-items: center;
+}
+.hero-sources span {
+  width: var(--tile);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--ink) 13%, transparent);
+  border-radius: 26%;
+  background: color-mix(in srgb, var(--elevated) 66%, transparent);
+  box-shadow: inset 0 1px 0 #ffffff0a;
+}
+.hero-sources span:nth-child(4) {
+  margin-right: calc(0.9 * var(--tile));
+}
+.hero-sources::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  height: 1px;
+  width: calc(0.6 * var(--tile));
+  background: var(--secondary);
+  opacity: 0.5;
+}
+.hero-sources svg {
+  width: 61%;
+  height: auto;
 }
 .intro-actions .secondary {
   background: transparent;
@@ -117,9 +158,9 @@
 .hero-laser {
   position: absolute;
   z-index: -1;
-  inset: -78px 0 -110px;
+  inset: -78px 0 -560px;
   pointer-events: none;
-  opacity: calc(1 - var(--travel) * var(--travel));
+  opacity: calc(1 - var(--travel) * var(--travel) * var(--travel));
 }
 .hero-laser canvas {
   display: block;
@@ -128,23 +169,22 @@
 }
 /* The lightweight fallback follows the same path when WebGL is unavailable. */
 .hero-laser:has([data-phase='fallback']) {
-  --axis: calc(50% + var(--max) / 2 - 127px);
-  --rim-y: calc(100% - 110px);
+  --rim-y: calc(100% - 560px);
   background:
-    radial-gradient(ellipse 15% 80% at var(--axis) 55%, #b39aff2b, transparent),
+    radial-gradient(ellipse 15% 80% at var(--axis) 55%, #dca9ff24, transparent),
     radial-gradient(ellipse 60% 12% at 66% var(--rim-y), #ffeaff80, transparent);
 }
 .hero-laser:has([data-phase='fallback'])::before {
   content: '';
   position: absolute;
-  top: 66px;
-  bottom: 110px;
+  top: var(--origin);
+  bottom: 560px;
   left: var(--axis);
-  width: 6px;
+  width: 4px;
   background: white;
   box-shadow:
     0 0 10px 4px #fff,
-    0 0 31px 12px #ceb8ff9c;
+    0 0 31px 12px #ffaccee0;
 }
 .hero-laser:has([data-phase='fallback'])::after {
   content: '';
@@ -157,18 +197,31 @@
   background: white;
   box-shadow: 0 0 20px 9px #e6ccffd9;
 }
-@media (max-width: 1000px) {
-  .hero-laser:has([data-phase='fallback']) {
-    --axis: calc(50% + var(--max) / 2 - 13px);
+@media (min-width: 641px) and (max-width: 1000px) {
+  .landing .mobile-menu {
+    order: 0;
+    margin-left: auto;
+  }
+  .landing .public-actions {
+    margin-left: 0;
+  }
+  .landing .public-actions .primary {
+    order: 1;
+  }
+  .hero-sources {
+    --tile: min(5.3vw, 44px);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .landing:has(.hero-laser canvas[data-phase='fallback']) .demo-prism {
+    animation: illuminate 0.85s 1.15s var(--ease) backwards;
+  }
   .hero-laser:has([data-phase='fallback'])::before {
     transform-origin: top;
     animation: fall-light 1.2s ease-in-out both;
   }
   .hero-laser:has([data-phase='fallback'])::after {
-    transform-origin: 88% 50%;
+    transform-origin: calc(var(--axis) - (100vw - var(--max)) / 2) 50%;
     animation: spread-light 1.15s 1.08s var(--ease) both;
   }
 }
@@ -193,14 +246,47 @@
   --fold: 0;
   --leave: 0;
 }
+.demo-prism,
 .preview-wrap .demo-window {
   transform-origin: 50% 0;
-  transform: translateZ(calc(var(--leave) * -215px))
-    rotateX(calc(var(--fold) * 25deg - var(--leave) * 10deg));
+  transform: translateZ(calc(var(--leave) * -215px)) rotateX(calc(var(--fold) * 25deg - var(--leave) * 10deg));
+}
+.demo-prism {
+  display: none;
+}
+.landing:has(.hero-laser canvas[data-phase='fallback']) .demo-prism {
+  display: block;
+}
+/* The prism sits on the same tilted plane as the demo, including the rounded corner. */
+.demo-prism {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: -46px -125px 0 0;
+  transform-origin: 50% 46px;
+  mask-image:
+    linear-gradient(90deg, transparent calc(100% - 265px), #000 calc(100% - 150px)),
+    linear-gradient(180deg, transparent, #000 49px, #000 130px, transparent min(54%, 396px));
+  mask-composite: intersect;
+  opacity: calc(1 - var(--leave));
+}
+.demo-prism::after {
+  content: '';
+  position: absolute;
+  inset: 44px 122px 0 0;
+  border-radius: 23px;
+  background: white;
+  box-shadow:
+    4px 4px 6px 3px #fff,
+    7px 14px 12px 4px #ffd2c4,
+    14px 79px 18px 7px #ffb5c3,
+    21px 130px 25px 8px #f1a3ff,
+    25px 34px 54px 10px #a781ff;
+}
+.preview-wrap .demo-window {
   box-shadow:
     0 4px 0 var(--rim),
-    0 28px 100px -26px #100e2638,
-    0 0 0 6px #b4a6d618;
+    0 28px 100px -26px #100e2638;
 }
 .preview-wrap .demo-rail {
   transform: translateY(calc(var(--fold) * 32px));
@@ -212,11 +298,16 @@
   .lead > * {
     animation: unveil 0.65s var(--ease) backwards;
   }
-  .lead p {
+  .lead > p {
     animation-delay: 0.07s;
   }
   .intro-actions {
     animation-delay: 0.12s;
+  }
+}
+@keyframes illuminate {
+  from {
+    opacity: 0;
   }
 }
 @keyframes unveil {
@@ -237,7 +328,7 @@
 .landing h2 {
   font-family: var(--display);
   font-weight: 610;
-  font-size: clamp(40px, 4.65vw, 64px);
+  font-size: var(--section-size);
   line-height: 1.04;
   letter-spacing: -0.037em;
 }
@@ -248,13 +339,10 @@
   gap: 32px;
   margin-bottom: 40px;
 }
-.section-copy h2 {
-  font-size: clamp(38px, 4.1vw, 58px);
-}
 .section-copy p {
   color: var(--secondary);
   line-height: 1.5;
-  font-size: 18px;
+  font-size: var(--copy-size);
   max-width: 34ch;
   text-wrap: pretty;
 }
@@ -417,26 +505,26 @@
 }
 .crew details p {
   margin-block: 12px 6px;
-  font-size: 18px;
+  font-size: var(--copy-size);
   font-weight: 530;
   animation: arrive 0.3s var(--ease);
 }
-.landing summary {
+:is(.crew, .questions) summary {
   display: flex;
   gap: 15px;
   align-items: center;
   justify-content: space-between;
   list-style: none;
 }
-.landing summary::-webkit-details-marker {
+:is(.crew, .questions) summary::-webkit-details-marker {
   display: none;
 }
-.landing summary svg:last-child {
+:is(.crew, .questions) summary svg:last-child {
   transition: rotate 0.34s var(--spring);
   height: 20px;
   width: 20px;
 }
-.landing details[open] svg:last-child {
+:is(.crew, .questions) details[open] svg:last-child {
   rotate: 45deg;
 }
 
@@ -477,12 +565,7 @@
 }
 .ticket-main {
   background:
-    repeating-radial-gradient(
-      ellipse at 36% 65%,
-      transparent 0 17px,
-      #844ab41a 18px,
-      transparent 19px 23px
-    ),
+    repeating-radial-gradient(ellipse at 36% 65%, transparent 0 17px, #844ab41a 18px, transparent 19px 23px),
     #e4d4fa;
   text-align: center;
   border-radius: 28px calc(var(--closed) * 22px) calc(var(--closed) * 22px) 28px;
@@ -502,7 +585,7 @@
   letter-spacing: -0.026em;
 }
 .ticket-main p:nth-child(2) {
-  font-size: clamp(34px, 3.5vw, 52px);
+  font-size: clamp(30px, 3vw, 42px);
   line-height: 1;
   font-weight: 620;
   letter-spacing: -0.048em;
@@ -510,18 +593,17 @@
 }
 .ticket-main strong {
   font-family: var(--display);
-  font-size: clamp(110px, 11.2vw, 161px);
+  font-size: clamp(90px, 9vw, 134px);
   font-weight: 740;
   letter-spacing: -0.049em;
 }
 .ticket-main p:last-child {
-  font-size: 18px;
+  font-size: var(--copy-size);
 }
 .ticket-stub {
   position: relative;
   border-left: 2px dashed #30143650;
-  background:
-    linear-gradient(90deg, rgb(101 63 142 / calc(var(--closed) * 0.43)), transparent 65%), #eddefe;
+  background: linear-gradient(90deg, rgb(101 63 142 / calc(var(--closed) * 0.43)), transparent 65%), #eddefe;
 }
 .ticket-stub::before,
 .ticket-stub::after {
@@ -541,7 +623,7 @@
 .ticket ul {
   display: grid;
   gap: 11px;
-  font-size: 18px;
+  font-size: var(--copy-size);
   letter-spacing: -0.01em;
 }
 .ticket li {
@@ -558,6 +640,15 @@
   --on: white;
   margin-top: 26px;
   --ring: black;
+}
+
+.compare-plans {
+  font-weight: 580;
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding-top: 15px;
+  --ring: #281137;
 }
 
 /* The drawing stays in view as the second option takes the first one's place. */
@@ -614,7 +705,7 @@
 }
 .modes h3 {
   font-family: var(--display);
-  font-size: clamp(32px, 3.2vw, 46px);
+  font-size: clamp(25px, 2.5vw, 36px);
   font-weight: 575;
   letter-spacing: -0.038em;
   transition: color 0.44s;
@@ -626,7 +717,7 @@
 .modes p,
 .questions details p {
   color: var(--secondary);
-  font-size: clamp(16px, 1.4vw, 19px);
+  font-size: var(--copy-size);
   line-height: 1.54;
   letter-spacing: -0.01em;
   text-wrap: pretty;
@@ -661,7 +752,7 @@
   border-top: 1px solid var(--line);
 }
 .questions summary {
-  font-size: 19px;
+  font-size: clamp(17px, 1.4vw, 19px);
   letter-spacing: -0.018em;
   font-weight: 540;
   padding-block: 22px;
@@ -805,9 +896,6 @@
     padding-inline: 16px;
     gap: 7px;
   }
-  .lead p {
-    margin-top: 24px;
-  }
 
   .crew {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -841,6 +929,8 @@
 @media (max-width: 760px) {
   .landing {
     --max: var(--wrap);
+    --section-size: clamp(28px, 7.9vw, 39px);
+    --copy-size: 16px;
   }
   .landing .public-header {
     height: 54px;
@@ -856,18 +946,18 @@
     padding-inline: 10px;
   }
   .intro {
-    padding: clamp(60px, 10svh, 95px) 0 clamp(76px, 12svh, 123px);
+    padding: clamp(46px, 7svh, 75px) 0 clamp(76px, 11svh, 116px);
   }
   .lead h1 {
-    font-size: clamp(36px, 12.45vw, 74px);
+    font-size: clamp(34px, 10.7vw, 58px);
     line-height: 1.02;
     letter-spacing: -0.04em;
   }
-  .lead p {
-    font-size: 17px;
+  .lead > p {
+    font-size: 16px;
     line-height: 1.5;
-    max-width: min(76vw, 390px);
-    margin: 23px auto 0;
+    max-width: min(78vw, 390px);
+    margin: 17px auto 0;
   }
   .intro-actions {
     gap: 10px;
@@ -880,9 +970,7 @@
   .hero-laser {
     top: -61px;
   }
-  .hero-laser:has([data-phase='fallback']) {
-    --axis: calc(50% + var(--max) / 2 - 10px);
-  }
+  .demo-prism,
   .preview-wrap .demo-window {
     transform: rotateX(calc(var(--fold) * 25deg));
   }
@@ -921,15 +1009,12 @@
   .privacy-options {
     max-width: 540px;
   }
-  .landing h2 {
-    font-size: clamp(36px, 9.8vw, 49px);
-  }
   .section-copy {
     display: block;
     margin-bottom: 25px;
   }
   .section-copy p {
-    font-size: 17px;
+    font-size: var(--copy-size);
     max-width: 41ch;
     margin-top: 12px;
   }
@@ -987,11 +1072,7 @@
   .ticket-stub {
     border: 0;
     border-top: 2px dashed #30143650;
-    background-image: linear-gradient(
-      180deg,
-      rgb(101 63 142 / calc(var(--closed) * 0.43)),
-      transparent 65%
-    );
+    background-image: linear-gradient(180deg, rgb(101 63 142 / calc(var(--closed) * 0.43)), transparent 65%);
   }
   .ticket-stub::before,
   .ticket-stub::after {
@@ -1027,9 +1108,6 @@
   }
 }
 @media (max-width: 380px) {
-  .privacy-options h2 {
-    font-size: 8.8vw;
-  }
   .landing .wordmark {
     font-size: 18px;
   }
@@ -1039,7 +1117,7 @@
   .intro {
     padding-top: 52px;
   }
-  .lead p {
+  .lead > p {
     font-size: 16px;
   }
   .intro-actions .button {

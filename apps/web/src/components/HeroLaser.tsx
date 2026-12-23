@@ -50,6 +50,24 @@ const fragmentShader = `
            soft(pos.x / 0.95) * soft(pos.y / 1.42) * soft(p.x / 57.0);
   }
 
+  uniform sampler2D mist;
+  uniform float slope;
+
+  // Warp a slowly moving low-frequency field before sampling the fine wisps.
+  float cloud(vec2 p) {
+    vec2 q = p / vec2(175.,92.) + time * vec2(-.055,.03);
+    vec2 warp = vec2(texture2D(mist,q/256.).r, texture2D(mist,(q+16.)/256.).r);
+    q += (warp - .5)*1.5;
+    float n = 0.;
+    float weight = .53;
+    for (int i=0; i<5; i++) {
+      n += weight * texture2D(mist,q/256.).r;
+      q = mat2(1.74,-1.12,1.12,1.74)*q + vec2(4.,time*.045);
+      weight *= .51;
+    }
+    return smoothstep(.18,.84,n);
+  }
+
   void main() {
     vec2 pixel = uv * size;
     float unit = path.w;
@@ -58,97 +76,109 @@ const fragmentShader = `
     float down = height - up;
     float x = (pixel.x - path.x) / unit;
     float width = (edges.y - edges.x) / unit;
-
-    // Skip the unlit region above the headline.
-    if (abs(x) > 590.0 && up > 380.0) {
-      gl_FragColor = vec4(0.0);
+    // Project the tilted right edge onto the same plane as the incoming light.
+    float side = (pixel.x - edges.y) / unit + min(up, 0.) * slope;
+    float r = 23. / unit;
+    vec2 corner = vec2(side,up) + r;
+    float rim = max(0., length(max(corner, 0.)) + min(max(corner.x,corner.y),0.) - r);
+    if ((up < -r && side < -2.) || (x < -745. && up > 420.)) {
+      gl_FragColor = vec4(0.);
       return;
     }
 
-    float start = smoothstep(0.0, 0.23, time);
-    float descent = smoothstep(0.17, 1.34, time);
-    float spread = 1.0 - pow(1.0 - smoothstep(1.16, 2.62, time), 1.65);
-    float hit = smoothstep(1.12, 1.42, time);
-    float head = height * descent;
-    float curtain = 1.0 - smoothstep(head - 18.0, head + 15.0, down);
-    float pulse = sin(1.48*time + up*.008) * .045 + .03*sin(2.21*time - up*.013);
-    float drift = sin(up*.014 - time * 1.42) + .6*sin(up*.023 + .78*time);
-    float axis = x - drift * .72;
-    float radius = abs(axis);
-    float distanceToEdge = max(edges.x - pixel.x, pixel.x - edges.y) / unit;
-    float frame = 1.0 - smoothstep(-12.0, 64.0, distanceToEdge);
-    float endFade = smoothstep(-100.0, -12.0, up);
-    float left = clamp(-x / width, 0.0, 1.0);
-    float reach = (x < 0.0 ? path.x - edges.x : edges.y - path.x) / unit;
-    float front = spread * (reach + 58.0) - abs(x);
-    float sweep = smoothstep(-58.0, 33.0, front) * hit;
-
-    // Separate the two sides of the halo so the spine stays white.
-    vec3 iris = vec3(.54, .47, 1.0);
-    vec3 rose = vec3(1.0, .46, .57);
-    vec3 ice = vec3(.63, .85, 1.0);
-    vec3 blush = vec3(1.0, .73, .63);
-    vec3 tint = mix(iris, rose, smoothstep(-84.0, 90.0, x));
-    vec3 glass = mix(ice, blush, smoothstep(-13.0, 18.0, axis));
-    float sourceFade = smoothstep(-75.0, -6.0, down) * start;
-    float lit = curtain * sourceFade;
-    float fall = lit * (1.0 + pulse);
-    float scatter = sourceFade * (1.0 - smoothstep(head - 75.0, head + 51.0, down));
-    float neck = 1.0 + .46 * soft(down/64.0) + 1.18 * soft(up/68.0);
-    float core = fall * (1.18 * soft(radius / (6.1*neck)) + .56 * soft(radius / 11.0));
-    vec3 halo = scatter * (1.0 + pulse) * (glass * .47 * soft(radius/20.0) + tint * .31 * soft(radius/48.0)
-                     + tint * .226 * soft(radius/132.0) + tint * .065 * soft(radius/279.0));
-
-    // Draw the moving tip first. Its glow stays at the joint after impact.
+    float start = smoothstep(0.,.2,time);
+    float head = height * smoothstep(.13,1.32,time);
     float tip = down - head;
-    core += start * 1.22 * soft(tip / 16.0) * soft(axis / 12.0);
-    halo += start * glass * soft(tip/38.0) * soft(axis/32.0) * .79;
-    float source = soft((down + 3.0)/9.0) * soft(x/69.0);
-    core += start * source * .78;
-    halo += start * tint * (.50 * soft(down/36.0) * soft(x/105.0)
-          + .45 * soft(down/17.0) * soft(x/73.0));
-    float land = hit * frame;
-    float flare = 1.0 + .08 * sin(time*1.27);
-    float joint = soft(up/61.0) * soft(x/52.0);
-    core += land * joint * flare;
-    halo += land * glass * .45 * soft(up/108.0) * soft(x/119.0);
+    float lit = start * (1. - smoothstep(-14.,12.,tip)) * smoothstep(-14.,1.,down);
+    float hit = smoothstep(1.12,1.42,time);
+    float spread = 1. - pow(1. - smoothstep(1.16,2.62,time), 1.65);
+    float reach = x < 0. ? (path.x - edges.x)/unit : (edges.y - path.x)/unit + 550.;
+    float sweep = hit * smoothstep(-42.,40.,spread*(reach+50.) - abs(x) + min(up,0.));
+    float pulse = .96 + .035*sin(1.6*time+up*.011) + .025*sin(2.4*time-up*.008);
+    float axis = x + .24*sin(up*.03-time);
+    float d = abs(axis);
+    float level = clamp(down / height, 0., 1.);
+    float top = smoothstep(.015,.44,level);
+    float sky = smoothstep(-55.,25.,up);
+    float air = 0.;
+    if (up > 0. && x > -745.) air = cloud(vec2(x,down));
 
-    // A fan of optical traces rounds the corner at slightly different radii.
-    float corner = (abs(x)+5.0) * (max(0.0,up)+5.0);
-    float edge = 0.0;
-    for (int i = 0; i < 4; i++) {
+    // Smoke drifts across the beam. Light grazes the upper and lower folds.
+    vec3 iris = vec3(.54,.47,1.);
+    vec3 rose = vec3(1.,.46,.57);
+    vec3 ice = vec3(.63,.85,1.);
+    vec3 blush = vec3(1.,.73,.63);
+    vec3 tint = mix(iris,rose,smoothstep(-84.,90.,x));
+    vec3 light = vec3(0.);
+    float fog = soft((x-78.)/393.) * (.046 + .15*air);
+    float wisp = soft((down-height*.19-.14*x+47.*air)/64.)*soft((x+250.)/272.);
+    float reflection = soft((down-height*.29+.17*x+22.*air)/26.) * soft((x-120.)/96.);
+    float plume = soft((down-height*.36-.06*x+36.*air)/85.) * soft((x-118.)/205.);
+    light += mix(iris,blush,smoothstep(-170.,220.,x)) * (fog+.155*wisp*air) * smoothstep(-720.,-340.,x);
+    light += rose * (.22*plume*air + .44*reflection*(.6+air));
+    light += rose * .68 * soft((x-196.)/168.) * soft((up-155.)/99.) * (.21+.38*air);
+    light *= start * sky * smoothstep(-80.,110.,down) * (.25+.75*lit);
+    light *= .24 * smoothstep(-385.,-30.,x);
+
+    // Linear filaments converge to a narrow white core at the top. The base
+    // opens gradually, with fine traces following the reciprocal curve.
+    float neck = .68 + 3.3*top + 1.1*level + 1000.*level/(max(up,0.)+10.);
+    float column = (.82+.57*top) * soft(d/neck) + .32*soft(d/(neck*1.78));
+    vec3 glass = mix(ice,blush,smoothstep(-13.,18.,axis));
+    vec3 beam = vec3(column) + glass*(.27+.28*top)*soft(d/16.)
+      + tint * (.29*soft(d/46.)+.12*soft(d/106.));
+    beam += .32 * soft((d-8.-sin(time)*.43)/.88) * (1.-level);
+    beam += .44 * motes(vec2(x,down));
+    light += lit * pulse * beam * (1.-smoothstep(0.,32.,-up));
+    // A small emitter at the bottom of the signup action.
+    light += start * (vec3(.84)*soft(d/34.)*soft(down/7.) + tint*.54*soft(d/72.)*soft(down/20.));
+    light += start * (1.-hit) * (vec3(1.5)*soft(d/8.)*soft(tip/13.) + glass*soft(d/30.)*soft(tip/31.));
+
+    // The top edge and right-hand spill share one continuous rounded distance.
+    float left = clamp(-x / width,0.,1.);
+    float fade = 1. - smoothstep(.29,.72,left);
+    float canopy = .33 + .67*soft(x/468.);
+    float altitude = rim/canopy;
+    vec3 hue = mix(iris,ice,.27);
+    hue = mix(hue,rose,smoothstep(-88.,110.,x));
+    float west = 1.-smoothstep(-266.,139.,x);
+    float veil = .075*soft(altitude/224.) + .34*soft(altitude/124.) + .44*soft(altitude/58.);
+    vec3 pool = hue * veil + vec3(.3,.32,.43)*west*soft(altitude/101.);
+    pool += vec3(.92,.94,1.) * (1.65*soft(rim/7.) + .84*soft(altitude/20.)*soft(x/228.));
+    pool += tint * .28*soft(x/152.)*soft(rim/109.);
+    float traces = 0.;
+    for(int i=0;i<5;i++) {
       float j = float(i);
-      float curve = 2100.0 + j*811.0 + 198.0*sin(time*1.12 + j*1.36);
-      edge += soft((corner - curve) / (81.0 + j * 10.0)) * (0.47 - j*0.067);
+      float curve = 2240. + j*737. + 116.*sin(time*.94+j*1.38);
+      traces += soft(((d+4.)*(max(up,0.)+6.) - curve)/(92.+j*11.)) * (.26-j*.042);
     }
-    core += land * edge * soft(up/168.0) * soft(x/190.0) * smoothstep(0.0,14.0,up);
-
-    // The illuminated top edge dissipates as it moves away from the joint.
-    float strength = (1.0 - left * .78) * frame * sweep;
-    float gleam = .84 + .07 * sin(x*.012 + time*1.65);
-    float ramp = 1.0 - .72*left;
-    float rim = up / (ramp * 31.0);
-    core += strength * (1.2 * soft(up / 9.0) + gleam * soft(rim));
-    halo += strength * (mix(iris, glass, .53) * .69 * soft(rim*.49)
-           + tint * .51 * soft(rim*.235) + tint * .17 * soft(rim*.145));
-    float chase = .5 + .5*cos(time * 1.77 + .013 * x);
-    core += strength * .24 * chase * soft(up/14.0);
-    core += .86 * lit * motes(vec2(x,down));
-    float noise = random(floor(pixel)) - .5;
-    float grain = .034 * noise + .011 * cos(pixel.x*1.57) * cos(pixel.y*1.57);
-    halo *= 1.0 + grain * 4.0;
-    vec3 radiance = vec3(core) + halo;
-    // Roll off the highlights without flattening the fine detail in the bend.
-    radiance = 1.0 - exp(-radiance * (1.0 + .83 * radiance));
-    float peak = max(radiance.r, max(radiance.g, radiance.b));
-
-    // Give the white beam a pearlescent edge on light paper too.
-    vec3 paper = mix(vec3(.55, .49, .77), vec3(.95, .59, .65), smoothstep(-55.0, 55.0, x));
-    float glint = smoothstep(.28, 1.0, peak);
-    float alpha = clamp(peak * mix(1.0, 1.65, lightMode), 0.0, 1.0) * endFade;
-    vec3 rgb = clamp(radiance / max(.001, peak), 0.0, 1.0);
-    rgb = mix(rgb, mix(paper, vec3(1.0), glint), lightMode);
-    gl_FragColor = vec4(rgb * alpha, alpha);
+    pool += traces * soft(up/179.) * soft(d/157.) * smoothstep(0.,14.,up);
+    pool *= 1. - .64*smoothstep(62.,153.,up)*smoothstep(18.,158.,-x);
+    pool *= 1. - smoothstep(0.,55.,-up);
+    light += sweep * fade * pool * (.98+.035*sin(time*1.27+x*.012));
+    // Refraction widens gradually down the glass edge from blush through violet.
+    float y = max(-up,0.);
+    float extent = 6. + .12*y;
+    float lateral = rim/extent;
+    float skirt = smoothstep(-12.,28.,-up) * smoothstep(-r,0.,side);
+    vec3 fringe = mix(blush,rose,smoothstep(105.,281.,y));
+    vec3 shaft = mix(vec3(1.),vec3(.94,.54,.73),smoothstep(200.,420.,y));
+    vec3 sideLight = shaft * (2.08-.93*smoothstep(157.,430.,y)) * soft(lateral*.85)
+      + fringe * .89 * soft((lateral-1.19)/.39) + iris * .74*soft((lateral-1.79)/.96);
+    light += sweep * skirt * sideLight;
+    light += sweep * rose * .25 * soft(side/118.) * soft(up/168.);
+    float grain = random(floor(pixel))-.5;
+    float screen = cos(pixel.x*2.094)*cos(pixel.y*2.094);
+    light += vec3(.06*grain+.067*screen) * min(1.,length(light)*2.5);
+    light = max(light,0.);
+    vec3 radiance = 1.-exp(-light*(1.+.55*light));
+    float peak = max(radiance.r,max(radiance.g,radiance.b));
+    vec3 paper = mix(vec3(.55,.49,.77),vec3(.95,.59,.65),smoothstep(-55.,55.,x));
+    vec3 rgb = radiance / max(peak,.001);
+    rgb = mix(rgb,mix(paper,vec3(1.),smoothstep(.27,1.,peak)),lightMode);
+    float fadeOut = 1.-smoothstep(291.,501.,y);
+    float alpha = peak * fadeOut * mix(1.,smoothstep(.04,.7,peak),lightMode);
+    gl_FragColor = vec4(rgb*alpha,alpha);
   }
 `;
 
@@ -191,13 +221,31 @@ function bindLaser(gl: WebGLRenderingContext) {
   gl.enableVertexAttribArray(position);
   gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
+  // A repeatable noise tile for the mist, sampled with bilinear filtering.
+  const mist = gl.createTexture();
+  if (!mist) {
+    gl.deleteBuffer(buffer);
+    gl.deleteProgram(program);
+    return null;
+  }
+  const tile = new Uint8Array(256 * 256);
+  let seed = 437;
+  for (let i = 0; i < tile.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    tile[i] = seed >>> 24;
+  }
+  gl.bindTexture(gl.TEXTURE_2D, mist);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 256, 256, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, tile);
+  const slope = gl.getUniformLocation(program, 'slope');
+  let projection = 0;
   const size = gl.getUniformLocation(program, 'size');
   const path = gl.getUniformLocation(program, 'path');
   const edges = gl.getUniformLocation(program, 'edges');
   const time = gl.getUniformLocation(program, 'time');
   const lightMode = gl.getUniformLocation(program, 'lightMode');
   return {
-    layout(canvas: HTMLCanvasElement, preview: HTMLElement, button: HTMLElement) {
+    layout(canvas: HTMLCanvasElement, preview: HTMLElement, x: number, emitter: number) {
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (!w || !h) return;
@@ -208,26 +256,24 @@ function bindLaser(gl: WebGLRenderingContext) {
       const frame = preview.getBoundingClientRect();
       const bounds = canvas.getBoundingClientRect();
       const offset = bounds.left;
-      const trigger = button.getBoundingClientRect();
+      projection = frame.width / (2 * parseFloat(getComputedStyle(preview).perspective));
       const mobile = w <= 1000;
-      const x = mobile
-        ? frame.right - offset - (w < 380 ? 4 : 13)
-        : trigger.left + trigger.width / 2 - offset;
-      const emitter = w <= 760 ? 78 : mobile ? 94 : 69;
       const base = frame.top - bounds.top;
-      const scale = mobile ? Math.min(0.61, w / 875) : Math.min(1.1, w / 1450);
+      const scale = mobile ? Math.min(0.75, w / 875) : Math.min(1.1, w / 1320);
 
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform2f(size, w, h);
       gl.uniform4f(path, x, emitter, base, scale);
       gl.uniform2f(edges, frame.left - offset, frame.right - offset);
     },
-    draw(seconds: number, light: boolean) {
+    draw(seconds: number, light: boolean, fold: number) {
+      gl.uniform1f(slope, Math.tan((fold * 25 * Math.PI) / 180) * projection);
       gl.uniform1f(lightMode, light ? 1 : 0);
       gl.uniform1f(time, seconds);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     release() {
+      gl.deleteTexture(mist);
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
     },
@@ -242,7 +288,26 @@ export function HeroLaser() {
     const landing = canvas?.closest('.landing');
     const preview = landing?.querySelector<HTMLElement>('.preview-wrap');
     const button = landing?.querySelector<HTMLElement>('.public-actions .primary');
-    if (!canvas || !preview || !button) return;
+    const header = landing?.querySelector<HTMLElement>('.public-header');
+    const layer = canvas?.parentElement;
+    if (!canvas || !preview || !button || !header || !layer) return;
+
+    // Use the resting header position even when the navigation is sticky.
+    const anchor = () => {
+      const trigger = button.getBoundingClientRect();
+      const bounds = layer.getBoundingClientRect();
+      const x = trigger.width
+        ? trigger.left + trigger.width / 2 - bounds.left
+        : preview.getBoundingClientRect().right - bounds.left - 5;
+      const emitter = trigger.width
+        ? layer.parentElement!.getBoundingClientRect().top -
+          bounds.top -
+          (header.offsetHeight - trigger.height) / 2
+        : 76;
+      layer.style.setProperty('--axis', x + 'px');
+      layer.style.setProperty('--origin', emitter + 'px');
+      return { x, emitter };
+    };
 
     const gl = canvas.getContext('webgl', {
       alpha: true,
@@ -253,7 +318,11 @@ export function HeroLaser() {
     });
     if (!gl) {
       canvas.dataset.phase = 'fallback';
-      return;
+      const resize = new ResizeObserver(anchor);
+      resize.observe(button);
+      resize.observe(layer);
+      anchor();
+      return () => resize.disconnect();
     }
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     let renderer = bindLaser(gl);
@@ -265,13 +334,15 @@ export function HeroLaser() {
 
     const paint = () => {
       if (!renderer || gl.isContextLost()) return;
-      renderer.draw(seconds, !document.documentElement.classList.contains('dark'));
+      const fold = Number(preview.style.getPropertyValue('--fold'));
+      renderer.draw(seconds, !document.documentElement.classList.contains('dark'), motion.matches ? 0 : fold);
       const phase = seconds < 1.16 ? 'fall' : seconds < 2.62 ? 'spread' : 'steady';
       if (canvas.dataset.phase !== phase) canvas.dataset.phase = phase;
     };
 
     const layout = () => {
-      renderer?.layout(canvas, preview, button);
+      const { x, emitter } = anchor();
+      renderer?.layout(canvas, preview, x, emitter);
       paint();
     };
 
@@ -316,8 +387,8 @@ export function HeroLaser() {
     const theme = new MutationObserver(paint);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     intersection.observe(canvas.closest('.intro') ?? canvas);
-    size.observe(canvas);
     size.observe(button);
+    size.observe(canvas);
     size.observe(preview);
     motion.addEventListener('change', update);
     document.addEventListener('visibilitychange', update);

@@ -39,6 +39,19 @@ server first so that two Next.js processes never write to the same `.next`.
   The brand uses Mira from the existing cast. Primary actions stay monochrome.
   The hero's demo link uses a transparent fill and a thin contrasting border
   with the filled free-registration action beside it.
+- [x] Reduced the title, supporting copy and section heading scale. The eight
+  static icons include a face-to-face meeting. The FAQ explains browser tab
+  audio and converting presentations and spreadsheets to PDF before upload.
+  Keep the white beam with violet and rose light anchored to the header's
+  signup button. The mist and continuous demo edge follow the tilt, with
+  a static reduced-motion mode and a simpler CSS fallback without WebGL.
+- [x] Simplified live setup to one form with a small Mira illustration. The
+  recording consent checkbox remains required. The active transcript and
+  Q&A retain the full workspace width.
+- [x] Added public `/pricing` from the folding ticket and reused the plan
+  comparison in `/app/usage`. The Plus amount is an illustrative monthly
+  price. Only show sandbox checkout when the server advertises billing.
+  There is no credit wallet or production payment flow in this revision.
 - [x] Reworked sign-in and registration into one minimal layout. Mira and Bima
   appear with small audio meters that react to typing. Removed the pinned
   papers and oversized panel. Shared type, focus states, theme controls and

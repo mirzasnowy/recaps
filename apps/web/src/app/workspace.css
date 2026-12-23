@@ -79,23 +79,29 @@
 .records a:hover .record-symbol{transform:rotate(-6deg)}
 .workspace .remove{color:var(--secondary)}
 .workspace .remove:hover{background:var(--rose);color:var(--error)}
-.studio,.twins,.local-grid,.prefs{display:grid;gap:20px;grid-template-columns:1fr 1fr;align-items:start}
-.studio{grid-template-columns:1.22fr 1fr;align-items:stretch}
-.studio-guide{align-self:center;max-width:450px;padding:clamp(20px,2.2vw,46px);margin:auto}
-.studio-guide h2{font-weight:520;font-size:30px;letter-spacing:-.046em}
-.guide-answer .friend{flex:none}
-.studio-guide p{margin:14px 0 36px;color:var(--secondary);line-height:1.65}
-.guide-cast,.guide-answer{display:flex;align-items:end}
+.twins,.local-grid,.prefs{display:grid;gap:20px;grid-template-columns:1fr 1fr;align-items:start}
+.workspace .setup{max-width:690px;margin-inline:auto;gap:22px}
+.workspace .setup h1{font-size:clamp(30px,2.7vw,38px)}
+.setup .friend{float:right;margin:4px 0 0 16px;animation:peek .55s var(--spring) backwards}
+.studio-fields{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px}
+.studio legend{font:600 .925rem/1.4 var(--font-sans);letter-spacing:inherit}
+.studio .switch{justify-content:space-between;flex-direction:row-reverse;font-size:14px}
+.studio .consent{border-top:1px solid var(--line);padding-top:16px}
+.studio .hint{line-height:1.55}
+.studio .button{min-height:46px}
+@media(max-width:580px){
+ .studio-fields{grid-template-columns:1fr;gap:13px}
+ .setup .friend{width:42px;margin-left:9px}
+ .workspace .studio{gap:12px}
+ .studio .segments button{font-size:13px;padding-inline:5px;gap:6px}
+}
+.guide-cast{display:flex;align-items:end}
 .guide-cast{isolation:isolate;max-width:100%;justify-content:center;margin:0 0 20px}
 .guide-cast .friend{max-width:36%;height:auto;margin-inline:-5px;transition:transform .46s var(--spring);animation:peek .61s var(--spring) backwards}
 .guide-cast .friend:nth-child(2){animation-delay:.1s}
 .guide-cast .friend:nth-child(3){animation-delay:.18s}
-:is(.studio-guide,.dropzone):hover .friend:first-child{transform:rotate(-9deg) translateY(-6px)}
-:is(.studio-guide,.dropzone):hover .friend:last-child{transform:rotate(9deg) translateY(-6px)}
-.sample-question,.guide-answer span{font-size:14px;display:block;padding:12px 16px;line-height:1.55;animation:arrive .5s .3s var(--ease) backwards}
-.sample-question{width:fit-content;margin:0 0 17px auto;border-radius:20px 20px 4px 20px;background:#ffa53f;color:#221609}
-.guide-answer{gap:10px;align-items:flex-start}
-.guide-answer span{background:var(--elevated);animation-delay:.65s;border-radius:5px 20px 20px 20px}
+.dropzone:hover .friend:first-child{transform:rotate(-9deg) translateY(-6px)}
+.dropzone:hover .friend:last-child{transform:rotate(9deg) translateY(-6px)}
 .segments{display:flex;gap:5px;padding:4px;background:var(--bg);border-radius:15px;border:1px solid var(--line)}
 .segments button{display:flex;gap:8px;align-items:center;justify-content:center;min-height:42px;flex:1;padding:8px 10px;font-size:14px;font-weight:500;border-radius:11px;color:var(--secondary);transition:background .24s}
 .segments svg{width:17px;height:17px}
@@ -145,19 +151,9 @@
 .reference-room .panel h2 small{font-size:14px;letter-spacing:0;font-weight:460;color:var(--secondary)}
 .reference-room .records li{gap:9px}
 .reference-room .record-symbol{width:35px;height:35px}
-.meters{display:grid;grid-template-columns:.85fr 1fr;gap:24px 8%;align-items:center}
-.meters .allowance{grid-row:span 4;display:grid;place-items:center;gap:22px}
-.meters .billing-actions{grid-column:1/-1;border-top:1px solid var(--line);padding-top:22px}
-.gauge{position:relative;width:183px}
-.gauge svg{fill:none;stroke:var(--line);stroke-width:6;transform:rotate(-90deg)}
-.gauge circle+circle{stroke:var(--accent);stroke-linecap:round;animation:draw-meter 1.25s var(--ease)}
-@keyframes draw-meter{from{stroke-dasharray:0 100}}
-.gauge>div{position:absolute;inset:0;display:grid;align-content:center;justify-items:center}
-.gauge strong{font-size:39px;letter-spacing:-.065em;font-weight:570;line-height:1.1}
-.gauge span{font-size:13px;color:var(--secondary)}
-.compare td,.compare th{padding-block:15px}
-.compare tr{border-color:var(--line)}
-.compare thead{color:var(--secondary)}
+.meters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 6%}
+.meters h2{grid-column:1/-1;align-items:center;flex-wrap:wrap;gap:8px}
+.meters progress{height:6px}
 .meeting-detail>header{padding-bottom:24px;border-bottom:1px solid var(--line)}
 .meeting-detail .segments{flex-wrap:wrap;margin:0;background:var(--paper)}
 .meeting-detail .segments button{flex:auto}
@@ -168,8 +164,7 @@
 @media(max-width:1190px){
  .workspace{--side:216px;--gutter:26px}
  .rail nav a{padding-inline:9px;gap:11px}
- .studio,.twins,.local-grid{grid-template-columns:1fr 1fr;gap:15px}
- .studio-guide{padding:10px}
+ .twins,.local-grid{grid-template-columns:1fr 1fr;gap:15px}
  .prefs{grid-template-columns:174px 1fr}
  .reference-room .record-symbol{display:none}
  .recent-note{padding:14px;gap:11px}
@@ -190,12 +185,11 @@
 }
 @media(max-width:760px){
  .workspace{--gutter:16px}
- .studio,.twins,.local-grid,.prefs,.meters,.welcome{grid-template-columns:1fr;gap:17px}
+ .twins,.local-grid,.prefs,.meters,.welcome{grid-template-columns:1fr;gap:17px}
  .desk{padding-block:24px 38px}
  .desk .room{gap:21px}
  .topline>.row{gap:6px}
  .topline>.row:nth-child(2){font-size:14px}
- .studio-guide{display:none}
  .library .filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:16px}
  .search{grid-column:1/-1}
  .workspace .field,.composer input{font-size:16px}
@@ -223,14 +217,6 @@
  .records .tag{margin:0;font-size:12px}
  .desk .meeting-detail .segments button{flex:auto}
  .desk .meeting-detail .segments{display:grid;grid-template-columns:1fr 1fr}
- .compare th,.compare td{padding:10px 7px 10px 0}
- .compare table{font-size:13px}
- .meters .allowance,.meters .billing-actions{grid-column:1;grid-row:auto}
- .meters .allowance{display:flex;justify-content:center;gap:16px}
- .gauge{width:125px;flex:none}
- .gauge strong{font-size:29px}
- .gauge span{font-size:11px}
- .meters .allowance h2{display:grid;font-size:18px}
  .workspace .room>div>p.muted,.workspace .room>header>p.muted{font-size:15px}
  .workspace .app-footer{gap:15px}
 }
@@ -240,8 +226,6 @@
  .welcome .button svg{display:none}
  .workspace .segments button{padding:5px;flex-wrap:wrap}
  .workspace .topline>.row:nth-child(2){font-size:13px}
- .gauge{width:107px}
- .gauge span{font-size:10px}
  .composer>.friend{display:none}
  .workspace .panel{padding:14px}
  .reference-room .records li{flex-wrap:wrap}

@@ -631,10 +631,11 @@ export default function LivePage() {
   const settingUp = !active && phase !== 'done';
   const starting = phase === 'starting';
   return (
-    <div className="stack room">
+    <div className={settingUp ? 'stack room setup' : 'stack room'}>
       <div>
+        {settingUp && <Friend index={0} size={56} />}
         <h1>{settingUp ? 'Rekam langsung' : title || 'Rapat langsung'}</h1>
-        {settingUp && <p className="muted mt-2">Baca transkrip dan tanya Recaps selama rapat berjalan.</p>}
+        {settingUp && <p className="muted mt-2">Baca transkrip dan tanya AI saat rapat.</p>}
       </div>
       {supported === false && (
         <Alert kind="error">
@@ -650,8 +651,8 @@ export default function LivePage() {
       {quotaWarning && <Alert kind="warn">{quotaWarning}</Alert>}
       {notice && <Alert kind="success">{notice}</Alert>}
       {settingUp ? (
-        <div className="studio">
-          <section className="panel stack" aria-label="Kontrol rekaman">
+        <section className="panel stack studio" aria-label="Kontrol rekaman">
+          <div className="studio-fields">
             <Field id="live-title" label="Judul rapat">
               <input
                 id="live-title"
@@ -678,74 +679,58 @@ export default function LivePage() {
                 ))}
               </select>
             </Field>
-            <Toggle
-              id="live-use-kb"
-              label="Gunakan dokumen referensi"
-              checked={useKb}
-              disabled={starting}
-              onChange={setUseKb}
-            />
-            <fieldset disabled={starting}>
-              <legend className="mb-3">Sumber suara</legend>
-              <div className="segments">
-                <button aria-pressed={!withTab} onClick={() => chooseTab(false)}>
-                  <Mic />
-                  Mikrofon
-                </button>
-                <button aria-pressed={withTab} onClick={() => chooseTab(true)}>
-                  <Monitor />
-                  Tab + mikrofon
-                </button>
-              </div>
-              <p className="hint mt-3">
-                {withTab
-                  ? 'Pilih tab rapat dan aktifkan Bagikan audio tab. Gunakan headphone agar suara tidak terekam dua kali.'
-                  : 'Letakkan mikrofon dekat peserta agar suara terdengar jelas.'}
-              </p>
-            </fieldset>
-            <details className="consent">
-              <summary>Pesan untuk meminta persetujuan</summary>
-              <p>{CONSENT_TEMPLATE}</p>
-              <button className="text-action" onClick={copyTemplate}>
-                <Copy />
-                Salin pesan
+          </div>
+          <Toggle
+            id="live-use-kb"
+            label="Gunakan dokumen referensi"
+            checked={useKb}
+            disabled={starting}
+            onChange={setUseKb}
+          />
+          <fieldset disabled={starting}>
+            <legend className="mb-3">Sumber suara</legend>
+            <div className="segments">
+              <button aria-pressed={!withTab} onClick={() => chooseTab(false)}>
+                <Mic />
+                Mikrofon
               </button>
-            </details>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={consentChecked}
-                disabled={starting}
-                onChange={(e) => setConsentChecked(e.target.checked)}
-              />
-              Semua peserta sudah tahu dan setuju rapat ini direkam.
-            </label>
-            <button
-              className={btnPrimary}
-              disabled={starting || !consentChecked || supported === false}
-              onClick={() => start(withTab)}
-            >
-              <Mic />
-              {starting ? 'Menyiapkan…' : 'Mulai merekam'}
-            </button>
-          </section>
-          <aside className="studio-guide">
-            <div className="guide-cast">
-              <Friend index={1} size={88} />
-              <Friend index={0} size={110} />
+              <button aria-pressed={withTab} onClick={() => chooseTab(true)}>
+                <Monitor />
+                Tab + mikrofon
+              </button>
             </div>
-            <h2>Saat rapat dimulai</h2>
-            <p>
-              Ucapan peserta akan muncul di transkrip. Begitu beberapa kalimat masuk, kamu bisa bertanya tanpa
-              menghentikan rekaman.
+            <p className="hint mt-2" aria-live="polite">
+              {withTab
+                ? 'Pilih tab rapat dan aktifkan Bagikan audio tab. Gunakan headphone agar suara tidak terekam dua kali.'
+                : 'Letakkan mikrofon dekat peserta agar suara terdengar jelas.'}
             </p>
-            <div className="sample-question">Apa yang sudah disepakati?</div>
-            <div className="guide-answer">
-              <Friend index={2} size={45} />
-              <span>Periksa kutipan di jawaban untuk melihat bagian rapat yang dirujuk.</span>
-            </div>
-          </aside>
-        </div>
+          </fieldset>
+          <details className="consent">
+            <summary>Pesan untuk meminta persetujuan</summary>
+            <p>{CONSENT_TEMPLATE}</p>
+            <button className="text-action" onClick={copyTemplate}>
+              <Copy />
+              Salin pesan
+            </button>
+          </details>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={consentChecked}
+              disabled={starting}
+              onChange={(e) => setConsentChecked(e.target.checked)}
+            />
+            Semua peserta sudah tahu dan setuju rapat ini direkam.
+          </label>
+          <button
+            className={btnPrimary}
+            disabled={starting || !consentChecked || supported === false}
+            onClick={() => start(withTab)}
+          >
+            <Mic />
+            {starting ? 'Menyiapkan…' : 'Mulai merekam'}
+          </button>
+        </section>
       ) : (
         <>
           {active && (

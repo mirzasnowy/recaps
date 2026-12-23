@@ -108,6 +108,7 @@ test.beforeEach(async ({ page }) => {
 
 const routes = [
   '/',
+  '/pricing',
   '/login',
   '/register',
   '/onboarding',
@@ -227,6 +228,76 @@ test('local audio stays playable after reopening a private session', async ({ pa
   await page.reload();
   await page.getByRole('button', { name: /Latihan.*ada audio/ }).click();
   await expect.poll(() => audio.evaluate((a) => a.duration)).toBeCloseTo(0.1);
+});
+
+test('static source icons and the type scale fit the hero at every breakpoint', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const sources = page.locator('.hero-sources');
+  await expect(sources.locator('svg')).toHaveCount(8);
+  await expect(sources.locator('button, a, summary, [tabindex], [title], title')).toHaveCount(0);
+  for (const width of [320, 390, 768, 1024, 1280, 1600]) {
+    await page.setViewportSize({ width, height: 840 });
+    const [title, section, copy, primary, secondary] = await page.evaluate(() =>
+      ['.lead h1', '.editorial h2', '.lead > p', '.intro-actions .primary', '.intro-actions .secondary'].map(
+        (selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize),
+      ),
+    );
+    expect(title).toBeLessThanOrEqual(84);
+    expect(section).toBeLessThan(title);
+    expect(copy).toBeLessThan(section);
+    expect(copy).toBeGreaterThanOrEqual(16);
+    expect(primary).toEqual(secondary);
+    expect(primary).toBeLessThanOrEqual(copy);
+    const icons = await sources.boundingBox();
+    expect(Math.abs(icons.x * 2 + icons.width - width)).toBeLessThan(2);
+    expect(icons.x).toBeGreaterThan(20);
+  }
+});
+
+test('pricing and usage share quotas and do not offer an unavailable checkout', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Bandingkan paket' }).click();
+  await expect(page).toHaveURL(/\/pricing$/, { timeout: 25000 });
+  const plans = page.locator('.plan-pass');
+  const benefits = await plans.locator('li').allTextContents();
+  expect(benefits).toHaveLength(10);
+  await expect(plans.last()).toContainText('Rp99.000');
+  await expect(plans.last()).toContainText('Harga simulasi');
+  await expect(plans.first().getByRole('link')).toHaveAttribute('href', '/register');
+  await plans.last().getByRole('link').click();
+  await expect(page).toHaveURL(/\/app\/usage$/, { timeout: 25000 });
+  await expect(plans.first()).toContainText('Paket aktif');
+  await expect(plans.last()).toContainText('Plus belum tersedia');
+  await expect(plans.locator('button')).toHaveCount(0);
+  await expect(plans.locator('li')).toHaveText(benefits);
+  await expect(page.locator('.meters progress')).toHaveCount(4);
+});
+
+test('Plus sandbox checks the checkout destination and skips upgrades for active subscribers', async ({
+  page,
+}) => {
+  const respond = (json) => (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
+      json,
+    });
+  await page.route('**/api/v1/auth/options', respond({ billing: true }));
+  await page.route('**/api/v1/billing/checkout', (route) =>
+    route.request().method() === 'OPTIONS'
+      ? route.fallback()
+      : respond({ checkout_url: 'https://example.test' })(route),
+  );
+  await page.goto('/app/usage');
+  const upgrade = page.getByRole('button', { name: 'Coba Plus (sandbox)' });
+  await upgrade.click();
+  await expect(page.getByText('Server tidak mengembalikan alamat pembayaran sandbox.')).toBeVisible();
+  await page.route('**/api/v1/usage', respond({ ...usage, plan: 'plus', minutes_limit: 1500 }));
+  await page.reload();
+  await expect(page.locator('[data-plan="plus"]')).toContainText('Paket aktif');
+  await expect(upgrade).toHaveCount(0);
 });
 
 test('landing actions keep the demo outlined and open their destinations', async ({ page }) => {
@@ -414,11 +485,14 @@ test('the hero lights the demo rim, then keeps a subtle pulse until reduced moti
   const laser = page.locator('.hero-laser canvas');
   await expect(laser).toHaveAttribute('data-phase', 'steady', { timeout: 16000 });
   const button = await page.locator('.public-actions .primary').boundingBox();
+  const beamX = button.x + button.width / 2;
+  const axis = () => laser.evaluate((el) => parseFloat(el.parentElement.style.getPropertyValue('--axis')));
+  await expect.poll(axis).toBeCloseTo(beamX, 0);
   // Crop out the animated transcript and the header. Only compare the beam.
   const frame = () =>
     page.screenshot({
       clip: {
-        x: Math.floor(button.x + button.width / 2) - 37,
+        x: Math.floor(beamX) - 37,
         y: 102,
         width: 74,
         height: 260,
@@ -427,8 +501,7 @@ test('the hero lights the demo rim, then keeps a subtle pulse until reduced moti
   const first = await frame();
   await expect.poll(async () => (await frame()).equals(first)).toBe(false);
   const demo = page.locator('.demo-window');
-  const pitch = () =>
-    demo.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m23);
+  const pitch = () => demo.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m23);
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 840 });
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
@@ -447,6 +520,11 @@ test('the hero lights the demo rim, then keeps a subtle pulse until reduced moti
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await expect.poll(pitch).toBe(0);
   await expect(laser).toHaveAttribute('data-phase', 'steady');
+  // Wait for the canvas resize and the compositor after switching from the phone viewport.
+  await expect.poll(axis).toBeCloseTo(beamX, 0);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
   const still = await frame();
   await page.waitForTimeout(200);
   expect((await frame()).equals(still)).toBe(true);

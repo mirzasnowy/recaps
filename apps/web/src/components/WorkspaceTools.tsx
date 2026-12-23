@@ -156,12 +156,10 @@ export function WorkspaceControls({
 }
 
 const cast: Record<string, number> = {
-  '/app/live': 0,
   '/app/new': 1,
   '/app/private': 3,
   '/app/kb': 2,
   '/app/settings': 0,
-  '/app/usage': 1,
 };
 export function SectionArt({ path }: { path: string }) {
   const index = cast[path];

@@ -382,8 +382,7 @@
 .workspace .welcome > div {
   align-self: center;
 }
-.workspace .recent-note,
-.workspace .studio-guide {
+.workspace .recent-note {
   position: relative;
   isolation: isolate;
   overflow: clip;
@@ -399,8 +398,7 @@
   background: #c3e3ff;
   color: #152738;
 }
-.recent-note:after,
-.workspace .studio-guide:after {
+.recent-note:after {
   content: '';
   position: absolute;
   pointer-events: none;
@@ -415,15 +413,8 @@
   mask-image: linear-gradient(25deg, #000, transparent 69%);
   transition: transform 0.9s var(--ease);
 }
-.recent-note:hover:after,
-.studio-guide:hover:after {
+.recent-note:hover:after {
   transform: scale(1.4) translateX(6%);
-}
-.workspace .studio-guide {
-  width: 100%;
-  background: var(--brand-shade);
-  padding: clamp(18px, 2vw, 33px);
-  border-radius: 24px;
 }
 .workspace .records li {
   transition:
@@ -484,9 +475,6 @@
 }
 .workspace .section-art + .room > :first-child {
   padding-right: min(24%, 240px);
-}
-.workspace[data-page='/app/live']:has(.capture-bar) .section-art {
-  display: none;
 }
 .workspace .quick-trigger {
   display: inline-flex;

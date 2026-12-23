@@ -1,0 +1,215 @@
+.pricing {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--display);
+  --press: black;
+  --on: white;
+  --bg: #fbfafd;
+  background: var(--bg);
+}
+.dark .pricing {
+  --bg: #08080a;
+  --paper: #1d1c23;
+  --press: white;
+  --on: black;
+}
+.pricing main {
+  margin: auto;
+  width: min(var(--wrap), 946px);
+  padding: clamp(38px, 5.5vh, 78px) 0;
+}
+.pricing main > header {
+  text-align: center;
+  margin: 0 auto clamp(28px, 3vw, 42px);
+}
+.pricing h1 {
+  font-size: clamp(36px, 4.35vw, 60px);
+  font-weight: 660;
+  letter-spacing: -0.045em;
+}
+.pricing main > header p {
+  font-size: clamp(16px, 1.35vw, 19px);
+  margin-top: 12px;
+  color: var(--secondary);
+  text-wrap: balance;
+}
+.pricing-note {
+  font-size: 15px;
+  color: var(--secondary);
+  text-align: center;
+  text-wrap: balance;
+  margin-top: 24px;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2vw, 28px);
+}
+.plan-pass {
+  --pad: clamp(20px, 2.1vw, 32px);
+  --pass: #c7e5ff;
+  --print: #13273e;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--display);
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: clip;
+  animation: arrive 0.5s var(--ease) backwards;
+}
+.plan-pass[data-plan='plus'] {
+  --pass: #e4d4fa;
+  --print: #291d36;
+  animation-delay: 0.09s;
+}
+.plan-pass header {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding: 22px var(--pad) 24px;
+  background: radial-gradient(ellipse at 85% 50%, #ffffff85, transparent 61%), var(--pass);
+  color: var(--print);
+  mask:
+    radial-gradient(circle at 0 100%, transparent 10px, black 11px),
+    radial-gradient(circle at 100% 100%, transparent 10px, black 11px);
+  mask-composite: intersect;
+}
+.plan-pass header::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px 0;
+  border-bottom: 2px dashed #1d153348;
+}
+.plan-pass header h2 {
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.plan-pass header p {
+  margin: 11px 0 4px;
+  font-size: 16px;
+  line-height: 1.08;
+}
+.plan-pass header strong {
+  font-size: clamp(33px, 3vw, 44px);
+  letter-spacing: -0.05em;
+  font-weight: 670;
+}
+.plan-pass header span {
+  font-size: 14px;
+  font-weight: 530;
+}
+.ticket-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 45%;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ticket-art svg {
+  position: absolute;
+  width: 100%;
+  opacity: 0.16;
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent, #000 45%);
+}
+.ticket-art .friend {
+  width: 60%;
+  height: auto;
+  rotate: 7deg;
+  filter: drop-shadow(2px 6px 5px #251b5021);
+  transition: transform 0.54s var(--spring);
+}
+.ticket-art .friend:first-of-type:not(:last-child) {
+  width: 34%;
+  rotate: -10deg;
+  margin: 23% -12% 0 0;
+}
+.plan-pass:is(:hover, :focus-within) .friend {
+  transform: translateY(-5%) rotate(-9deg);
+}
+.plan-pass:is(:hover, :focus-within) .friend:not(:last-child) {
+  transform: translateY(-16%) rotate(15deg);
+}
+.plan-pass ul {
+  display: grid;
+  gap: 13px;
+  padding: 24px var(--pad);
+  font-size: 16px;
+  line-height: 1.4;
+}
+.plan-pass li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.plan-pass li svg {
+  width: 18px;
+  height: 18px;
+  color: var(--secondary);
+}
+.plan-pass footer {
+  display: grid;
+  align-items: center;
+  margin-top: auto;
+  padding: 0 var(--pad) 24px;
+  text-align: center;
+  color: var(--secondary);
+  font-size: 15px;
+}
+.plan-pass .button,
+.plan-pass footer > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  gap: 8px;
+  font-size: 15px;
+}
+.plan-pass .secondary {
+  border: 1px solid var(--secondary);
+  color: var(--ink);
+  background: transparent;
+}
+.plan-pass .secondary:hover {
+  background: var(--line);
+}
+.plan-pass footer .active-plan {
+  color: var(--ink);
+  font-weight: 620;
+}
+.plan-pass footer svg {
+  width: 18px;
+}
+@media (max-width: 760px) {
+  .plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 470px);
+    margin-inline: auto;
+  }
+  .pricing .public-footer {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+@media (max-width: 410px), (min-width: 761px) and (max-width: 1030px) {
+  .plan-pass {
+    --pad: 18px;
+  }
+  .plan-pass header strong {
+    font-size: 29px;
+  }
+  .plan-pass header p {
+    font-size: 14px;
+  }
+  .plan-pass ul {
+    font-size: 15px;
+  }
+  .ticket-art {
+    width: 37%;
+  }
+}

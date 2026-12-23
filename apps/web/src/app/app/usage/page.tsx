@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { Check } from 'lucide-react';
+import { PlanTickets } from '@/components/PlanTickets';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
@@ -8,19 +10,14 @@ import { formatBytes } from '@/lib/format';
 import type { Usage } from '@/lib/types';
 import { useOptions } from '@/components/Access';
 import QuotaBanner from '@/components/QuotaBanner';
-import { Alert, Badge, btnPrimary, cardCls, ErrorState, ProgressBar, Skeleton } from '@/components/ui';
-
-const PLAN_ROWS: [string, string, string][] = [
-  ['Menit transkripsi per bulan', '300', '1.500'],
-  ['Panjang rapat maksimum', '90 menit', '3 jam'],
-  ['Knowledge base', '20 dokumen / 50 MB', '200 dokumen / 1 GB'],
-  ['Pertanyaan AI per hari', '50', '500'],
-  ['Real-time', 'Ya, 1 sesi sekaligus', 'Ya, 3 sesi sekaligus'],
-];
+import { Alert, Badge, btnPrimary, ErrorState, ProgressBar, Skeleton } from '@/components/ui';
 
 export default function UsagePage() {
   const options = useOptions();
-  const usage = useQuery({ queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
+  const usage = useQuery({
+    queryKey: ['usage'],
+    queryFn: () => apiFetch<Usage>('/usage'),
+  });
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -44,6 +41,11 @@ export default function UsagePage() {
 
   const u = usage.data;
   const isPlus = u?.plan === 'plus';
+  const activePlan = (
+    <span className="active-plan">
+      <Check aria-hidden="true" /> Paket aktif
+    </span>
+  );
 
   return (
     <div className="stack room narrow">
@@ -52,35 +54,15 @@ export default function UsagePage() {
         <p className="muted mt-2">Kuota bulanan diperbarui setiap tanggal 1 pukul 00.00 UTC.</p>
       </div>
       {u ? <QuotaBanner usage={u} /> : null}
-      {error ? <Alert kind="error">{error}</Alert> : null}
       {usage.isPending ? <Skeleton rows={4} /> : null}
       {usage.isError ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} /> : null}
 
       {u ? (
-        <section className={cardCls + ' meters'} aria-label="Pemakaian saat ini">
-          <div className="allowance">
-            <div className="gauge">
-              <svg viewBox="0 0 100 100" aria-hidden>
-                <circle cx="50" cy="50" r="43" />
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="43"
-                  pathLength={100}
-                  strokeDasharray={
-                    Math.max(0, Math.min(100, 100 - (u.minutes_used / (u.minutes_limit || 1)) * 100)) + ' 100'
-                  }
-                />
-              </svg>
-              <div>
-                <strong>{Math.max(0, Math.round(u.minutes_limit - u.minutes_used))}</strong>
-                <span>menit tersisa</span>
-              </div>
-            </div>
-            <h2 className="spread">
-              Kuota saya <Badge tone="teal">{isPlus ? 'Plus (uji coba)' : 'Gratis'}</Badge>
-            </h2>
-          </div>
+        <section className="panel meters" aria-label="Pemakaian saat ini">
+          <h2 className="spread">
+            {Math.max(0, Math.round(u.minutes_limit - u.minutes_used))} menit tersisa
+            <Badge tone="teal">{isPlus ? 'Plus (uji coba)' : 'Gratis'}</Badge>
+          </h2>
           <ProgressBar
             pct={u.minutes_limit ? (u.minutes_used / u.minutes_limit) * 100 : 0}
             label={`Menit transkripsi: ${Math.round(u.minutes_used)} dari ${u.minutes_limit} menit`}
@@ -97,58 +79,33 @@ export default function UsagePage() {
             pct={u.kb_bytes_limit ? (u.kb_bytes / u.kb_bytes_limit) * 100 : 0}
             label={`Ukuran referensi: ${formatBytes(u.kb_bytes)} dari ${formatBytes(u.kb_bytes_limit)}`}
           />
-          {!isPlus && !options.data?.billing ? (
-            <p className="billing-actions muted">
-              Paket Gratis aktif. Pembayaran Plus belum tersedia di server ini.
-            </p>
-          ) : !isPlus ? (
-            <div className="billing-actions">
-              <button type="button" className={btnPrimary} onClick={upgrade} disabled={busy}>
-                {busy ? 'Membuka pembayaran sandbox…' : 'Upgrade ke Plus (sandbox)'}
-              </button>
-              <p className="mt-2 text-xs text-zinc-500">
-                Pembayaran memakai mode uji (sandbox). Tidak ada uang asli yang ditagih.
-              </p>
-            </div>
-          ) : (
-            <p className="billing-actions muted">
-              Kamu sudah di paket Plus (sandbox). Terima kasih sudah mencoba.
-            </p>
-          )}
         </section>
       ) : null}
 
-      <section className={cardCls + ' compare'}>
-        <h2>Perbandingan paket</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 text-left dark:border-zinc-700">
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Fitur
-                </th>
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Gratis
-                </th>
-                <th scope="col" className="py-2 font-medium">
-                  Plus (sandbox)
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {PLAN_ROWS.map(([feature, free, plus]) => (
-                <tr key={feature} className="border-b border-zinc-100 dark:border-zinc-800">
-                  <th scope="row" className="py-2.5 pr-4 text-left font-normal">
-                    {feature}
-                  </th>
-                  <td className="py-2.5 pr-4">{free}</td>
-                  <td className="py-2.5">{plus}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="hint mt-5">Pembayaran Plus masih dalam mode uji. Tidak ada biaya yang ditagihkan.</p>
+      <section className="stack" aria-labelledby="plans-title">
+        <h2 id="plans-title">Perbandingan paket</h2>
+        <PlanTickets
+          freeAction={u && !isPlus ? activePlan : <span>Tanpa biaya</span>}
+          plusAction={
+            isPlus ? (
+              activePlan
+            ) : !u || options.isPending ? null : options.data?.billing ? (
+              <button type="button" className={btnPrimary} onClick={upgrade} disabled={busy}>
+                {busy ? 'Membuka pembayaran…' : 'Coba Plus (sandbox)'}
+              </button>
+            ) : options.isError ? (
+              <button className="text-action" onClick={() => options.refetch()}>
+                Cek lagi akses Plus
+              </button>
+            ) : (
+              <span>Plus belum tersedia di server ini</span>
+            )
+          }
+        />
+        {error ? <Alert kind="error">{error}</Alert> : null}
+        <p className="muted text-sm">
+          Plus masih dalam tahap uji coba. Harga bisa berubah dan tidak ada tagihan nyata.
+        </p>
       </section>
     </div>
   );
