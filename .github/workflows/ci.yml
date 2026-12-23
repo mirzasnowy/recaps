@@ -86,7 +86,28 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm run build
+        env:
+          NEXT_PUBLIC_API_BASE: http://127.0.0.1:8000
+      - run: npx playwright install --with-deps chromium
+      - uses: astral-sh/setup-uv@v5
+      - name: Verify product screens and isolated preview sessions
+        timeout-minutes: 12
+        env:
+          WEB_ORIGIN: http://127.0.0.1:3210
+          CHECK_A11Y: '1'
+        run: |
+          (cd ../api && uv sync --frozen --extra dev)
+          (cd ../api && exec .venv/bin/python local_preview.py) > "$RUNNER_TEMP/preview.log" 2>&1 &
+          api_pid=$!
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3210 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          curl --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/healthz
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-connrefused "$WEB_ORIGIN/login" -o /dev/null
+          npm run test:ui
+          npm run test:preview
 
   extension:
     name: Extension (typecheck, build)

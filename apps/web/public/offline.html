@@ -3,34 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f766e">
+<meta name="theme-color" content="#191919">
 <title>Offline · Recaps</title>
 <style>
-  :root{color-scheme:light dark}
+  :root{color-scheme:dark}
   *{box-sizing:border-box}
   body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;min-height:100dvh;
-    display:grid;place-items:center;text-align:center;color:#18181b;background:#fff;
+    display:grid;place-items:center;text-align:center;color:#fafafa;background:#191919;
     padding:calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom))}
   main{max-width:28rem}
   img{width:56px;height:56px;border-radius:14px}
-  h1{font-size:1.5rem;letter-spacing:-.02em;margin:1rem 0 .5rem}
-  p{color:#3f3f46;line-height:1.6}
+  h1{font-size:2rem;font-weight:550;letter-spacing:-.05em;margin:1rem 0 .5rem}
+  p{color:#c1c1c1;line-height:1.6}
   .actions{display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center;margin-top:1.5rem}
-  a{display:inline-flex;align-items:center;min-height:44px;padding:.625rem 1.25rem;border-radius:.5rem;
+  a{display:inline-flex;align-items:center;min-height:44px;padding:.625rem 1.25rem;border-radius:2rem;
     font-weight:500;text-decoration:none}
-  a.primary{background:#0f766e;color:#fff}
-  a.secondary{border:1px solid #d4d4d8;color:inherit}
-  @media (prefers-color-scheme:dark){
-    body{background:#09090b;color:#fafafa} p{color:#d4d4d8} a.secondary{border-color:#3f3f46}
-  }
+  a.primary{background:#fff;color:#191919}
+  a.secondary{border:1px solid #545454;background:#252525;color:inherit}
 </style>
 </head>
 <body>
 <main>
   <img src="/icons/icon-192.png" alt="" width="56" height="56">
-  <h1>Kamu sedang offline</h1>
-  <p>Recaps butuh koneksi untuk memuat data rapat mode Cloud. Mode Privat tetap
-     bisa dipakai: audio dan transkripnya tersimpan di perangkat ini.</p>
+  <h1>Koneksi terputus</h1>
+  <p>Recaps butuh koneksi untuk memuat data rapat mode Cloud. Jika mode Privat sudah dimuat di perangkat ini, kamu bisa membuka catatan lokal.</p>
   <div class="actions">
     <a class="primary" href="/app/private">Buka mode Privat</a>
     <a class="secondary" href="/app">Coba lagi</a>

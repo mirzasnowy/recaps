@@ -1,4 +1,5 @@
 export interface User {
+  has_password?: boolean;
   id: string;
   email: string;
   plan: 'free' | 'plus' | string;
@@ -11,7 +12,13 @@ export interface User {
 }
 
 export type MeetingStatus =
-  | 'created' | 'uploading' | 'queued' | 'processing' | 'done' | 'failed' | string;
+  | 'created'
+  | 'uploading'
+  | 'queued'
+  | 'processing'
+  | 'done'
+  | 'failed'
+  | string;
 
 export interface Meeting {
   id: string;
@@ -52,6 +59,7 @@ export interface Summary {
 }
 
 export interface Citation {
+  quote?: string;
   ref: string;
   type: 'transcript' | 'document' | 'live' | string;
   start_ms?: number | null;
@@ -87,6 +95,7 @@ export interface ApiToken {
   id: string;
   name: string;
   created_at?: string;
+  revoked_at?: string | null;
   last_used_at?: string | null;
   token?: string;
 }

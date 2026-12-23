@@ -7,7 +7,7 @@
      diambil halaman Upload dan dihapus.
    Update: SW baru menunggu; halaman menampilkan toast dan mengirim
    pesan SKIP_WAITING saat pengguna memilih muat ulang. */
-const VERSION = 'v2';
+const VERSION = 'v7';
 const SHELL_CACHE = `recaps-shell-${VERSION}`;
 const STATIC_CACHE = `recaps-static-${VERSION}`;
 const IMAGE_CACHE = `recaps-images-${VERSION}`;
@@ -15,7 +15,7 @@ const SHARE_CACHE = 'recaps-share';
 const SHARE_KEY = '/shared-audio';
 const SHELL = [
   '/', '/app/private', '/offline.html', '/manifest.webmanifest',
-  '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
+  '/images/mira.webp', '/images/bima.webp', '/images/oka.webp', '/images/lila.webp', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/apple-touch-icon.png',
 ];
 
@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
   const keep = new Set([SHELL_CACHE, STATIC_CACHE, IMAGE_CACHE, SHARE_CACHE]);
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('recaps-') && !keep.has(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -83,7 +83,8 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () =>
           (await caches.match(request, { ignoreSearch: true })) ||
-          caches.match('/offline.html')),
+          (await caches.match('/offline.html')) ||
+          Response.error()),
     );
     return;
   }
@@ -98,7 +99,7 @@ self.addEventListener('fetch', (event) => {
             caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
           }
           return res;
-        })),
+        }).catch(() => Response.error())),
     );
     return;
   }
@@ -109,7 +110,7 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(request);
         const network = fetch(request)
           .then((res) => { if (res.ok) cache.put(request, res.clone()); return res; })
-          .catch(() => cached);
+          .catch(() => cached || Response.error());
         return cached || network;
       }),
     );
@@ -127,7 +128,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
       return cached || network;
     }),
   );

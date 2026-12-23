@@ -43,7 +43,8 @@ function isStandalone(): boolean {
 function isIosSafari(): boolean {
   if (typeof window === 'undefined') return false;
   const ua = window.navigator.userAgent;
-  const ios = /iphone|ipad|ipod/i.test(ua) ||
+  const ios =
+    /iphone|ipad|ipod/i.test(ua) ||
     (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
   const safari = /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
   return ios && safari;
@@ -64,7 +65,9 @@ export function useInstallState() {
   React.useEffect(() => {
     setDismissed(recentlyDismissed());
     listeners.add(force);
-    return () => { listeners.delete(force); };
+    return () => {
+      listeners.delete(force);
+    };
   }, []);
   const installed = isStandalone();
   const canPrompt = !!deferredPrompt && !installed;
@@ -82,7 +85,11 @@ export function useInstallState() {
       emitInstallChange();
     },
     dismiss() {
-      try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch { /* abaikan */ }
+      try {
+        localStorage.setItem(DISMISS_KEY, String(Date.now()));
+      } catch {
+        /* abaikan */
+      }
       setDismissed(true);
     },
   };
@@ -99,15 +106,15 @@ export function InstallPrompt({ variant = 'card' }: { variant?: 'card' | 'inline
 
   const body = canPrompt ? (
     <>
-      <p className="font-medium">Install aplikasi Recaps</p>
+      <p className="font-medium">Pasang Recaps</p>
       <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-        Buka Recaps dari layar utama, rekam dan tanya lebih cepat, dan mode Privat tetap
-        bisa dipakai saat offline.
+        Buka Recaps dari layar utama, rekam dan tanya lebih cepat, dan mode Privat tetap bisa dipakai
+        saat offline.
       </p>
     </>
   ) : (
     <>
-      <p className="font-medium">Install aplikasi Recaps</p>
+      <p className="font-medium">Pasang Recaps</p>
       <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
         Di iPhone/iPad: ketuk tombol <strong>Bagikan</strong> di Safari, lalu pilih{' '}
         <strong>Tambah ke Layar Utama</strong>.
@@ -115,83 +122,79 @@ export function InstallPrompt({ variant = 'card' }: { variant?: 'card' | 'inline
     </>
   );
 
-  if (variant === 'inline') {
-    return (
-      <div className="mt-6 flex max-w-xl items-start justify-between gap-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-        <div>{body}</div>
-        <div className="flex shrink-0 flex-col gap-2">
-          {canPrompt ? (
-            <button type="button" onClick={install}
-              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
-              Install aplikasi
-            </button>
-          ) : null}
-          <button type="button" onClick={dismiss}
-            className="min-h-11 rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-zinc-300 dark:hover:bg-zinc-800">
-            Nanti saja
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <section aria-label="Install aplikasi Recaps"
-      className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-900 dark:bg-teal-950/40">
-      <div className="max-w-xl">{body}</div>
-      <div className="flex gap-2">
-        {canPrompt ? (
-          <button type="button" onClick={install}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
-            Install aplikasi
+    <div className={'panel spread install ' + variant}>
+      <div className="max-w-lg">{body}</div>
+      <div className="row">
+        {canPrompt && (
+          <button type="button" onClick={install} className="button primary">
+            Pasang aplikasi
           </button>
-        ) : null}
-        <button type="button" onClick={dismiss}
-          className="min-h-11 rounded-lg px-3 py-2 text-sm text-zinc-700 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-zinc-200 dark:hover:bg-teal-900">
+        )}
+        <button type="button" onClick={dismiss} className="button secondary">
           Nanti saja
         </button>
       </div>
-    </section>
+    </div>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* Service worker: registrasi + toast versi baru                       */
-/* ------------------------------------------------------------------ */
-
 export function ServiceWorkerRegister() {
   const [waiting, setWaiting] = React.useState<ServiceWorker | null>(null);
   const [dismissed, setDismissed] = React.useState(false);
 
   React.useEffect(() => {
-    if (!('serviceWorker' in navigator) || process.env.NODE_ENV !== 'production') return;
+    if (!('serviceWorker' in navigator)) return;
+    if (process.env.NODE_ENV !== 'production') {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .then(() => caches.keys())
+        .then((keys) => Promise.all(keys.filter((k) => k.startsWith('recaps-')).map((k) => caches.delete(k))))
+        .catch(() => undefined);
+      return;
+    }
     let registration: ServiceWorkerRegistration | null = null;
     let reloading = false;
+    let controlled = !!navigator.serviceWorker.controller;
 
     const onControllerChange = () => {
+      // The first install claims this tab. Keep the current demo and scroll position.
+      if (!controlled) {
+        controlled = true;
+        return;
+      }
       if (reloading) return;
       reloading = true;
       window.location.reload();
     };
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 
-    navigator.serviceWorker.register('/sw.js').then((reg) => {
-      registration = reg;
-      if (reg.waiting && navigator.serviceWorker.controller) setWaiting(reg.waiting);
-      reg.addEventListener('updatefound', () => {
-        const installing = reg.installing;
-        if (!installing) return;
-        installing.addEventListener('statechange', () => {
-          if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-            setWaiting(installing);
-          }
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        registration = reg;
+        if (reg.waiting && navigator.serviceWorker.controller) setWaiting(reg.waiting);
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              setWaiting(installing);
+            }
+          });
         });
+      })
+      .catch(() => {
+        /* PWA opsional; aplikasi tetap jalan tanpa SW */
       });
-    }).catch(() => { /* PWA opsional; aplikasi tetap jalan tanpa SW */ });
 
-    const checkForUpdate = () => { registration?.update().catch(() => undefined); };
+    const checkForUpdate = () => {
+      registration?.update().catch(() => undefined);
+    };
     const interval = setInterval(checkForUpdate, 60 * 60 * 1000);
-    const onVisible = () => { if (document.visibilityState === 'visible') checkForUpdate(); };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(interval);
@@ -202,20 +205,28 @@ export function ServiceWorkerRegister() {
 
   if (!waiting || dismissed) return null;
   return (
-    <div role="status"
-      className="no-print fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 lg:bottom-6">
+    <div
+      role="status"
+      className="no-print fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-50 mx-auto flex max-w-md flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200 bg-white p-4 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 lg:bottom-6"
+    >
       <p className="text-sm">
-        <span className="font-medium">Versi baru tersedia.</span>{' '}
-        Muat ulang untuk memakai Recaps terbaru.
+        <span className="font-medium">Versi baru tersedia.</span> Muat ulang untuk memakai Recaps
+        terbaru.
       </p>
       <div className="flex shrink-0 gap-2">
-        <button type="button"
+        <button
+          type="button"
           onClick={() => waiting.postMessage({ type: 'SKIP_WAITING' })}
-          className="inline-flex min-h-11 items-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600">
+          className="button primary"
+        >
           Muat ulang
         </button>
-        <button type="button" onClick={() => setDismissed(true)} aria-label="Tutup pemberitahuan versi baru"
-          className="min-h-11 rounded-lg px-3 py-2 text-sm text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-zinc-300 dark:hover:bg-zinc-800">
+        <button
+          type="button"
+          onClick={() => setDismissed(true)}
+          aria-label="Tutup pemberitahuan versi baru"
+          className="button secondary"
+        >
           Nanti
         </button>
       </div>
@@ -242,10 +253,14 @@ export function OnlineIndicator() {
   }, []);
   if (online) return null;
   return (
-    <p role="status"
-      className="no-print bg-amber-100 px-4 py-2 text-center text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+    <p
+      role="status"
+      className="no-print bg-amber-100 px-4 py-2 text-center text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100"
+    >
       Kamu sedang offline. Fitur Cloud menunggu koneksi;{' '}
-      <a href="/app/private" className="font-medium underline underline-offset-2">mode Privat</a>{' '}
+      <a href="/app/private" className="font-medium underline underline-offset-2">
+        mode Privat
+      </a>{' '}
       tetap bisa dipakai.
     </p>
   );

@@ -1,16 +1,31 @@
 'use client';
+import { Friend } from '@/components/Cast';
 
 import React from 'react';
+
+import { Mic, FileAudio, Upload, Search, Trash2, ArrowUpRight, AudioLines } from 'lucide-react';
 import Link from 'next/link';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
 import { formatDate, formatDuration, statusLabel } from '@/lib/format';
 import type { Meeting, Usage } from '@/lib/types';
 import QuotaBanner from '@/components/QuotaBanner';
 import {
-  Alert, Badge, btnPrimary, btnSecondary, cardCls, ConfirmDialog, EmptyState, ErrorState,
-  inputCls, ProgressBar, Skeleton,
+  Alert,
+  Badge,
+  btnSecondary,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  inputCls,
+  Skeleton,
 } from '@/components/ui';
 import { InstallPrompt } from '@/components/pwa';
 
@@ -22,11 +37,17 @@ export default function DashboardPage() {
   const [toDelete, setToDelete] = React.useState<Meeting | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
 
+  const [term, setTerm] = React.useState('');
+  React.useEffect(() => {
+    const timer = setTimeout(() => setTerm(search.trim()), 180);
+    return () => clearTimeout(timer);
+  }, [search]);
   const meetings = useInfiniteQuery({
-    queryKey: ['meetings'],
+    queryKey: ['meetings', term, statusFilter, modeFilter],
+    placeholderData: keepPreviousData,
     queryFn: ({ pageParam }) =>
       apiFetch<{ items: Meeting[]; next_cursor: string | null }>(
-        `/meetings?limit=20${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
+        `/meetings?limit=20&q=${encodeURIComponent(term)}&status=${statusFilter}&mode=${modeFilter}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`,
       ),
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.next_cursor || undefined,
@@ -49,7 +70,7 @@ export default function DashboardPage() {
 
   const all = meetings.data?.pages.flatMap((p) => p.items) || [];
   const filtered = all.filter((m) => {
-    if (search && !m.title.toLowerCase().includes(search.toLowerCase())) return false;
+    if (search && !m.title.toLowerCase().includes(search.trim().toLowerCase())) return false;
     if (statusFilter === 'done' && m.status !== 'done') return false;
     if (statusFilter === 'failed' && m.status !== 'failed') return false;
     if (statusFilter === 'processing' && ['done', 'failed'].includes(m.status)) return false;
@@ -58,152 +79,173 @@ export default function DashboardPage() {
     return true;
   });
 
+  const filtering = !!search.trim() || statusFilter !== 'all' || modeFilter !== 'all';
+  const latest = all.find((m) => m.status === 'done');
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Rapatmu</h1>
-        <div className="flex gap-2">
-          <Link href="/app/live" className={btnPrimary}><span aria-hidden className="h-2 w-2 rounded-full bg-white" /> Rekam</Link>
-          <Link href="/app/new" className={btnSecondary}>Upload</Link>
-        </div>
-      </div>
-
-      <InstallPrompt />
-      {usage.data ? <QuotaBanner usage={usage.data} /> : null}
-      {actionError ? <Alert kind="error">{actionError}</Alert> : null}
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        <section className="space-y-4 lg:col-span-2" aria-label="Daftar rapat">
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="flex-1">
-              <label htmlFor="search" className="sr-only">Pencarian rapat</label>
-              <input id="search" type="search" className={inputCls} placeholder="Cari rapat…"
-                value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <div>
-              <label htmlFor="filter-status" className="sr-only">Filter status</label>
-              <select id="filter-status" className={inputCls} value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="all">Semua status</option>
-                <option value="processing">Memproses</option>
-                <option value="done">Selesai</option>
-                <option value="failed">Gagal</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="filter-mode" className="sr-only">Filter mode</label>
-              <select id="filter-mode" className={inputCls} value={modeFilter}
-                onChange={(e) => setModeFilter(e.target.value)}>
-                <option value="all">Semua mode</option>
-                <option value="cloud">Cloud</option>
-                <option value="private">Privat</option>
-              </select>
-            </div>
+    <div className="stack room">
+      <header className="welcome">
+        <div>
+          <h1>Rapat saya</h1>
+          <p>Mulai rekaman baru atau lanjutkan dari catatan sebelumnya.</p>
+          <div className="row">
+            <Link className="button primary" href="/app/live">
+              <Mic />
+              Rekam langsung
+            </Link>
+            <Link className="button secondary" href="/app/new">
+              <Upload />
+              Unggah
+            </Link>
           </div>
-
-          {meetings.isPending ? <Skeleton rows={4} /> : null}
-          {meetings.isError ? <ErrorState error={meetings.error} onRetry={() => meetings.refetch()} /> : null}
-          {meetings.data && all.length === 0 ? (
-            <EmptyState>
-              <p>Belum ada rapat. Upload rekaman atau mulai rekam untuk mencoba.</p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <Link href="/app/new" className={btnPrimary}>Upload rekaman</Link>
-                <Link href="/app/live" className={btnSecondary}>Rekam langsung</Link>
-                <Link href="/app/private" className={btnSecondary}>Coba mode Privat</Link>
-              </div>
-            </EmptyState>
-          ) : null}
-          {meetings.data && all.length > 0 && filtered.length === 0 ? (
-            <EmptyState>Tidak ada rapat yang cocok dengan pencarian atau filtermu.</EmptyState>
-          ) : null}
-
-          <ul className="space-y-3">
-            {filtered.map((m) => (
-              <li key={m.id} className={`${cardCls} !p-4`}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <Link href={`/app/m/${m.id}`}
-                      className="font-medium hover:text-teal-800 hover:underline dark:hover:text-teal-200">
-                      {m.title || 'Rapat tanpa judul'}
-                    </Link>
-                    <p className="mt-1 text-sm text-zinc-500">
-                      {formatDate(m.created_at)} · {formatDuration(m.duration_sec)} ·{' '}
-                      {m.source === 'live' ? 'Rekam langsung' : 'Upload'}
-                    </p>
-                    {m.status === 'failed' && m.error_code ? (
-                      <p className="mt-1 text-sm text-red-700 dark:text-red-300">
-                        Gagal memproses file ini. Coba lagi atau hubungi kami (kode: {m.error_code})
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge tone={(m.mode || 'cloud') === 'private' ? 'amber' : 'teal'}>
-                      {(m.mode || 'cloud') === 'private' ? 'Privat' : 'Cloud'}
-                    </Badge>
-                    <Badge tone={m.status === 'done' ? 'teal' : m.status === 'failed' ? 'red' : 'amber'}>
-                      {statusLabel(m.status)}
-                    </Badge>
-                    <button type="button" onClick={() => setToDelete(m)}
-                      aria-label={`Hapus rapat ${m.title}`}
-                      className="rounded-lg px-2 py-1 text-sm text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600 dark:text-red-300 dark:hover:bg-red-950">
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          {meetings.hasNextPage ? (
-            <button type="button" className={btnSecondary}
-              disabled={meetings.isFetchingNextPage}
-              onClick={() => meetings.fetchNextPage()}>
-              {meetings.isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
+        </div>
+        {latest ? (
+          <Link href={'/app/m/' + latest.id} className="recent-note">
+            <Friend index={3} size={85} />
+            <span>
+              <small>Catatan terakhir</small>
+              <strong>{latest.title || 'Rapat tanpa judul'}</strong>
+              <small>{formatDuration(latest.duration_sec)}</small>
+            </span>
+            <ArrowUpRight size={20} />
+          </Link>
+        ) : (
+          <Link className="recent-note starter" href="/app/kb">
+            <Friend index={1} size={85} />
+            <span>
+              <small>Referensi tim</small>
+              <strong>Tanya dokumen</strong>
+              <small>PDF, DOCX, TXT, atau catatan</small>
+            </span>
+            <ArrowUpRight size={20} />
+          </Link>
+        )}
+      </header>
+      {usage.data && <QuotaBanner usage={usage.data} />}
+      <section className="panel library">
+        <div className="spread">
+          <h2>Riwayat rapat</h2>
+          <Link href="/app/private" className="text-action">
+            Rekaman privat <ArrowUpRight />
+          </Link>
+        </div>
+        <div className="filters">
+          <label className="search">
+            <Search />
+            <input
+              type="search"
+              aria-label="Cari rapat"
+              maxLength={300}
+              className={inputCls}
+              placeholder="Cari judul rapat"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <select
+            className={inputCls}
+            aria-label="Filter status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">Semua status</option>
+            <option value="processing">Memproses</option>
+            <option value="done">Selesai</option>
+            <option value="failed">Gagal</option>
+          </select>
+          <select
+            className={inputCls}
+            aria-label="Filter mode"
+            value={modeFilter}
+            onChange={(e) => setModeFilter(e.target.value)}
+          >
+            <option value="all">Semua mode</option>
+            <option value="cloud">Cloud</option>
+            <option value="private">Privat</option>
+          </select>
+        </div>
+        {meetings.isPending && <Skeleton />}
+        {meetings.isError && <ErrorState error={meetings.error} onRetry={() => meetings.refetch()} />}
+        {meetings.data && !all.length && !filtering ? (
+          <div className="first-use">
+            <Friend index={3} size={85} />
+            <h2>Belum ada catatan rapat</h2>
+            <p>Transkrip dan ringkasan rapat pertamamu akan muncul di sini.</p>
+            <Link className="text-action" href="/app/live">
+              Mulai merekam
+              <ArrowUpRight />
+            </Link>
+          </div>
+        ) : meetings.data && !filtered.length ? (
+          <EmptyState>
+            <p>
+              {meetings.isFetching || term !== search.trim()
+                ? 'Mencari rapat…'
+                : 'Tidak ada rapat yang cocok.'}
+            </p>
+            <button
+              className="text-action"
+              onClick={() => {
+                setSearch('');
+                setModeFilter('all');
+                setStatusFilter('all');
+              }}
+            >
+              Atur ulang filter
             </button>
-          ) : null}
-        </section>
-
-        <aside className="space-y-5" aria-label="Kuota dan jalan pintas">
-          <section className={cardCls} aria-label="Kartu kuota">
-            <h2 className="font-semibold">Kuota bulan ini</h2>
-            {usage.isPending ? <Skeleton rows={2} /> : null}
-            {usage.isError ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} /> : null}
-            {usage.data ? (
-              <div className="mt-3 space-y-4 text-sm">
-                <p>
-                  {Math.round(usage.data.minutes_used)} dari {usage.data.minutes_limit} menit terpakai bulan ini.
-                </p>
-                <ProgressBar
-                  pct={usage.data.minutes_limit ? (usage.data.minutes_used / usage.data.minutes_limit) * 100 : 0}
-                  label="Menit transkripsi" />
-                <p className="text-zinc-500">
-                  Pertanyaan AI hari ini: {usage.data.asks_today} dari {usage.data.asks_limit}.<br />
-                  Dokumen knowledge base: {usage.data.docs_count} dari {usage.data.docs_limit}.<br />
-                  Paket: {usage.data.plan === 'plus' ? 'Plus (sandbox)' : 'Gratis'} · kuota direset tanggal 1 (UTC).
-                </p>
-                <Link href="/app/usage" className="font-medium text-teal-800 underline underline-offset-2 dark:text-teal-200">
-                  Lihat pemakaian & paket
-                </Link>
-              </div>
-            ) : null}
-          </section>
-
-          <section className={cardCls}>
-            <h2 className="font-semibold">Mulai cepat</h2>
-            <ul className="mt-3 space-y-2 text-sm">
-              <li><Link href="/app/live" className="text-teal-800 underline underline-offset-2 dark:text-teal-200">Rekam tab + mikrofon</Link> — transkrip live dan tanya saat rapat berjalan.</li>
-              <li><Link href="/app/new" className="text-teal-800 underline underline-offset-2 dark:text-teal-200">Upload rekaman</Link> — mp3, m4a, wav, mp4, atau webm.</li>
-              <li><Link href="/app/private" className="text-teal-800 underline underline-offset-2 dark:text-teal-200">Mode Privat</Link> — data tetap di perangkatmu.</li>
-              <li><Link href="/app/kb" className="text-teal-800 underline underline-offset-2 dark:text-teal-200">Knowledge base</Link> — agar jawaban sesuai konteksmu.</li>
-            </ul>
-          </section>
-        </aside>
-      </div>
-
+          </EmptyState>
+        ) : null}
+        <ul className="records">
+          {filtered.map((m) => (
+            <li key={m.id}>
+              <Link href={'/app/m/' + m.id}>
+                <span className="record-symbol" data-kind={m.source}>
+                  {m.source === 'live' ? <AudioLines /> : <FileAudio />}
+                </span>
+                <span>
+                  <strong>{m.title || 'Rapat tanpa judul'}</strong>
+                  <small>
+                    {formatDate(m.created_at)} · {formatDuration(m.duration_sec)} ·{' '}
+                    {m.mode === 'private' ? 'Privat' : 'Cloud'}
+                  </small>
+                  {m.status === 'failed' && m.error_code && <small>{m.error_code}</small>}
+                </span>
+                <Badge tone={m.status === 'done' ? 'teal' : m.status === 'failed' ? 'red' : 'amber'}>
+                  {statusLabel(m.status)}
+                </Badge>
+              </Link>
+              <button
+                className="icon-button remove"
+                aria-label={'Hapus rapat ' + m.title}
+                onClick={() => {
+                  setActionError(null);
+                  setToDelete(m);
+                }}
+              >
+                <Trash2 />
+              </button>
+            </li>
+          ))}
+        </ul>
+        {meetings.hasNextPage && (
+          <button
+            className={btnSecondary + ' mt-4'}
+            disabled={meetings.isFetchingNextPage}
+            onClick={() => meetings.fetchNextPage()}
+          >
+            {meetings.isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
+          </button>
+        )}
+      </section>
+      <InstallPrompt />
       <ConfirmDialog
         open={!!toDelete}
         title="Hapus rapat ini?"
-        body="Ini menghapus audio, transkrip, dan indeks secara permanen."
+        body={
+          <>
+            <p>Rekaman “{toDelete?.title}”, transkrip, dan indeksnya akan dihapus permanen.</p>
+            {actionError && <Alert kind="error">{actionError}</Alert>}
+          </>
+        }
         confirmLabel="Hapus permanen"
         danger
         busy={deleteMut.isPending}

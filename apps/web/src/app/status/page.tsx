@@ -1,12 +1,17 @@
 'use client';
 
 import React from 'react';
+import { Friend } from '@/components/Cast';
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE } from '@/lib/api';
 import { PublicFooter, PublicHeader } from '@/components/chrome';
-import { Badge, btnSecondary, cardCls, Spinner } from '@/components/ui';
+import { Badge, btnSecondary, Spinner } from '@/components/ui';
 
-interface Check { name: string; ok: boolean; detail: string }
+interface Check {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
 
 async function check(path: string, name: string): Promise<Check> {
   const started = performance.now();
@@ -27,8 +32,8 @@ export default function StatusPage() {
     queryKey: ['status'],
     queryFn: async () => {
       const [health, ready] = await Promise.all([
-        check('/healthz', 'API (healthz)'),
-        check('/readyz', 'Kesiapan layanan (readyz: database & antrean)'),
+        check('/healthz', 'Koneksi API'),
+        check('/readyz', 'Basis data dan antrean'),
       ]);
       return { checks: [health, ready], at: new Date() };
     },
@@ -38,60 +43,48 @@ export default function StatusPage() {
   const checks = q.data?.checks || [];
   const allOk = checks.length > 0 && checks.every((c) => c.ok);
   const someOk = checks.some((c) => c.ok);
-  const overall = q.isPending ? 'Memeriksa…' : allOk ? 'Operasional' : someOk ? 'Gangguan sebagian' : 'Gangguan';
+  const overall = q.isPending
+    ? 'Memeriksa…'
+    : allOk
+      ? 'Operasional'
+      : someOk
+        ? 'Gangguan sebagian'
+        : 'Tidak terjangkau';
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <>
       <PublicHeader />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-12 sm:px-6">
-        <h1 className="text-3xl font-bold">Status</h1>
-        <div className={`${cardCls} mt-6`}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="flex items-center gap-3 text-lg font-semibold">
-              <span aria-hidden className={`inline-block h-3 w-3 rounded-full ${q.isPending ? 'bg-zinc-400' : allOk ? 'bg-emerald-600' : someOk ? 'bg-amber-500' : 'bg-red-600'}`} />
-              {overall}
-            </p>
-            <button type="button" className={btnSecondary} onClick={() => q.refetch()} disabled={q.isFetching}>
+      <main className="reading narrow">
+        <div className="status-art">
+          <Friend index={1} size={108} />
+          <h1>Status sistem</h1>
+        </div>
+        <div className="panel mt-8 stack">
+          <div className="spread">
+            <h2 role="status">{overall}</h2>
+            <button className={btnSecondary} disabled={q.isFetching} onClick={() => q.refetch()}>
               {q.isFetching ? 'Memeriksa…' : 'Periksa lagi'}
             </button>
           </div>
-          {q.isPending ? <Spinner label="Memeriksa layanan…" /> : null}
-          {q.isError ? (
-            <p role="alert" className="mt-4 text-sm text-red-700 dark:text-red-300">
-              Pemeriksaan status gagal. Coba lagi sebentar lagi.
+          {q.isPending && <Spinner />}
+          {checks.map((c) => (
+            <div className="spread status-line" key={c.name}>
+              <div>
+                <strong>{c.name}</strong>
+                <p className="hint">{c.detail}</p>
+              </div>
+              <Badge tone={c.ok ? 'teal' : 'red'}>{c.ok ? 'Operasional' : 'Periksa koneksi'}</Badge>
+            </div>
+          ))}
+          {q.data && (
+            <p className="hint">
+              Diperiksa dari browser ini pada {q.data.at.toLocaleTimeString('id-ID')}. Diperbarui setiap
+              menit.
             </p>
-          ) : null}
-          {checks.length > 0 ? (
-            <ul className="mt-5 divide-y divide-zinc-100 dark:divide-zinc-800">
-              {checks.map((c) => (
-                <li key={c.name} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <span>{c.name}</span>
-                  <span className="flex items-center gap-2">
-                    <span className="text-zinc-500">{c.detail}</span>
-                    <Badge tone={c.ok ? 'teal' : 'red'}>{c.ok ? 'Operasional' : 'Gangguan'}</Badge>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {q.data ? (
-            <p className="mt-4 text-xs text-zinc-500">
-              Terakhir diperiksa{' '}
-              {new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(q.data.at)}{' '}
-              dari browsermu. Pemeriksaan otomatis tiap menit.
-            </p>
-          ) : null}
+          )}
         </div>
-
-        <section className="mt-10">
-          <h2 className="text-xl font-semibold">Riwayat insiden</h2>
-          <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-300">
-            Belum ada insiden yang tercatat. Bila nanti ada gangguan nyata, post-mortem singkatnya
-            akan ditulis di sini — apa yang terjadi, dampaknya, dan perbaikannya.
-          </p>
-        </section>
       </main>
       <PublicFooter />
-    </div>
+    </>
   );
 }

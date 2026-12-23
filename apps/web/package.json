@@ -1,11 +1,17 @@
 {
   "dependencies": {
+    "@fontsource-variable/caveat": "^5.3.1",
+    "@fontsource-variable/inter": "^5.3.2",
     "@tanstack/react-query": "^5.62.0",
+    "lucide-react": "^0.577.0",
     "next": "^15.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.11.1",
+    "@eslint/eslintrc": "^3.0.0",
+    "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
@@ -13,9 +19,9 @@
     "eslint": "^9.0.0",
     "eslint-config-next": "^15.5.0",
     "postcss": "^8.4.49",
+    "prettier": "^3.8.1",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.7.0",
-    "@eslint/eslintrc": "^3.0.0"
+    "typescript": "^5.7.0"
   },
   "name": "recaps-web",
   "private": true,
@@ -24,6 +30,8 @@
     "dev": "next dev",
     "lint": "eslint .",
     "start": "next start",
+    "test:ui": "playwright test tests/web.spec.mjs --workers=2 --reporter=line",
+    "test:preview": "playwright test tests/preview.spec.mjs --workers=1 --reporter=line",
     "typecheck": "tsc --noEmit"
   },
   "version": "0.1.0"

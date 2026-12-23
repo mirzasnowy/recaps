@@ -4,18 +4,18 @@ import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch } from '@/lib/api';
+import { currentUser, apiFetch } from '@/lib/api';
 import { isUnauthorized, messageForError } from '@/lib/errors';
-import type { User } from '@/lib/types';
-import { PublicFooter, PublicHeader } from '@/components/chrome';
-import { Alert, btnPrimary, btnSecondary, cardCls, ErrorState, Field, inputCls, Spinner } from '@/components/ui';
+
+import { Entry } from '@/components/chrome';
+import { Alert, btnPrimary, btnSecondary, ErrorState, Field, inputCls, Spinner } from '@/components/ui';
 
 const HABITS = ['Rapat online', 'Kuliah online', 'Tatap muka'] as const;
 
 export default function OnboardingPage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const me = useQuery({ queryKey: ['me'], queryFn: () => apiFetch<User>('/me') });
+  const me = useQuery({ queryKey: ['me'], queryFn: currentUser });
   const [step, setStep] = React.useState(1);
   const [habit, setHabit] = React.useState<string>('Rapat online');
   const [mode, setMode] = React.useState<'cloud' | 'private'>('cloud');
@@ -31,10 +31,9 @@ export default function OnboardingPage() {
     setBusy(true);
     setError(null);
     try {
-      const profileText = [
-        `Kebiasaan: ${habit}.`,
-        withProfile && profile.trim() ? profile.trim() : '',
-      ].filter(Boolean).join('\n');
+      const profileText = [`Kebiasaan: ${habit}.`, withProfile && profile.trim() ? profile.trim() : '']
+        .filter(Boolean)
+        .join('\n');
       await apiFetch('/me', {
         method: 'PATCH',
         body: { default_mode: mode, profile_text: profileText },
@@ -48,99 +47,113 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <PublicHeader />
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12">
-        {me.isPending ? <Spinner label="Memuat akunmu…" /> : null}
-        {me.isError && !isUnauthorized(me.error) ? (
-          <ErrorState error={me.error} onRetry={() => me.refetch()} />
-        ) : null}
-        {me.data ? (
-          <div className={cardCls}>
-            <p className="text-sm text-zinc-500">Langkah {step} dari 3</p>
-            <div className="mt-2 flex gap-2" aria-hidden>
-              {[1, 2, 3].map((n) => (
-                <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? 'bg-teal-700' : 'bg-zinc-200 dark:bg-zinc-700'}`} />
-              ))}
-            </div>
-            {error ? <div className="mt-4"><Alert kind="error">{error}</Alert></div> : null}
-
+    <Entry pose={step === 1 ? 'listen' : step === 2 ? 'lock' : 'write'}>
+      {me.isPending ? (
+        <Spinner label="Memuat akun…" />
+      ) : me.isError ? (
+        <ErrorState error={me.error} onRetry={() => me.refetch()} />
+      ) : (
+        <>
+          <h1 className="sr-only">Siapkan Recaps</h1>
+          <p className="hint mb-3" aria-live="polite">
+            Langkah {step} dari 3
+          </p>
+          <progress max="3" value={step} aria-label="Penyiapan akun" />
+          {error && <Alert kind="error">{error}</Alert>}
+          <div className="step stack mt-6" key={step}>
             {step === 1 ? (
-              <fieldset className="mt-6">
-                <legend className="text-xl font-semibold">Pilih kebiasaanmu</legend>
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  {HABITS.map((h) => (
-                    <label key={h}
-                      className={`cursor-pointer rounded-xl border p-4 text-sm font-medium ${habit === h ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/40' : 'border-zinc-200 dark:border-zinc-700'}`}>
-                      <input type="radio" name="habit" value={h} checked={habit === h}
-                        onChange={() => setHabit(h)} className="mr-2 accent-teal-700" />
-                      {h}
-                    </label>
-                  ))}
-                </div>
-                <button type="button" className={`${btnPrimary} mt-6`} onClick={() => setStep(2)}>Lanjut</button>
-              </fieldset>
-            ) : null}
-
-            {step === 2 ? (
-              <fieldset className="mt-6">
-                <legend className="text-xl font-semibold">Pilih mode awal</legend>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <label className={`cursor-pointer rounded-xl border p-4 ${mode === 'cloud' ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/40' : 'border-zinc-200 dark:border-zinc-700'}`}>
-                    <input type="radio" name="mode" checked={mode === 'cloud'}
-                      onChange={() => setMode('cloud')} className="mr-2 accent-teal-700" />
-                    <span className="font-medium">Cloud</span>
-                    <span className="mt-1 block text-sm text-zinc-600 dark:text-zinc-300">
-                      Disarankan, hasil terbaik. Audio diproses di server; transkrip dikirim ke penyedia AI untuk jawaban.
-                    </span>
+              <fieldset className="stack">
+                <legend className="mb-5">Apa yang sering kamu rekam?</legend>
+                {HABITS.map((h) => (
+                  <label className="choice" key={h}>
+                    <input
+                      name="habit"
+                      type="radio"
+                      checked={h === habit}
+                      onChange={() => setHabit(h)}
+                    />
+                    {h}
                   </label>
-                  <label className={`cursor-pointer rounded-xl border p-4 ${mode === 'private' ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/40' : 'border-zinc-200 dark:border-zinc-700'}`}>
-                    <input type="radio" name="mode" checked={mode === 'private'}
-                      onChange={() => setMode('private')} className="mr-2 accent-teal-700" />
-                    <span className="font-medium">Privat</span>
-                    <span className="mt-1 block text-sm text-zinc-600 dark:text-zinc-300">
-                      Data tetap di perangkatmu, hasil lebih terbatas. Tidak ada audio atau transkrip yang keluar dari perangkat.
-                    </span>
-                  </label>
-                </div>
-                <div className="mt-6 flex gap-3">
-                  <button type="button" className={btnSecondary} onClick={() => setStep(1)}>Kembali</button>
-                  <button type="button" className={btnPrimary} onClick={() => setStep(3)}>Lanjut</button>
-                </div>
+                ))}
               </fieldset>
-            ) : null}
-
-            {step === 3 ? (
-              <div className="mt-6">
-                <h2 className="text-xl font-semibold">Tambah konteks (opsional)</h2>
-                <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-                  Upload dokumen atau tulis ringkasan tentang dirimu agar jawaban lebih relevan.
-                  Dokumen bisa ditambah kapan saja di{' '}
-                  <Link href="/app/kb" className="text-teal-800 underline underline-offset-2 dark:text-teal-200">Knowledge base</Link>.
+            ) : step === 2 ? (
+              <fieldset className="stack">
+                <legend className="mb-5">Pilih mode awal</legend>
+                <label className="choice">
+                  <input
+                    type="radio"
+                    name="mode"
+                    checked={mode === 'cloud'}
+                    onChange={() => setMode('cloud')}
+                  />
+                  <span>
+                    Cloud
+                    <small>
+                      Transkripsi di server. AI dapat menerima kutipan yang relevan untuk menjawab
+                      pertanyaan.
+                    </small>
+                  </span>
+                </label>
+                <label className="choice">
+                  <input
+                    type="radio"
+                    name="mode"
+                    checked={mode === 'private'}
+                    onChange={() => setMode('private')}
+                  />
+                  <span>
+                    Privat
+                    <small>
+                      Catatan disimpan di browser ini. Pengenalan suara browser dapat memakai layanan
+                      eksternal.
+                    </small>
+                  </span>
+                </label>
+              </fieldset>
+            ) : (
+              <>
+                <h2>Beri Recaps konteks</h2>
+                <p className="muted">
+                  Ceritakan peranmu atau gaya jawaban yang kamu inginkan. Kamu juga bisa menambahkan{' '}
+                  <Link className="underline" href="/app/kb">
+                    dokumen
+                  </Link>{' '}
+                  nanti.
                 </p>
-                <div className="mt-4">
-                  <Field id="profile" label="Tentang kamu"
-                    hint="Misalnya peran, proyek aktif, dan gaya jawaban yang kamu inginkan.">
-                    <textarea id="profile" rows={4} className={inputCls} value={profile}
-                      onChange={(e) => setProfile(e.target.value)}
-                      placeholder="Saya product manager di proyek X. Jawab singkat dan langsung, sebutkan tenggat bila ada." />
-                  </Field>
-                </div>
-                <div className="mt-6 flex flex-wrap gap-3">
-                  <button type="button" className={btnSecondary} onClick={() => setStep(2)} disabled={busy}>Kembali</button>
-                  <button type="button" className={btnSecondary} onClick={() => finish(false)} disabled={busy}>
-                    Lewati dulu
-                  </button>
-                  <button type="button" className={btnPrimary} onClick={() => finish(true)} disabled={busy}>
-                    {busy ? 'Menyimpan…' : 'Selesai, mulai pakai Recaps'}
-                  </button>
-                </div>
-              </div>
-            ) : null}
+                <Field id="profile" label="Tentang kamu (opsional)">
+                  <textarea
+                    id="profile"
+                    rows={4}
+                    className={inputCls}
+                    value={profile}
+                    onChange={(e) => setProfile(e.target.value)}
+                    placeholder="Saya memimpin tim produk. Sertakan tenggat dan penanggung jawabnya."
+                  />
+                </Field>
+              </>
+            )}
+            <div className="row">
+              {step > 1 && (
+                <button className={btnSecondary} disabled={busy} onClick={() => setStep(step - 1)}>
+                  Kembali
+                </button>
+              )}
+              {step === 3 && (
+                <button disabled={busy} className="text-action" onClick={() => finish(false)}>
+                  Lewati
+                </button>
+              )}
+              <button
+                className={btnPrimary + ' flex-1'}
+                disabled={busy}
+                onClick={() => (step < 3 ? setStep(step + 1) : finish(true))}
+              >
+                {busy ? 'Menyimpan…' : step === 3 ? 'Selesai' : 'Lanjut'}
+              </button>
+            </div>
           </div>
-        ) : null}
-      </main>
-      <PublicFooter />
-    </div>
+        </>
+      )}
+    </Entry>
   );
 }

@@ -1,0 +1,542 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const origin = process.env.WEB_ORIGIN || 'http://127.0.0.1:3210';
+const date = '2026-12-20T03:00:00Z';
+const meeting = {
+  id: 'demo',
+  title: 'Rencana peluncuran',
+  duration_sec: 560,
+  source: 'live',
+  status: 'done',
+  created_at: date,
+  use_kb: true,
+};
+const transcript = {
+  segments: [
+    { idx: 0, start_ms: 1000, end_ms: 5000, speaker: 'Dina', text: 'Proposal dikirim hari Jumat.' },
+  ],
+};
+const user = {
+  id: 'u',
+  email: 'dina@example.test',
+  email_verified: true,
+  plan: 'free',
+  profile_text: 'Product design',
+  audio_retention_days: 0,
+  transcript_retention_days: 90,
+  default_mode: 'cloud',
+};
+const usage = {
+  plan: 'free',
+  minutes_used: 75,
+  minutes_limit: 300,
+  asks_today: 8,
+  asks_limit: 50,
+  docs_count: 1,
+  docs_limit: 20,
+  kb_bytes: 4400,
+  kb_bytes_limit: 50000000,
+};
+const answers =
+  'event: token\ndata: {"t":"Jumat [T1]."}\n\nevent: citations\ndata: {"items":[{"ref":"T1","type":"transcript","start_ms":1000}]}\n\nevent: done\ndata: {"qa_id":8}\n\n';
+
+test.setTimeout(75000);
+test.describe.configure({ mode: 'parallel' });
+test.use({
+  baseURL: origin,
+  serviceWorkers: 'block',
+  launchOptions: {
+    channel: process.env.BROWSER_CHANNEL || undefined,
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      '--enable-unsafe-swiftshader',
+    ],
+  },
+});
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/**', async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.slice('/api/v1'.length);
+    const headers = {
+      'access-control-allow-origin': origin,
+      'access-control-allow-credentials': 'true',
+      'access-control-allow-headers': 'content-type',
+      'access-control-allow-methods': 'GET,POST,PUT,DELETE,PATCH,OPTIONS',
+    };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (path.endsWith('/ask'))
+      return route.fulfill({ headers, contentType: 'text/event-stream', body: answers });
+    const resources = {
+      '/me': { user },
+      '/auth/login': { user },
+      '/auth/register': { user },
+      '/usage': usage,
+      '/meetings':
+        req.method() === 'POST'
+          ? meeting
+          : {
+              items: [
+                meeting,
+                { ...meeting, id: 'archive', title: 'Tinjauan produk', source: 'upload' },
+              ],
+              next_cursor: null,
+            },
+      '/meetings/demo': meeting,
+      '/meetings/demo/transcript': transcript,
+      '/meetings/demo/summary': {
+        summary_md: '## Keputusan\nKirim proposal hari Jumat.',
+        action_items: [{ task: 'Kirim proposal', owner: 'Dina', ref_start_ms: 1000 }],
+      },
+      '/documents': {
+        items: [
+          { id: 'f', filename: 'Penawaran.pdf', status: 'indexed', bytes: 4400, created_at: date },
+        ],
+      },
+      '/api-tokens': { items: [] },
+      '/live/ws-ticket': { ticket: 'mock', ws_url: 'ws://127.0.0.1:3210/ws/live?ticket=mock' },
+      '/meetings/demo/upload-url': { url: origin + '/api/v1/fake-put' },
+      '/documents/upload-url': { id: 'f', url: origin + '/api/v1/fake-put' },
+    };
+    await route.fulfill({ headers, json: resources[path] ?? { ok: true } });
+  });
+  await page.route(/\/(healthz|readyz)$/, (r) =>
+    r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true } }),
+  );
+});
+
+const routes = [
+  '/',
+  '/login',
+  '/register',
+  '/onboarding',
+  '/privacy',
+  '/terms',
+  '/status',
+  '/app',
+  '/app/new',
+  '/app/live',
+  '/app/private',
+  '/app/kb',
+  '/app/usage',
+  '/app/settings',
+  '/app/m/demo',
+  '/missing-page',
+];
+
+for (const [width, colorScheme] of [
+  [1360, 'light'],
+  [390, 'dark'],
+  [320, 'light'],
+]) {
+  test('responsive routes ' + width + ' ' + colorScheme, async ({ page }, info) => {
+    test.setTimeout(260000);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(page.url() + ' ' + e.message));
+    await page.setViewportSize({ width, height: 880 });
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    await page.addInitScript((s) => localStorage.setItem('recaps-theme', s), colorScheme);
+    for (const path of routes) {
+      await page.goto(path, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('main h1').first(), path).toBeAttached({ timeout: 25000 });
+      await page.evaluate(() => document.fonts.ready);
+      if (path === '/app') await expect(page.locator('.records').getByText(meeting.title)).toBeVisible();
+      if (path === '/status') await expect(page.getByText('Koneksi API')).toBeVisible();
+      if (path === '/app/m/demo') await expect(page.getByRole('tab', { name: 'Tanya' })).toBeVisible();
+      if (path === '/app/kb') await expect(page.getByText('Penawaran.pdf')).toBeVisible();
+      expect
+        .soft(await page.evaluate(() => document.documentElement.scrollWidth), path)
+        .toBeLessThanOrEqual(width + 1);
+      if (process.env.SNAPSHOTS)
+        await page.screenshot({
+          path: info.outputPath((path.replaceAll('/', '-') || 'home') + '.png'),
+          fullPage: path !== '/',
+        });
+      if (width !== 320 && process.env.CHECK_A11Y) {
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze();
+        expect
+          .soft(
+            violations.map((v) => [
+              v.id,
+              v.nodes.slice(0, 3).map((n) => [n.target.join(' '), n.failureSummary?.slice(-165)]),
+            ]),
+            path,
+          )
+          .toEqual([]);
+      }
+    }
+    expect(errors).toEqual([]);
+  });
+}
+test('landing actions stay monochrome in both themes and open registration', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const start = page.locator('.intro-actions .primary');
+  const demo = page.locator('.intro-actions .secondary');
+  const black = 'rgb(0, 0, 0)';
+  const white = 'rgb(255, 255, 255)';
+  for (const [foreground, background] of [
+    [black, white],
+    [white, black],
+  ]) {
+    await start.hover();
+    await expect(start).toHaveCSS('background-color', background);
+    await expect(start).toHaveCSS('color', foreground);
+    await demo.hover();
+    await expect(demo).toHaveCSS('background-color', foreground);
+    await expect(demo).toHaveCSS('color', background);
+    await page.getByRole('button', { name: 'Tema gelap' }).click();
+  }
+  await start.click();
+  await expect(page).toHaveURL(/\/register$/);
+});
+
+test('landing uses Mira from the cast and shares the example task with the meeting notes', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const mira = page.locator('.friends img[src="/images/mira.webp"]');
+  await expect(mira).toHaveCount(1);
+  await expect(page.locator('.intro img')).toHaveCount(0);
+  for (const selector of ['.public-header .wordmark', '.public-footer .wordmark']) {
+    await expect(page.locator(selector + ' img')).toHaveAttribute('src', '/images/mira.webp');
+  }
+  const note = page.getByRole('button', { name: /Kirim proposal Lila/ });
+  await note.focus();
+  await page.keyboard.press('Space');
+  await expect(note).toHaveAttribute('aria-pressed', 'true');
+  const demo = page.locator('#demo');
+  await demo.getByRole('button', { name: 'Catatan' }).click();
+  const task = demo.getByRole('button', { name: /Lila · Kirim proposal/ });
+  await expect(task).toHaveAttribute('aria-pressed', 'true');
+  await task.click();
+  await expect(note).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('try the demo, inspect sources, search transcripts, complete tasks and export', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.getByRole('link', { name: 'Coba demo' }).click();
+  const demo = page.locator('#demo');
+  const tab = (name) => demo.getByRole('button', { name, exact: true });
+  await expect(demo.locator('.speech-row')).toHaveCount(4);
+  await demo.locator('.incoming summary').click();
+  await expect(demo.locator('blockquote')).toContainText('Rp50 juta');
+  await demo.getByLabel('Sumber audio').selectOption('Unggah file');
+  await expect(demo.locator('.source-line')).toContainText('Proposal.m4a');
+  await tab('Kapan dikirim?').click();
+  await demo.locator('.incoming summary').click();
+  await expect(demo.locator('blockquote')).toContainText('Jumat');
+  await tab('Tanya AI').click();
+  const question = demo.getByLabel('Pertanyaan contoh', { exact: true });
+  await expect(question).toBeFocused();
+  await question.fill('Siapa yang bertugas?');
+  await question.press('Enter');
+  await expect(demo.locator('.incoming')).toContainText('Lila');
+  await question.fill('Berapa luas kantor?');
+  await question.press('Enter');
+  await expect(demo.locator('.incoming')).toContainText('belum ada di contoh');
+  await tab('Mira').click();
+  await expect(demo.locator('.speech-row')).toHaveCount(1);
+  await demo.getByLabel('Cari di contoh transkrip').fill('angka terakhir');
+  await expect(demo.locator('.speech-row')).toContainText(['Lila']);
+  await tab('Catatan').click();
+  await demo.locator('.checklist button').first().click();
+  await expect(demo.getByText('Tindak lanjut · 1 dari 2')).toBeVisible();
+  const file = page.waitForEvent('download');
+  await demo.getByText('Unduh contoh Markdown').click();
+  expect((await file).suggestedFilename()).toEqual('contoh-recaps.md');
+  await tab('Referensi').click();
+  await tab('Penawaran.pdf').click();
+  await expect(demo.locator('blockquote')).toContainText('Rp50 juta');
+  await tab('Cek anggaran dengan AI').click();
+  await expect(demo.locator('.incoming')).toContainText('Rp5 juta');
+  await tab('Privat').click();
+  await expect(demo.getByRole('link')).toHaveAttribute('href', '/app/private');
+  await page.locator('.crew summary').first().click();
+  await expect(page.locator('.crew details p').first()).toBeVisible();
+  await page.locator('.questions summary').first().click();
+  await expect(page.locator('.questions p').first()).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 800 });
+  const toggle = page.getByRole('button', { name: 'Menu', exact: true });
+  await toggle.click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+});
+test('filter, cancel deletion, ask, follow citation and keep the answer', async ({ page }) => {
+  await page.goto('/app');
+  await page.getByLabel('Cari rapat').fill('peluncuran');
+  await expect(page.locator('.records li')).toHaveCount(1);
+  const del = page.getByRole('button', { name: /Hapus rapat/ });
+  await del.click();
+  await page.keyboard.press('Escape');
+  await expect(del).toBeFocused();
+  await page.locator('.records').getByText(meeting.title).click();
+  await page.getByRole('tab', { name: 'Tanya' }).click();
+  await page.getByLabel('Pertanyaan', { exact: true }).fill('Kapan?');
+  await page.getByRole('button', { name: 'Tanya', exact: true }).click();
+  await page.locator('.ask article .suggestions button').click();
+  await expect(page.getByRole('tab', { name: 'Transkrip' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('searchbox').fill('Dina');
+  await expect(page.getByText('Proposal dikirim hari Jumat.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Tanya' }).click();
+  await expect(page.locator('.ask article')).toContainText('Jumat');
+});
+test('local notes survive reload without a session', async ({ page }) => {
+  await page.route('**/api/v1/me', (r) => r.fulfill({ status: 401, json: {} }));
+  await page.goto('/app/private');
+  await page.getByText('Mulai dengan teks').click();
+  await page.getByLabel('Tambah teks manual').fill('Tim memutuskan proposal dikirim Jumat.');
+  await page.getByRole('button', { name: 'Tambah segmen' }).click();
+  await page.getByText('Buat ringkasan lokal').click();
+  await expect(page.getByRole('heading', { name: 'Ringkasan lokal' })).toBeVisible();
+  await page.reload();
+  await page
+    .getByRole('button', { name: /1 segmen/ })
+    .first()
+    .click();
+  await expect(page.getByText('Tim memutuskan proposal dikirim Jumat.')).toBeVisible();
+});
+test('consent, microphone, transcript and live Q&A', async ({ page }) => {
+  await page.routeWebSocket(/\/ws\/live/, (ws) =>
+    ws.onMessage((msg) => {
+      if (typeof msg !== 'string') return;
+      const { type } = JSON.parse(msg);
+      if (type === 'start') ws.send(JSON.stringify({ type: 'final', ...transcript.segments[0] }));
+      if (type === 'stop') ws.send(JSON.stringify({ type: 'closed' }));
+    }),
+  );
+  await page.goto('/app/live');
+  const start = page.getByRole('button', { name: 'Mulai merekam' });
+  await expect(start).toBeDisabled();
+  await page.getByRole('checkbox').check();
+  await start.click();
+  await expect(page.getByRole('log')).toContainText('Jumat', { timeout: 14000 });
+  await page.getByLabel('Pertanyaan', { exact: true }).fill('Kapan?');
+  const pending = page.waitForRequest((r) => r.url().endsWith('/ask') && r.method() === 'POST');
+  await page.getByRole('button', { name: 'Tanya', exact: true }).click();
+  expect((await pending).postDataJSON()).toMatchObject({ use_kb: true, mode: 'live' });
+  await expect(page.locator('.ask article')).toContainText('Jumat');
+  await page.getByRole('button', { name: 'Jeda', exact: true }).click();
+  await page.getByRole('button', { name: 'Lanjut', exact: true }).click();
+  await page.getByRole('button', { name: 'Selesai', exact: true }).click();
+  await expect(page.getByText('Rekaman selesai')).toBeVisible();
+});
+
+test('the hero lights the demo rim, then keeps a subtle pulse until reduced motion is set', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const laser = page.locator('.hero-laser canvas');
+  await expect(laser).toHaveAttribute('data-phase', 'steady', { timeout: 16000 });
+  const button = await page.locator('.public-actions .primary').boundingBox();
+  // Crop out the animated transcript and the header. Only compare the beam.
+  const frame = () =>
+    page.screenshot({
+      clip: {
+        x: Math.floor(button.x + button.width / 2) - 37,
+        y: 102,
+        width: 74,
+        height: 260,
+      },
+    });
+  const first = await frame();
+  await expect.poll(async () => (await frame()).equals(first)).toBe(false);
+  const demo = page.locator('.demo-window');
+  const pitch = () => demo.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m23);
+  for (const width of [1280, 768, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await expect.poll(pitch).toBeGreaterThan(0.39);
+    const title = page.locator('.intro h1');
+    await expect(title).toHaveCSS('text-align', 'center');
+    await expect(title).toHaveCSS('font-family', /Figtree/);
+    const start = await page.locator('.intro-actions .primary').boundingBox();
+    const end = await page.locator('.intro-actions .secondary').boundingBox();
+    expect(Math.abs(start.x + end.x + end.width - width)).toBeLessThan(2);
+    await page.locator('#demo').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+    await expect.poll(pitch).toBe(0);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(pitch).toBe(0);
+  await expect(laser).toHaveAttribute('data-phase', 'steady');
+  const still = await frame();
+  await page.waitForTimeout(200);
+  expect((await frame()).equals(still)).toBe(true);
+});
+
+test('laser falls back to CSS when the GPU context is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      return type === 'webgl' ? null : getContext.call(this, type, ...args);
+    };
+  });
+  await page.goto('/');
+  await expect(page.locator('.hero-laser canvas')).toHaveAttribute('data-phase', 'fallback');
+  await page.getByRole('link', { name: 'Coba demo' }).click();
+  await expect(page.locator('.demo-window')).toBeInViewport();
+});
+
+test('scroll reverses the storage illustration and respects reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto('/');
+  const scene = page.locator('.intro');
+  const modes = page.locator('.modes');
+  await expect(scene).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const travel = () => scene.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--travel')));
+  const jump = (locator, offset) =>
+    locator.evaluate((el, top) => {
+      scrollTo({ top: scrollY + el.getBoundingClientRect().top - top, behavior: 'instant' });
+    }, offset);
+  await jump(scene, -80);
+  await expect.poll(travel).toBeGreaterThan(0.25);
+  await jump(modes, 240);
+  await expect(modes).toHaveAttribute('data-active', 'cloud');
+  await jump(modes.locator('article').last(), 230);
+  await expect(modes).toHaveAttribute('data-active', 'local');
+  await jump(modes, 240);
+  await expect(modes).toHaveAttribute('data-active', 'cloud');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await jump(scene, -80);
+  await expect.poll(travel).toBe(0);
+});
+
+test('team cards reveal from opposite sides and keep details accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const card = page.locator('.crew article').first();
+  const second = page.locator('.crew article').nth(1);
+  const motion = () => card.evaluate((el) => Number(el.style.getPropertyValue('--reveal')));
+  const y = (offset) =>
+    card.evaluate((el, top) => {
+      scrollTo({ top: scrollY + el.getBoundingClientRect().top - top, behavior: 'instant' });
+    }, offset);
+  await y(710);
+  await expect.poll(motion).toBeGreaterThan(0.3);
+  const initial = await motion();
+  expect(initial).toBeLessThan(0.85);
+  await expect(card.locator('.case-sheet')).not.toHaveCSS('clip-path', 'none');
+  const firstEdge = await card.evaluate((el) => getComputedStyle(el).getPropertyValue('--from-right'));
+  const secondEdge = await second.evaluate((el) =>
+    getComputedStyle(el).getPropertyValue('--from-right'),
+  );
+  expect(firstEdge).not.toBe(secondEdge);
+  await y(420);
+  await expect.poll(motion).toBe(1);
+  await y(710);
+  await expect.poll(motion).toBeCloseTo(initial, 2);
+  await card.locator('summary').evaluate((el) => el.focus({ preventScroll: true }));
+  await expect(card.locator('.case-sheet')).toHaveCSS('clip-path', 'none');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => card.evaluate((el) => el.style.getPropertyValue('--reveal'))).toBe('');
+});
+
+test('the centered quota ticket opens from its hinge on desktop and mobile', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const plan = page.locator('#paket');
+  const ticket = plan.locator('.ticket');
+  const main = plan.locator('.ticket-main');
+  const cta = plan.getByRole('link', { name: 'Buat akun gratis' });
+  const open = () =>
+    ticket.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--ticket-open')));
+  const y = (offset) =>
+    plan.evaluate((el, top) => {
+      scrollTo({ top: scrollY + el.getBoundingClientRect().top - top, behavior: 'instant' });
+    }, offset);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    await y(650);
+    await expect.poll(open).toBe(0);
+    const closed = await main.boundingBox();
+    expect(closed.x + closed.width / 2).toBeCloseTo(width / 2, 0);
+    await expect(main).toContainText('300 menit');
+    await expect(cta).toHaveCSS('opacity', '0');
+    await y(365);
+    await expect.poll(open).toBeGreaterThan(0.6);
+    expect(await open()).toBeLessThan(0.9);
+    await y(210);
+    await expect.poll(open).toBe(1);
+    const unfolded = await ticket.boundingBox();
+    expect(unfolded.x + unfolded.width / 2).toBeCloseTo(width / 2, 0);
+    await expect(cta).toHaveCSS('opacity', '1');
+    await y(650);
+    await expect.poll(open).toBe(0);
+  }
+  await cta.evaluate((el) => el.focus({ preventScroll: true }));
+  await expect.poll(open).toBe(1);
+  await expect(cta).toHaveCSS('opacity', '1');
+  await cta.blur();
+  await expect.poll(open).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(open).toBe(1);
+});
+
+test('workspace saves retention and opens all settings views', async ({ page }) => {
+  await page.goto('/app/settings');
+  await page.getByRole('button', { name: 'Penyimpanan' }).click();
+  const request = page.waitForRequest((r) => r.url().endsWith('/me') && r.method() === 'PATCH');
+  await page.getByLabel('Retensi transkrip').selectOption('never');
+  expect((await request).postDataJSON()).toEqual({ clear_transcript_retention: true });
+  for (const label of ['Ekstensi', 'Data saya', 'Akun']) {
+    const btn = page.getByRole('button', { name: label, exact: true });
+    await btn.click();
+    await expect(btn).toHaveAttribute('aria-pressed', 'true');
+  }
+});
+test('upload by file extension and open completed meeting', async ({ page }) => {
+  await page.goto('/app/new');
+  await page
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'Tim.m4a', mimeType: 'audio/x-m4a', buffer: Buffer.from('fake') });
+  const request = page.waitForRequest((r) => r.url().endsWith('/upload-url') && r.method() === 'POST');
+  await page.getByRole('button', { name: 'Unggah dan proses' }).click();
+  expect((await request).postDataJSON()).toMatchObject({ content_type: 'audio/mp4' });
+  await page.getByText('Buka rapat', { exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Transkrip' })).toBeVisible();
+});
+test('reference note, Markdown and context', async ({ page }) => {
+  await page.goto('/app/kb');
+  const upload = page.waitForRequest(
+    (r) => r.url().endsWith('/documents/upload-url') && r.method() === 'POST',
+  );
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'Info.md',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.from('# Info'),
+  });
+  expect((await upload).postDataJSON()).toMatchObject({ content_type: 'text/markdown' });
+  await expect(page.getByText(/terunggah dan sedang/)).toBeVisible();
+  await page.getByRole('button', { name: 'Catatan', exact: true }).click();
+  await page.getByLabel('Judul catatan').fill('Alur');
+  await page.getByLabel('Isi catatan').fill('Bahas anggaran pada hari Senin');
+  await page.getByRole('button', { name: 'Simpan catatan' }).click();
+  await expect(page.getByText(/Catatan tersimpan/)).toBeVisible();
+  await page.getByRole('button', { name: 'Profil', exact: true }).click();
+  await expect(page.getByLabel('Tentang kamu')).toHaveValue('Product design');
+});
+test('onboarding switches recording mode', async ({ page }) => {
+  await page.goto('/onboarding');
+  await page.getByLabel('Tatap muka').check();
+  await page.getByText('Lanjut', { exact: true }).click();
+  await page.getByLabel(/^Privat/).check();
+  await page.getByText('Lanjut', { exact: true }).click();
+  const request = page.waitForRequest((r) => r.url().endsWith('/me') && r.method() === 'PATCH');
+  await page.getByRole('button', { name: 'Lewati', exact: true }).click();
+  expect((await request).postDataJSON()).toMatchObject({ default_mode: 'private' });
+  await expect(page).toHaveURL(/app\/private/);
+});

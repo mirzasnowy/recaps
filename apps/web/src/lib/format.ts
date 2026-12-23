@@ -39,11 +39,11 @@ export function formatDate(iso?: string | null): string {
 
 export function formatBytes(bytes?: number | null): string {
   if (bytes == null || !Number.isFinite(bytes)) return '—';
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1000) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB'];
-  let v = bytes / 1024;
+  let v = bytes / 1000;
   let i = 0;
-  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
   return `${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} ${units[i]}`;
 }
 

@@ -1,7 +1,13 @@
+import type { User } from './types';
 import { ApiError } from './errors';
 
 export const API_BASE = (
-  process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:8000'
+  process.env.NEXT_PUBLIC_API_BASE ??
+  (process.env.NODE_ENV === 'development'
+    ? typeof window !== 'undefined' && window.location.hostname === '127.0.0.1'
+      ? 'http://127.0.0.1:8000'
+      : 'http://localhost:8000'
+    : '')
 ).replace(/\/+$/, '');
 
 export function apiUrl(path: string): string {
@@ -45,6 +51,7 @@ export async function apiFetch<T>(path: string, opts: ApiOptions = {}): Promise<
     res = await fetch(apiUrl(path), {
       method: opts.method || 'GET',
       credentials: 'include',
+      cache: 'no-store',
       signal: opts.signal,
       headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -85,20 +92,24 @@ export function putFileWithProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
-    const hdrs = headers && Object.keys(headers).length
-      ? headers
-      : file.type
-        ? { 'Content-Type': file.type }
-        : {};
+    const hdrs =
+      headers && Object.keys(headers).length ? headers : file.type ? { 'Content-Type': file.type } : {};
     for (const [k, v] of Object.entries(hdrs)) {
-      try { xhr.setRequestHeader(k, v); } catch { /* header terlarang diabaikan browser */ }
+      try {
+        xhr.setRequestHeader(k, v);
+      } catch {
+        /* header terlarang diabaikan browser */
+      }
     }
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
     };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
-      else reject(new ApiError(xhr.status, 'upload_failed', `Unggahan ditolak penyimpanan (HTTP ${xhr.status}).`));
+      else
+        reject(
+          new ApiError(xhr.status, 'upload_failed', `Unggahan ditolak penyimpanan (HTTP ${xhr.status}).`),
+        );
     };
     xhr.onerror = () =>
       reject(new ApiError(0, 'network_error', 'Unggahan gagal. Periksa koneksi, lalu coba lagi.'));
@@ -115,4 +126,9 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export async function currentUser(): Promise<User> {
+  const { user } = await apiFetch<{ user: User }>('/me');
+  return user;
 }
