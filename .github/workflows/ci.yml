@@ -142,6 +142,14 @@ jobs:
           test -f dist/offscreen.html
           test -f dist/pcm-worklet.js
           test -f dist/icons/icon128.png
+          test -f dist/licenses/Inter-OFL.txt
+      - name: Verify the unpacked extension in Chromium
+        timeout-minutes: 8
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps --no-shell chromium
+          npx playwright test tests/extension.spec.mjs --workers=1 --reporter=line
 
   docker:
     name: Docker (build image, validasi compose)

@@ -24,6 +24,14 @@ def test_live_ws_flow(user_a, stream_client):
         "/api/v1/meetings",
         json={"title": "Live uji", "source": "live", "language": "id"},
     ).json()["id"]
+    request = {"meeting_id": meeting_id}
+    refused = c.post("/api/v1/live/ws-ticket", json=request)
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "recording_consent_required"
+    consent = c.post("/api/v1/consents", json={
+        **request, "kind": "recording_notice", "version": "1",
+    })
+    assert consent.status_code == 201, consent.text
     ticket_resp = c.post("/api/v1/live/ws-ticket", json={"meeting_id": meeting_id})
     assert ticket_resp.status_code == 200, ticket_resp.text
     ticket = ticket_resp.json()["ticket"]
@@ -122,6 +130,10 @@ def test_live_decision_uses_transcript_and_owned_kb_before_stop(
     })
     assert meeting.status_code == 201, meeting.text
     mid = meeting.json()["id"]
+    consent = client.post("/api/v1/consents", json={
+        "meeting_id": mid, "kind": "recording_notice", "version": "1",
+    })
+    assert consent.status_code == 201, consent.text
     ticket = client.post("/api/v1/live/ws-ticket", json={"meeting_id": mid}).json()["ticket"]
     with stream_client.websocket_connect(f"/ws/live?ticket={ticket}") as ws:
         ws.send_json({"type": "start", "meeting_id": mid})

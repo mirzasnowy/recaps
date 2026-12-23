@@ -32,7 +32,7 @@ from app.models import (
     User,
 )
 from app.plans import plan_for
-from app.schemas import ApiTokenCreateIn, ConsentIn, DeleteMeIn, MePatchIn
+from app.schemas import ApiTokenCreateIn, ConsentIn, DeleteMeIn, MePatchIn, WsTicketIn
 from app.services import quota, storage
 from app.services.security import new_token, token_digest, verify_password
 from app.services.state import hit_rate_limit, live_active_count
@@ -359,23 +359,27 @@ def get_usage(user: User = Depends(get_current_user), db: Session = Depends(get_
 # --- Tiket WebSocket live ---
 @router.post("/live/ws-ticket")
 def create_ws_ticket(
-    payload: dict,
+    payload: WsTicketIn,
     request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    from app.config import get_settings
-    from app.schemas import WsTicketIn
     from app.services.state import create_ws_ticket as make_ticket
 
-    body = WsTicketIn.model_validate(payload)
     if not hit_rate_limit(f"rl:ws-ticket:{user.id}:{client_ip(request)}", 30, 60):
         raise rate_limited()
-    meeting = get_owned_meeting(db, user.id, body.meeting_id)
+    meeting = get_owned_meeting(db, user.id, payload.meeting_id)
     if meeting.source != "live":
         raise ApiError(409, "invalid_state", "Rapat ini bukan rapat live.")
     if meeting.status in ("done", "failed"):
         raise ApiError(409, "invalid_state", "Rapat sudah selesai.")
+    consent = db.scalar(select(Consent.id).where(
+        Consent.meeting_id == meeting.id,
+        Consent.user_id == user.id,
+        Consent.kind == "recording_notice",
+    ).limit(1))
+    if consent is None:
+        raise ApiError(403, "recording_consent_required", "Konfirmasi persetujuan peserta dulu.")
     ticket = make_ticket(str(user.id), str(meeting.id), ttl_sec=30)
     settings = get_settings()
     ws_url = settings.public_ws_url or "/ws/live"

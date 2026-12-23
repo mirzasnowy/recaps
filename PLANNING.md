@@ -62,6 +62,12 @@ server first so that two Next.js processes never write to the same `.next`.
   tickets in access logs. Added UI, sample session and Caddy checks to CI.
 - [x] Updated the browser extension to resolve relative WebSocket URLs and
   display timestamps for live citations in the side panel.
+- [x] Restyled the extension's side panel and settings with Mira and the
+  Community color palette. The answer panel shows document excerpts and can
+  focus an available transcript segment from its citation.
+- [x] Required per-meeting recording confirmation in the panel and at the
+  WebSocket ticket endpoint. Meeting detection continues to show reminders.
+  Old automatic capture preferences no longer start recording.
 
 ## Screen map
 
@@ -119,6 +125,16 @@ Local results on 24 December 2026 for the implementation through `f8b4077`
 | Browser UI | 21 passed | 17 routes or states at 320 and 1360 px in light mode and 390 px in dark mode, axe at 390 and 1360 px, keyboard search, reduced motion, private playback and offline reload |
 | Local preview | 5 passed | Account creation and deletion, returning sessions, cited answers, persisted edits and tasks, exports, real upload and live speech through WebSocket |
 
+GitHub Actions passed all seven checks on `2b5760b` before the extension
+follow-up. The follow-up also passed the local API suite and extension build.
+The extension job loads the packaged extension in Chromium and checks the
+settings form, token persistence with a synthetic value, per-session consent,
+small-width layouts and both themes.
+
+The web production dependency audit found an outdated PostCSS copy bundled
+through Next.js. The lockfile now resolves PostCSS to 8.5.35. The production
+`npm audit` check reported zero advisories after the change.
+
 The UI suite controls API responses for repeatable success and error states.
 The preview suite runs against SQLite and the local API. The fifth preview
 test uses a synthetic English WAV with a sentence about sending a proposal
@@ -143,6 +159,9 @@ Set `BROWSER_CHANNEL=msedge` or `chrome` to use an installed browser.
   production models.
 - [ ] Complete a payment sandbox lifecycle including cancellation and recovery,
   then choose whether to offer Plus. No live charges have been enabled.
-- [ ] Validate the unpacked extension and device microphone on target browsers.
-  Automated browser tests use a simulated microphone. Automated checks do
-  not establish production readiness or constitute a penetration test.
+- [ ] Verify capture of a real Meet, Zoom web and Teams web call and test a
+  device microphone in the target browsers. Automated coverage includes the
+  extension screens and the web live flow with simulated audio.
+- [ ] Complete a security review in staging with the production integrations
+  enabled. CodeQL and the automated permission and data-isolation tests cover
+  the repository's configured CI checks.
