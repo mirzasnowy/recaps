@@ -114,11 +114,19 @@ test('shared sample, keyboard search, real document citations and saved tasks', 
   await page.locator('.evidence summary').first().click();
   await expect(page.locator('.evidence blockquote').first()).toContainText(sample.quote);
   await tab(page, /Aksi/).click();
-  await page.locator('#action-1').check();
+  const task = page.locator('#action-1');
+  await expect(task).not.toBeChecked();
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' && response.url().endsWith('/tasks/1'),
+  );
+  await task.click();
+  await expect(task).toBeChecked();
+  expect((await saved).ok()).toBe(true);
   await expect(page.getByText('1 dari 2 tugas selesai')).toBeVisible();
   await page.reload();
   await tab(page, /Aksi/).click();
-  await expect(page.locator('#action-1')).toBeChecked();
+  await expect(task).toBeChecked();
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Buka menu').click();
   await page.getByRole('dialog').getByRole('link', { name: 'Referensi' }).click();
