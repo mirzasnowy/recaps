@@ -468,16 +468,36 @@ progress::-moz-progress-bar {
 .friend{flex:none;object-fit:contain;transition:scale .28s var(--spring),rotate .28s var(--spring)}
 .wordmark .friend{margin-inline:-3px -5px}
 .wordmark:hover .friend{rotate:-10deg;scale:1.09}
-.public-header,.public-footer,.entry>div{display:flex;align-items:center;gap:12px;justify-content:space-between;width:var(--wrap);margin-inline:auto;font-size:14px}
-.public-header{position:sticky;top:9px;z-index:55;height:59px;border:1px solid transparent;margin-block-start:8px;border-radius:50px;transition:padding .4s var(--ease),background .38s,border-color .3s,box-shadow .38s}
+.public-header,.public-footer{font-family:var(--display);display:flex;align-items:center;gap:12px;justify-content:space-between;width:var(--wrap);margin-inline:auto;font-size:14px}
+.public-header,.public-footer{--press:black;--on:white}
+.dark :is(.public-header,.public-footer){--press:white;--on:black}
+.public-header{position:sticky;top:9px;z-index:55;height:66px;border:1px solid transparent;margin-top:12px;border-radius:22px;transition:padding .4s var(--ease),background .38s,border-color .3s,box-shadow .38s}
 .public-header[data-stuck=true]{background:var(--glass);backdrop-filter:blur(22px);padding:0 8px 0 17px;border-color:var(--line);box-shadow:0 12px 30px #0001}
 .public-header nav,.public-footer nav,.public-actions,.entry nav{display:flex;align-items:center;color:var(--secondary);gap:7px}
-.public-header nav{border:1px solid var(--line);background:color-mix(in srgb,var(--elevated) 60%,var(--bg));box-shadow:inset 0 1px #83838313;border-radius:32px;padding:3px;gap:3px;transition:background .32s,border-color .32s}
-.public-header[data-stuck=true] nav{background:transparent;box-shadow:none;border-color:transparent}
+.public-header nav{font-size:16px;color:var(--ink);padding:3px;gap:3px;font-weight:480}
+.public-header .secondary svg{display:none}
+.public-header :is(.theme-toggle,.mobile-menu,.secondary){color:var(--press);box-shadow:none;background:transparent;border-color:transparent}
+.public-header :is(.theme-toggle,.mobile-menu,.secondary):hover{color:var(--on);background:var(--press)}
+.public-header .wordmark,.public-footer .wordmark{font-size:24px}
+.public-header .wordmark img,.public-footer .wordmark img{width:44px}
 .public-header nav a,.public-footer nav a,.entry nav a{padding:8px clamp(12px,1.3vw,21px);border-radius:28px;transition:color .25s,background .25s;white-space:nowrap}
 .public-header nav a:hover,.public-footer nav a:hover,.entry nav a:hover{background:var(--line);color:var(--ink)}
-.public-header .button,.public-header .icon-button{min-height:40px;font-size:14px;padding:8px 17px;font-weight:500}
-.public-header .icon-button{width:40px;padding:0}
+.public-header .button{min-height:42px;font-size:15px;padding:9px 17px;font-weight:630;border-radius:13px}
+@media(min-width:1001px){.public-header nav a{padding:10px clamp(10px,1.05vw,16px);border-radius:12px}}
+@media(max-width:1100px){.public-header,.public-footer{width:92vw}}
+@media(max-width:760px){
+ .public-header,.public-footer{width:var(--wrap)}
+ :is(.public-header,.public-footer) .wordmark{font-size:21px}
+ :is(.public-header,.public-footer) .wordmark img{width:37px}
+ .public-header{height:54px;margin-top:7px}
+ .public-header .button{padding-inline:10px}
+ .public-footer,.public-footer nav{justify-content:center}
+}
+@media(max-width:380px){
+ :is(.public-header,.public-footer) .wordmark{font-size:18px}
+ :is(.public-header,.public-footer) .wordmark img{width:33px}
+}
+.public-header .icon-button{width:40px;min-height:40px;padding:0}
 .public-header .button svg{width:16px}
 .public-footer{border-top:1px solid var(--line);padding:38px 0 48px}
 .mobile-menu,.mobile-start{display:none}
@@ -535,14 +555,12 @@ progress::-moz-progress-bar {
  .public-actions .primary{display:none}
  .public-header{gap:6px;margin-top:6px;height:54px}
  .public-header[data-stuck=true]{padding-inline:11px 6px}
- .public-header .button{padding-inline:13px}
  .mobile-start{display:block}
  .public-header .button svg{display:none}
 }
 @media(max-width:370px){
  .public-actions{gap:5px}
  .wordmark{font-size:16px;gap:7px}
- .public-header .button{padding-inline:11px}
  .public-header .icon-button{width:38px;min-height:38px}
 }
 @media (prefers-reduced-motion: reduce) {

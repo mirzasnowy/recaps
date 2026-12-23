@@ -84,5 +84,9 @@ export function LandingMotion({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <main ref={main}>{children}</main>;
+  return (
+    <main id="konten" tabIndex={-1} ref={main}>
+      {children}
+    </main>
+  );
 }

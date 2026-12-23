@@ -133,26 +133,17 @@ export default function PrivatePage() {
     };
   }, []);
 
-  // Object URL dibuat dari Blob di effect dan dipasang lewat ref —
-  // URL dari state/DOM tidak pernah masuk ke atribut src.
+  // Only the active recording owns a playback URL. Release it on every switch.
+  const [playback, setPlayback] = React.useState<{ blob: Blob; url: string } | null>(null);
   React.useEffect(() => {
-    const audio = audioRef.current;
-    if (!audioBlob || !audio) return;
-    const url = URL.createObjectURL(audioBlob);
-    // Hanya blob: URL buatan sendiri yang boleh masuk ke elemen audio.
-    if (new URL(url).protocol !== 'blob:') {
-      URL.revokeObjectURL(url);
+    if (!audioBlob) {
+      setPlayback(null);
       return;
     }
-    // codeql[js/xss-through-dom]: url adalah blob: buatan URL.createObjectURL
-    // dari Blob lokal dan protokolnya divalidasi di atas; bukan teks DOM/HTML.
-    audio.src = url;
-    return () => {
-      audio.removeAttribute('src');
-      audio.load();
-      URL.revokeObjectURL(url);
-    };
-  }, [audioBlob, current?.id]);
+    const url = URL.createObjectURL(audioBlob);
+    setPlayback({ blob: audioBlob, url });
+    return () => URL.revokeObjectURL(url);
+  }, [audioBlob]);
 
   function openSession(s: PrivateSession) {
     setCurrent(s);
@@ -324,6 +315,13 @@ export default function PrivatePage() {
 
   async function uploadAudio(file: File) {
     setError(null);
+    const supported = file.type
+      ? /^(audio\/|video\/(mp4|webm)$)/i.test(file.type)
+      : /\.(mp3|m4a|wav|mp4|webm)$/i.test(file.name);
+    if (!supported || !file.size) {
+      setError('Pilih rekaman audio atau video MP4 atau WebM yang berisi suara.');
+      return;
+    }
     const session: PrivateSession = {
       ...newSession(),
       title: title.trim() || file.name.replace(/\.[^.]+$/, ''),
@@ -538,6 +536,7 @@ export default function PrivatePage() {
                   accept=".mp3,.m4a,.wav,.mp4,.webm,audio/*,video/mp4,video/webm"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (f) uploadAudio(f).catch((err) => setError(messageForError(err)));
                   }}
                 />
@@ -627,6 +626,7 @@ export default function PrivatePage() {
                   </label>
                   <audio
                     id="private-audio"
+                    src={playback?.blob === audioBlob ? playback.url : undefined}
                     ref={audioRef}
                     controls
                     preload="metadata"

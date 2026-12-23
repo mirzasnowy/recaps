@@ -53,6 +53,11 @@ test('new local account, session cookie, password change, login and confirmed de
   for (let i = 0; i < 2; i++) await button(page, 'Lanjut').click();
   await button(page, 'Lewati').click();
   await expect(page.getByText('Belum ada catatan rapat')).toBeVisible();
+  await page.goto('/login');
+  await expect(page.locator('.sample-entry')).toContainText('Buka ruang saya');
+  await expect(button(page, 'Keluar dan coba ruang contoh')).toBeVisible();
+  await page.locator('.sample-entry').click();
+  await expect(page.getByText('Belum ada catatan rapat')).toBeVisible();
   await page.goto('/app/settings');
   await button(page, 'Ganti kata sandi').click();
   await page.locator('#current').fill(password);
@@ -115,6 +120,33 @@ test('shared sample, keyboard search, real document citations and saved tasks', 
   await button(page, 'Buka menu').click();
   await page.getByRole('dialog').getByRole('link', { name: 'Referensi' }).click();
   await expect(page.getByText(sample.filename).first()).toBeVisible();
+});
+
+test('rename, correct, export and delete a sample meeting', async ({ page }) => {
+  await enter(page);
+  await page.locator('.records a').filter({ hasText: sample.title }).click();
+  await button(page, 'Ubah judul').click();
+  await page.locator('#rename').fill('Rencana Jumat');
+  await button(page, 'Simpan').click();
+  await expect(page.getByRole('heading', { name: 'Rencana Jumat' })).toBeVisible();
+  await tab(page, 'Transkrip').click();
+  await button(page, 'Edit').first().click();
+  await page.locator('#edit-0').fill('Kirim proposal sebelum Jumat sore.');
+  await button(page, 'Simpan koreksi').click();
+  await expect(page.locator('#transkrip')).toContainText('sudah diedit');
+  await page.reload();
+  await tab(page, 'Transkrip').click();
+  await expect(page.locator('#transkrip')).toContainText('Kirim proposal sebelum Jumat sore.');
+  for (const kind of ['TXT', 'MD']) {
+    const file = page.waitForEvent('download');
+    await button(page, kind).click();
+    const path = await (await file).path();
+    expect(readFileSync(path, 'utf8')).toContain('Kirim proposal sebelum Jumat sore.');
+  }
+  await button(page, 'Hapus rapat').click();
+  await button(page, 'Hapus permanen').click();
+  await expect(page.locator('.records a')).toHaveCount(2);
+  await expect(page.locator('.records')).not.toContainText('Rencana Jumat');
 });
 
 test('transcribe a synthetic WAV through a real upload and live WebSocket', async ({ page }) => {

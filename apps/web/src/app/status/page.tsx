@@ -54,7 +54,7 @@ export default function StatusPage() {
   return (
     <>
       <PublicHeader />
-      <main className="reading narrow">
+      <main id="konten" tabIndex={-1} className="reading narrow">
         <div className="status-art">
           <Friend index={1} size={108} />
           <h1>Status sistem</h1>

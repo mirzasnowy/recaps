@@ -3,7 +3,6 @@ import Providers from './providers';
 import { ServiceWorkerRegister } from '@/components/chrome';
 import { OnlineIndicator } from '@/components/pwa';
 import '@fontsource-variable/inter/index.css';
-import '@fontsource-variable/caveat/index.css';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -44,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <Providers>
           <OnlineIndicator />
-          <div id="konten">{children}</div>
+          {children}
         </Providers>
         <ServiceWorkerRegister />
       </body>

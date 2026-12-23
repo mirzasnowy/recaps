@@ -204,7 +204,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
             <ThemeToggle />
           </div>
         </div>
-        <main key={path} className="desk">
+        <main key={path} id="konten" tabIndex={-1} className="desk">
           {error && <Alert kind="error">{error}</Alert>}
           {options.data?.preview && !local && (
             <div className="preview-note no-print">

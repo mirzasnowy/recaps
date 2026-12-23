@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { ArrowUpRight } from 'lucide-react';
 import { apiFetch, currentUser, GOOGLE_LOGIN_URL } from '@/lib/api';
 import { errorCodeOf, isUnauthorized, messageForError } from '@/lib/errors';
-import { Friend } from './Cast';
 import { Alert } from './ui';
 
 interface Options {
@@ -86,7 +85,6 @@ export function SignInChoices({ registration = false }: { registration?: boolean
           onClick={() => openSample()}
           disabled={busy || session.isPending}
         >
-          <Friend index={1} size={43} />
           <span>
             <strong>
               {busy

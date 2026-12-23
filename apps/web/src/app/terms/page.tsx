@@ -55,7 +55,7 @@ export default function TermsPage() {
   return (
     <>
       <PublicHeader />
-      <main className="reading">
+      <main id="konten" tabIndex={-1} className="reading">
         <h1>{metadata.title as string}</h1>
         <p className="muted">
           Dengan membuat akun, kamu menyetujui ketentuan berikut dan kebijakan privasi Recaps.

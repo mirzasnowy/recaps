@@ -6,25 +6,28 @@
 <meta name="theme-color" content="#191919">
 <title>Offline · Recaps</title>
 <style>
-  :root{color-scheme:dark}
+  @font-face{font-family:Figtree;font-weight:300 900;src:url('/fonts/figtree/latin.woff2') format('woff2')}
+  :root{color-scheme:dark;--ink:#faf9fd;--bg:#17161b;--muted:#c4c0cd;--line:#494752;--press:white;--on:black}
+  :root.light{color-scheme:light;--ink:#201d28;--bg:#fbfafd;--muted:#5d5966;--line:#dfdce6;--press:black;--on:white}
   *{box-sizing:border-box}
-  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;min-height:100dvh;
-    display:grid;place-items:center;text-align:center;color:#fafafa;background:#191919;
+  body{font-family:Figtree,system-ui,sans-serif;margin:0;min-height:100dvh;
+    display:grid;place-items:center;text-align:center;color:var(--ink);background:var(--bg);
     padding:calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom))}
   main{max-width:28rem}
-  img{width:56px;height:56px;border-radius:14px}
-  h1{font-size:2rem;font-weight:550;letter-spacing:-.05em;margin:1rem 0 .5rem}
-  p{color:#c1c1c1;line-height:1.6}
+  img{width:100px;height:100px}
+  h1{font-size:clamp(30px,4vw,40px);font-weight:650;letter-spacing:-.045em;margin:1rem 0 .5rem}
+  p{color:var(--muted);line-height:1.6;text-wrap:balance}
   .actions{display:flex;flex-wrap:wrap;gap:.75rem;justify-content:center;margin-top:1.5rem}
-  a{display:inline-flex;align-items:center;min-height:44px;padding:.625rem 1.25rem;border-radius:2rem;
-    font-weight:500;text-decoration:none}
-  a.primary{background:#fff;color:#191919}
-  a.secondary{border:1px solid #545454;background:#252525;color:inherit}
+  a{display:inline-flex;align-items:center;min-height:48px;padding:.625rem 1.25rem;border-radius:14px;
+    font-weight:640;text-decoration:none}
+  a.primary{background:var(--press);color:var(--on)}
+  a.secondary{border:1px solid var(--line);color:inherit}
 </style>
+<script>try{document.documentElement.classList.toggle('light',localStorage.getItem('recaps-theme')==='light')}catch{}</script>
 </head>
 <body>
 <main>
-  <img src="/icons/icon-192.png" alt="" width="56" height="56">
+  <img src="/images/lila.webp" alt="" width="100" height="100">
   <h1>Koneksi terputus</h1>
   <p>Recaps butuh koneksi untuk memuat data rapat mode Cloud. Jika mode Privat sudah dimuat di perangkat ini, kamu bisa membuka catatan lokal.</p>
   <div class="actions">

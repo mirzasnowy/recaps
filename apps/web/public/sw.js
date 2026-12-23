@@ -7,14 +7,14 @@
      diambil halaman Upload dan dihapus.
    Update: SW baru menunggu; halaman menampilkan toast dan mengirim
    pesan SKIP_WAITING saat pengguna memilih muat ulang. */
-const VERSION = 'v7';
+const VERSION = 'v8';
 const SHELL_CACHE = `recaps-shell-${VERSION}`;
 const STATIC_CACHE = `recaps-static-${VERSION}`;
 const IMAGE_CACHE = `recaps-images-${VERSION}`;
 const SHARE_CACHE = 'recaps-share';
 const SHARE_KEY = '/shared-audio';
 const SHELL = [
-  '/', '/app/private', '/offline.html', '/manifest.webmanifest',
+  '/', '/app/private', '/offline.html', '/manifest.webmanifest', '/fonts/figtree/latin.woff2',
   '/images/mira.webp', '/images/bima.webp', '/images/oka.webp', '/images/lila.webp', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/apple-touch-icon.png',
 ];
@@ -70,6 +70,8 @@ self.addEventListener('fetch', (event) => {
   }
   if (request.method !== 'GET') return;
   if (url.pathname.startsWith('/api/')) return; // data pribadi: selalu jaringan
+  if (url.searchParams.has('token') || url.searchParams.has('reset_token') ||
+      url.searchParams.has('verify_token')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

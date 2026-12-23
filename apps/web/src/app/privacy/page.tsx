@@ -64,7 +64,7 @@ export default function PrivacyPage() {
   return (
     <>
       <PublicHeader />
-      <main className="reading">
+      <main id="konten" tabIndex={-1} className="reading">
         <h1>{metadata.title as string}</h1>
         <p className="muted">Cara Recaps menyimpan, memproses, dan menghapus data rapatmu.</p>
         <div className="reader">

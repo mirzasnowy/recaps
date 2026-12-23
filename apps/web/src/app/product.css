@@ -1,4 +1,4 @@
-/* The entry pages share one stage. Paper props stay outside the form's safe area. */
+/* Shared account, onboarding and error states. */
 .entry,
 .workspace,
 .reading {
@@ -11,33 +11,34 @@
 }
 .entry {
   min-height: 100svh;
-  padding: clamp(14px, 3vh, 32px) 0 18px;
+  padding: clamp(12px, 2.5svh, 26px) 0 15px;
   display: flex;
   flex-direction: column;
-  gap: clamp(28px, 5vh, 64px);
-  background: radial-gradient(ellipse 58% 64% at 50% 46%, #eae1f7, transparent), #f9f8fc;
+  gap: clamp(16px, 3.5svh, 46px);
+  background: #fbfafd;
+  --paper: #fff;
+  --line: #dfdce6;
 }
 .dark .entry {
-  background: radial-gradient(ellipse 58% 64% at 50% 46%, #28232f, transparent), #17161b;
+  background: #17161b;
   --secondary: #c2becb;
-  --line: #38363e;
+  --line: #3d3b43;
   --paper: #212027;
-  --bg: #16151a;
+  --bg: #17161b;
   --rim: #494751;
   --elevated: #2c2b32;
 }
 .entry-header {
-  display: grid;
-  width: min(92vw, 1184px);
+  display: flex;
+  justify-content: space-between;
+  width: min(92vw, 1280px);
   align-items: center;
-  grid-template-columns: 1fr auto 1fr;
   margin-inline: auto;
 }
-.entry-header .wordmark {
-  font-size: 24px;
-}
-.entry-header .theme-toggle {
-  justify-self: end;
+.entry-header .text-action {
+  font-size: 14px;
+  color: var(--secondary);
+  font-weight: 500;
 }
 .entry-header .icon-button {
   background: transparent;
@@ -45,31 +46,19 @@
   box-shadow: none;
 }
 .entry > .entry-stage {
-  isolation: isolate;
   position: relative;
-  width: min(458px, calc(100% - 32px));
+  width: min(392px, calc(100% - 46px));
   margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
 .entry-form {
   width: 100%;
-  padding: clamp(22px, 3vw, 36px);
-  background: white;
-  border: 1px solid #24223312;
-  border-radius: 30px;
-  box-shadow:
-    0 22px 70px -20px #2c203528,
-    0 3px 8px #25193706;
   animation: arrive 0.48s var(--ease) backwards;
 }
-.dark .entry-form {
-  background: var(--paper);
-  border-color: #ffffff0d;
-  box-shadow:
-    0 26px 64px -18px #0005,
-    inset 0 1px #ffffff05;
-}
 .entry-form h1 {
-  font-size: clamp(28px, 3.2vw, 36px);
+  font-size: clamp(30px, 4vw, 40px);
   font-weight: 650;
   letter-spacing: -0.045em;
   margin-bottom: 8px;
@@ -109,7 +98,7 @@
   font-size: 16px;
   padding-inline: 15px;
   border-radius: 14px;
-  background: var(--bg);
+  background: var(--paper);
   border-color: var(--line);
 }
 .entry-form .password input {
@@ -187,7 +176,7 @@
   align-items: center;
   text-align: left;
   gap: 12px;
-  padding: 9px 17px 9px 12px;
+  padding: 10px 17px;
   border-radius: 15px;
   background: var(--bg);
   border: 1px solid var(--line);
@@ -216,211 +205,74 @@
 .sample-entry:hover {
   border-color: var(--rim);
 }
-.sample-entry:hover img {
-  rotate: -10deg;
-  scale: 1.08;
-}
-
-/* Little pieces of the same meeting as the demo on the home page. */
 .entry-scene {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  --gutter: clamp(34px, calc(16vw - 96px), 172px);
-  --size: clamp(156px, 16vw, 210px);
-  color: #2b2431;
-  font-family: var(--display);
-}
-.entry-scene > div {
-  width: var(--size);
-  position: absolute;
-  box-shadow:
-    0 16px 28px -9px #0003,
-    inset 0 1px #fffa;
-  animation: arrive 0.7s var(--ease) backwards;
-}
-.entry-scene .memo {
-  right: calc(100% + var(--gutter));
-  top: 2%;
-  rotate: -9deg;
-  border-radius: 3px 4px 28px 3px;
-  padding: 8% 4% 6%;
-  background: linear-gradient(157deg, #ffe18c, #ffe99d 79%, #ffdf7e);
-  font:
-    660 clamp(22px, 2.5vw, 32px)/1.07 'Caveat Variable',
-    cursive;
-}
-.memo i {
-  position: absolute;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 36% 30%, #ffdfcf 0 12%, #ff806e 15%, #db3542 64%);
-  box-shadow:
-    0 4px 1px #ad3b28,
-    0 7px 7px #6b3f2766;
-  top: -6px;
-  left: 53%;
-}
-.memo svg {
-  width: 81%;
-  margin-top: 4px;
-}
-.entry-scene .voice-slip {
-  left: calc(100% + var(--gutter));
-  top: 10%;
-  rotate: 8deg;
-  padding: 19px 16px;
-  background: #ece6fc;
-  border-radius: 6px;
-  animation-delay: 0.09s;
-}
-.voice-slip::before {
-  content: '';
-  position: absolute;
-  left: 25%;
-  width: 50%;
-  height: 22px;
-  top: -12px;
-  rotate: -12deg;
-  background: #d2cdc6ba;
-  box-shadow: 0 2px 3px #0001;
-}
-.voice-slip strong,
-.voice-slip > div,
-.paper-task strong {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+  isolation: isolate;
+  position: relative;
 }
-.voice-slip strong {
-  font-size: clamp(14px, 1.25vw, 17px);
-  font-weight: 670;
-}
-.voice-slip > div {
-  color: #663898;
-  margin-top: 9px;
-}
-.voice-slip svg {
-  flex: none;
-}
-.voice-slip svg[viewBox='0 0 100 36'] {
-  width: 54%;
-}
-.voice-slip time {
-  font: 550 12px/1 monospace;
-}
-.voice-slip path[style] {
-  transform-origin: center;
-  animation: voice-beat 2.6s ease-in-out infinite;
-}
-@keyframes voice-beat {
-  0%,
-  75%,
-  100% {
-    transform: scaleY(0.65);
-  }
-  32% {
-    transform: scaleY(1.08);
-  }
-}
-.entry-scene .paper-task {
-  right: calc(100% + var(--gutter) * 0.74);
-  bottom: 9%;
-  rotate: 6deg;
-  background: repeating-linear-gradient(transparent 0 23px, #48709824 23px 24px), #d4ebff;
-  padding: 24px 16px 19px;
-  border-radius: 4px;
-  animation-delay: 0.16s;
-}
-.paper-task > svg {
+.entry-scene::before {
+  content: '';
   position: absolute;
-  top: -13px;
-  right: 15%;
-  rotate: -36deg;
-  color: #7f94a9;
-  filter: drop-shadow(1px 1px 1px #0003);
+  inset: -32% 0;
+  z-index: -1;
+  background: radial-gradient(closest-side, #a98ff622, transparent);
 }
-.paper-task span {
-  font-weight: 630;
-  font-size: 13px;
-  color: #42536e;
-}
-.paper-task strong {
-  margin-top: 5px;
-  gap: 4px;
-  font:
-    650 clamp(18px, 1.92vw, 25px)/1.05 'Caveat Variable',
-    cursive;
-}
-.paper-task strong svg {
-  color: #098561;
-  flex: none;
-}
-.entry-scene .desk-friend {
-  left: calc(100% + var(--gutter) * 0.76);
-  bottom: 4%;
-  rotate: 10deg;
-  animation-delay: 0.22s;
-  box-shadow: none;
-}
-.desk-friend img {
-  width: 100%;
+.entry-scene .friend {
+  width: clamp(74px, 12svh, 110px);
   height: auto;
-  filter: drop-shadow(0 18px 9px #1b142340);
-  animation: weightless 6s 0.9s ease-in-out infinite;
+  filter: drop-shadow(0 10px 8px #1e16202a);
+  animation: scene-pop 0.55s var(--spring) backwards;
+  transition:
+    translate 0.4s var(--spring),
+    rotate 0.46s var(--spring);
 }
-.desk-friend svg {
-  position: absolute;
-  width: 21%;
-  right: 0;
-  top: 7%;
+.entry-scene svg {
+  width: 26%;
+  color: #aa86e3;
+  mask-image: linear-gradient(to right, transparent, #000 70%);
 }
-@keyframes weightless {
-  50% {
-    transform: translateY(-9px) rotate(-4deg);
+.entry-scene svg:last-child {
+  color: #7ab6e6;
+  mask-image: linear-gradient(to left, transparent, #000 70%);
+}
+.entry-scene rect {
+  transform-origin: center;
+  transform: scaleY(0.55);
+  transition: transform 0.54s var(--ease);
+}
+.entry-stage:focus-within .entry-scene .friend {
+  translate: 0 -3px;
+  rotate: -7deg;
+}
+.entry-stage:has(.password input:focus) .friend {
+  translate: 0 5px;
+  rotate: 9deg;
+}
+.entry-scene[data-active] rect {
+  animation: meter-peaks 0.53s ease-in-out infinite;
+}
+@keyframes meter-peaks {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  45% {
+    transform: scaleY(1.24);
   }
 }
 @keyframes scene-pop {
   from {
-    transform: translateY(20px) scale(0.74) rotate(-8deg);
+    transform: translateY(15px) scale(0.78) rotate(-8deg);
     opacity: 0;
   }
 }
-@media (max-width: 930px) {
-  .entry-scene {
-    display: none;
-  }
-}
-@media (max-width: 930px) and (min-height: 785px) {
-  .entry:has(.auth) .entry-scene {
-    display: block;
-  }
-  .entry:has(.auth) .entry-stage {
-    margin-top: max(60px, calc((100svh - 740px) / 2));
-  }
-  .entry-scene > div:not(.desk-friend) {
-    display: none;
-  }
-  .entry-scene .desk-friend {
-    width: 94px;
-    left: auto;
-    bottom: calc(100% - 30px);
-    right: 8%;
-    rotate: 12deg;
-  }
-}
 @media (max-width: 520px) {
-  .entry {
-    gap: 23px;
-  }
-  .entry-header .wordmark {
-    font-size: 21px;
-  }
-  .entry-form {
-    border-radius: 23px;
-    padding: 25px 19px;
+  .entry-header {
+    width: calc(100% - 40px);
   }
   .entry-form legend,
   .entry-form h2 {
@@ -433,12 +285,17 @@
     margin-top: 20px;
     gap: 14px;
   }
-  .sample-entry img {
-    width: 34px;
-    height: 34px;
-  }
   .sample-entry small {
     font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-stage .entry-scene .friend {
+    translate: none;
+    rotate: none;
+  }
+  .entry-scene[data-active] rect {
+    animation: none;
   }
 }
 .workspace {

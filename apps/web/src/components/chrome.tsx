@@ -136,20 +136,14 @@ export function Entry({
 }) {
   return (
     <React.Suspense fallback={null}>
-      <main className="entry">
+      <main id="konten" tabIndex={-1} className="entry">
         <header className="entry-header">
-          <Link href="/" className="icon-button" aria-label="Kembali ke beranda">
-            <ArrowLeft />
+          <Link className="text-action" href="/">
+            <ArrowLeft /> Beranda
           </Link>
-          <Logo />
           <ThemeToggle />
         </header>
-        <div className="entry-stage">
-          <EntryScene pose={pose} />
-          <section className="entry-form" data-error={pose === 'error'}>
-            {children}
-          </section>
-        </div>
+        <EntryScene pose={pose}>{children}</EntryScene>
         <InfoLinks />
       </main>
     </React.Suspense>
