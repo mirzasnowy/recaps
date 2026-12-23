@@ -36,7 +36,8 @@ def test_export_and_delete_all_data(user_a):
     assert body["meetings"][0]["segments"]
     assert body["documents"][0]["chunks"]
 
-    assert c.delete("/api/v1/me/data").status_code == 200
+    assert c.delete("/api/v1/me/data").status_code == 422
+    assert c.request("DELETE", "/api/v1/me/data", json={"password": "kata-sandi-kuat-123"}).status_code == 200
     assert c.get("/api/v1/meetings").json()["items"] == []
     assert c.get("/api/v1/documents").json()["items"] == []
     # Akun masih ada.

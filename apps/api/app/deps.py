@@ -55,9 +55,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # Only the ASGI server may resolve forwarded addresses from trusted proxies.
     return request.client.host if request.client else "unknown"
 
 
@@ -145,6 +143,7 @@ def iso(value: datetime | None) -> str | None:
 
 def user_out(user: User) -> dict:
     return {
+        "has_password": bool(user.password_hash),
         "id": str(user.id),
         "email": user.email,
         "plan": user.plan,

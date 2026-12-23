@@ -64,7 +64,12 @@ export async function requestWsTicket(meetingId: string): Promise<WsTicket> {
     method: 'POST',
     body: JSON.stringify({ meeting_id: meetingId }),
   });
-  return (await res.json()) as WsTicket;
+  const ticket = (await res.json()) as WsTicket;
+  const { apiBase } = await loadSettings();
+  const url = new URL(ticket.ws_url, apiBase);
+  if (url.protocol === 'https:') url.protocol = 'wss:';
+  if (url.protocol === 'http:') url.protocol = 'ws:';
+  return { ...ticket, ws_url: url.href };
 }
 
 /** URL WebSocket final: tambahkan tiket bila ws_url belum memuatnya. */

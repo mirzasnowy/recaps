@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Iterator
 
 from app.services.llm.base import LlmResult
-from app.services.prompts import REFUSAL
+from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, REFUSAL
 
 MODEL_NAME = "extractive-fallback"
 
@@ -127,12 +127,12 @@ class ExtractiveLlmClient:
             }
             text = json.dumps(payload, ensure_ascii=False)
         elif "KONTEKS" in user:
-            text = self._answer(user)
+            text = self._answer(user, live=system == LIVE_QA_SYSTEM_PROMPT)
         else:
             text = summarize_text(user)
         return LlmResult(text=text, input_tokens=0, output_tokens=0, model=MODEL_NAME)
 
-    def _answer(self, user: str) -> str:
+    def _answer(self, user: str, *, live: bool = False) -> str:
         question = user.rsplit("PERTANYAAN:", 1)[-1].strip() if "PERTANYAAN:" in user else ""
         context = user.split("KONTEKS:", 1)[-1].split("PERTANYAAN:", 1)[0]
         blocks = _parse_blocks(context)
@@ -164,6 +164,8 @@ class ExtractiveLlmClient:
                 break
         body = " ".join(f"{sentence} [{ref}]" for ref, sentence in picked)
         if is_suggestion:
+            if live:
+                return f"Cuplikan sumber terkait: {body}"
             return f"Saran balasan berdasarkan konteks: {body}"
         return body
 

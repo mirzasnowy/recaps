@@ -1,0 +1,38 @@
+{
+  "title": "Proposal klien",
+  "speakers": [
+    "Mira",
+    "Bima",
+    "Oka",
+    "Lila"
+  ],
+  "times": [
+    760,
+    764,
+    768,
+    771
+  ],
+  "lines": [
+    "Kita bisa kirim proposal hari Jumat?",
+    "Bisa. Totalnya Rp45 juta termasuk desain dan produksi.",
+    "Aku cek dulu batas anggaran di penawaran klien.",
+    "Aku kirim proposalnya Jumat, ya. Kabari aku kalau angka terakhir sudah siap."
+  ],
+  "tasks": [
+    {
+      "owner": "Oka",
+      "task": "Periksa anggaran",
+      "ref_start_ms": 768000
+    },
+    {
+      "owner": "Lila",
+      "task": "Kirim proposal",
+      "due": "Jumat",
+      "ref_start_ms": 771000
+    }
+  ],
+  "summary": "Tim mengusulkan Rp45 juta untuk desain dan produksi. Proposal dijadwalkan dikirim hari Jumat setelah anggaran diperiksa.",
+  "filename": "Penawaran.pdf",
+  "page": 2,
+  "quote": "Anggaran maksimal untuk seluruh proyek adalah Rp50 juta."
+}

@@ -35,7 +35,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_settings.allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Request-ID"],
 )
 
@@ -102,7 +102,7 @@ async def observability_middleware(request: Request, call_next):
     started = time.perf_counter()
 
     # CSRF dasar: request pengubah data dengan cookie hanya JSON dari origin dikenal.
-    if request.method in ("POST", "PATCH", "DELETE"):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         origin = request.headers.get("origin")
         if origin and origin not in settings.allowed_origins:
             request_id_ctx.reset(token)
@@ -113,7 +113,8 @@ async def observability_middleware(request: Request, call_next):
         content_type = request.headers.get("content-type", "")
         exempt = request.url.path.startswith("/api/v1/storage/")
         has_body = int(request.headers.get("content-length") or 0) > 0
-        if has_body and not exempt and "application/json" not in content_type:
+        media_type = content_type.split(";")[0].strip().lower()
+        if has_body and not exempt and media_type != "application/json":
             request_id_ctx.reset(token)
             return JSONResponse(
                 status_code=415,
@@ -129,6 +130,10 @@ async def observability_middleware(request: Request, call_next):
         route = request.scope.get("route")
         route_path = getattr(route, "path", request.url.path)
     response.headers["X-Request-ID"] = request_id
+    if request.url.path.startswith("/api/v1/"):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
     http_request_duration.labels(
         route=route_path, method=request.method, status=str(response.status_code)
     ).observe(latency_ms / 1000.0)

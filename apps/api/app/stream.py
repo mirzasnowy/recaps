@@ -2,7 +2,7 @@
 
 Pseudo-streaming Strategi B: VAD (Silero ONNX/energy) -> utterance ->
 ASR engine. Tiket sekali pakai, origin check, batas pesan 64KB, rate audio,
-buffer cap 30 dtk, warning asr_lagging, final disimpan bertahap, job
+batas buffer ucapan di VAD, warning asr_lagging, final disimpan bertahap, job
 finalize saat stop/putus, heartbeat 60 dtk, MAX_LIVE_SESSIONS + batas plan.
 """
 
@@ -41,7 +41,6 @@ log = get_logger("recaps.stream")
 app = FastAPI(title="Recaps Stream", version="0.1.0")
 
 MAX_MESSAGE_BYTES = 64 * 1024
-BUFFER_CAP_MS = 30_000
 
 
 @app.get("/healthz")
@@ -122,7 +121,6 @@ async def ws_live(websocket: WebSocket):
     language = "auto"
     paused = False
     received_ms = 0
-    processed_ms = int(last_end_ms)
     started_at = time.monotonic()
     last_warning_at = 0.0
     max_session_ms = min(
@@ -131,9 +129,8 @@ async def ws_live(websocket: WebSocket):
     finalized = False
 
     async def save_final(start_ms: int, end_ms: int, text: str) -> None:
-        nonlocal next_idx, processed_ms
+        nonlocal next_idx
         if not text:
-            processed_ms = max(processed_ms, end_ms)
             return
         idx = next_idx
         next_idx += 1
@@ -145,21 +142,29 @@ async def ws_live(websocket: WebSocket):
                 )
             )
             db.commit()
-        processed_ms = max(processed_ms, end_ms)
         await websocket.send_json(
             {"type": "final", "idx": idx, "start_ms": start_ms,
              "end_ms": end_ms, "text": text}
         )
 
     async def process_utterances(utterances) -> None:
+        nonlocal last_warning_at
         loop = asyncio.get_running_loop()
         for start_ms, end_ms, pcm in utterances:
             utter_started = time.monotonic()
             text = await loop.run_in_executor(
                 None, _transcribe_utterance, pcm, language
             )
-            live_final_latency.observe(time.monotonic() - utter_started)
+            now = time.monotonic()
+            asr_seconds = now - utter_started
+            live_final_latency.observe(asr_seconds)
             await save_final(start_ms, end_ms, text)
+            if asr_seconds > 5 and now - last_warning_at > 5:
+                last_warning_at = now
+                await websocket.send_json(
+                    {"type": "warning", "code": "asr_lagging",
+                     "lag_ms": int(asr_seconds * 1000)}
+                )
 
     async def finalize(reason: str) -> None:
         nonlocal finalized
@@ -242,7 +247,7 @@ async def ws_live(websocket: WebSocket):
                 break
             if message.get("type") == "websocket.disconnect":
                 break
-        
+
             if "bytes" in message and message["bytes"] is not None:
                 pcm = message["bytes"]
                 if len(pcm) > MAX_MESSAGE_BYTES:
@@ -268,23 +273,9 @@ async def ws_live(websocket: WebSocket):
                         {"type": "error", "code": "quota_exceeded"}
                     )
                     break
-                # Buffer cap: buang audio terlama yang belum diproses.
-                pending_ms = received_ms - (processed_ms - int(last_end_ms))
-                if pending_ms > BUFFER_CAP_MS:
-                    segmenter.buffer.clear()
-                    segmenter.speech = bytearray()
-                    segmenter.speech_start_ms = None
-                    await websocket.send_json(
-                        {"type": "warning", "code": "buffer_overflow",
-                         "lag_ms": int(pending_ms)}
-                    )
+                # VAD membatasi panjang ucapan. Hening yang telah diperiksa
+                # tidak dihitung sebagai antrean audio yang belum diproses.
                 utterances = segmenter.feed(pcm)
-                lag_ms = int(received_ms - (processed_ms - int(last_end_ms)))
-                if lag_ms > 5000 and time.monotonic() - last_warning_at > 5:
-                    last_warning_at = time.monotonic()
-                    await websocket.send_json(
-                        {"type": "warning", "code": "asr_lagging", "lag_ms": lag_ms}
-                    )
                 if utterances:
                     await process_utterances(utterances)
                 continue

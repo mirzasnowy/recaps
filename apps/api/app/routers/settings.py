@@ -2,10 +2,11 @@
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.deps import (
     client_ip,
@@ -88,8 +89,23 @@ def _delete_user_data(db: Session, user: User) -> None:
     db.commit()
 
 
+def confirm_removal(
+    request: Request, payload: DeleteMeIn, user: User = Depends(get_current_user),
+) -> User:
+    if not request.cookies.get(get_settings().session_cookie_name):
+        raise ApiError(403, "forbidden", "Masuk kembali melalui browser.")
+    if not hit_rate_limit(f"rl:remove:{user.id}", 5, 300):
+        raise rate_limited()
+    if user.password_hash:
+        if not payload.password or not verify_password(user.password_hash, payload.password):
+            raise ApiError(403, "invalid_credentials", "Kata sandi salah.")
+    elif payload.email != user.email:
+        raise ApiError(403, "validation_error", "Masukkan alamat email akunmu.")
+    return user
+
+
 @router.delete("/me/data")
-def delete_my_data(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def delete_my_data(user: User = Depends(confirm_removal), db: Session = Depends(get_db)):
     _delete_user_data(db, user)
     user.profile_text = ""
     db.commit()
@@ -98,17 +114,14 @@ def delete_my_data(user: User = Depends(get_current_user), db: Session = Depends
 
 @router.delete("/me")
 def delete_me(
-    payload: DeleteMeIn | None = None,
-    user: User = Depends(get_current_user),
+    response: Response,
+    user: User = Depends(confirm_removal),
     db: Session = Depends(get_db),
 ):
-    if payload and payload.password and not verify_password(
-        user.password_hash, payload.password
-    ):
-        raise ApiError(401, "invalid_credentials", "Kata sandi salah.")
     _delete_user_data(db, user)
     db.delete(user)
     db.commit()
+    response.delete_cookie(get_settings().session_cookie_name, path="/")
     return {"ok": True}
 
 

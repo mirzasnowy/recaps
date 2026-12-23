@@ -20,14 +20,15 @@ from app.services import prices, quota
 from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
 from app.services.llm.base import LlmUnavailable
-from app.services.prompts import QA_SYSTEM_PROMPT, REFUSAL
-from app.services.retrieval import search_documents, search_transcript
+from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
+from app.services.retrieval import search_documents, search_live_history, search_transcript
 from app.services.summary import estimate_tokens
 
 log = get_logger("recaps.qa")
 
 CONTEXT_TOKEN_BUDGET = 6000
 LIVE_CONTEXT_CHARS = 9000  # ~3000 token transkrip terakhir
+LIVE_RETRIEVAL_CONTEXT_CHARS = 720
 _CITATION_RE = re.compile(r"\[([TKL]\d+)\]")
 _PARTIAL_CITATION_RE = re.compile(r"\[[TKL]?\d*$")
 
@@ -93,13 +94,10 @@ def build_context(
     mode: str,
 ) -> tuple[list[ContextBlock], dict]:
     timings: dict[str, int] = {}
-    started = time.perf_counter()
-    query_vec = get_embedder().embed_query(question)
-    timings["embed"] = int((time.perf_counter() - started) * 1000)
-
     retrieve_started = time.perf_counter()
     blocks: list[ContextBlock] = []
     candidates: list[ContextBlock] = []
+    picked: list[TranscriptSegment] = []
 
     if meeting is not None and mode == "live":
         segments = db.execute(
@@ -111,20 +109,23 @@ def build_context(
             .order_by(TranscriptSegment.idx.desc())
             .limit(200)
         ).scalars().all()
-        picked: list[TranscriptSegment] = []
         chars = 0
         for seg in segments:
-            if chars + len(seg.text) > LIVE_CONTEXT_CHARS and picked:
+            # Sisakan ruang untuk label sumber dan timestamp.
+            if chars + len(seg.text) + 40 > LIVE_CONTEXT_CHARS and picked:
                 break
             picked.append(seg)
-            chars += len(seg.text)
+            chars += len(seg.text) + 40
         for i, seg in enumerate(reversed(picked), start=1):
             ref = f"L{i}"
+            snippet = seg.text
+            if len(snippet) > LIVE_CONTEXT_CHARS - 40:
+                snippet = "…" + snippet[-(LIVE_CONTEXT_CHARS - 41):]
             blocks.append(
                 ContextBlock(
                     ref=ref,
                     kind="live",
-                    text=f"[{ref}] ({_fmt_ms(seg.start_ms)}-{_fmt_ms(seg.end_ms)}) {seg.text}",
+                    text=f"[{ref}] ({_fmt_ms(seg.start_ms)}-{_fmt_ms(seg.end_ms)}) {snippet}",
                     score=1.0,
                     citation={
                         "ref": ref,
@@ -134,8 +135,25 @@ def build_context(
                     },
                 )
             )
-    elif meeting is not None:
-        for item in search_transcript(db, user.id, meeting.id, query_vec, limit=6):
+    live_topic = " ".join(seg.text for seg in reversed(picked[:3]))
+    retrieval_text = question
+    if live_topic:
+        retrieval_text += "\n" + live_topic[-LIVE_RETRIEVAL_CONTEXT_CHARS:]
+    embedder = get_embedder()
+    embed_started = time.perf_counter()
+    query_vec = embedder.embed_query(retrieval_text)
+    timings["embed"] = int((time.perf_counter() - embed_started) * 1000)
+
+    if meeting is not None:
+        if mode != "live":
+            transcript_hits = search_transcript(db, user.id, meeting.id, query_vec, limit=6)
+        elif picked and picked[-1].idx > 0:
+            transcript_hits = search_live_history(
+                db, user.id, meeting.id, picked[-1].idx, retrieval_text, query_vec, embedder
+            )
+        else:
+            transcript_hits = []
+        for item in transcript_hits:
             candidates.append(
                 ContextBlock(
                     ref="",
@@ -165,12 +183,15 @@ def build_context(
                         "type": "document",
                         "document_id": str(item.document_id),
                         "filename": item.filename,
+                        "quote": item.text[:480],
                         "page": item.page,
                     },
                 )
             )
 
-    timings["retrieve"] = int((time.perf_counter() - retrieve_started) * 1000)
+    timings["retrieve"] = int(
+        (time.perf_counter() - retrieve_started) * 1000
+    ) - timings["embed"]
 
     # Ambang penolakan untuk fallback ekstraktif: bukti terlalu lemah = menolak.
     is_extractive = llm_model_name("qa") == "extractive-fallback"
@@ -185,22 +206,22 @@ def build_context(
     counters = {"transcript": 0, "document": 0}
     prefixes = {"transcript": "T", "document": "K"}
     for candidate in sorted(candidates, key=lambda c: c.score, reverse=True):
-        cost = estimate_tokens(candidate.text)
-        if cost > budget and blocks:
-            continue
-        budget -= cost
-        counters[candidate.kind] += 1
-        ref = f"{prefixes[candidate.kind]}{counters[candidate.kind]}"
-        candidate.ref = ref
-        candidate.citation = {"ref": ref, **candidate.citation}
+        ref = f"{prefixes[candidate.kind]}{counters[candidate.kind] + 1}"
+        snippet = f"[{ref}] {candidate.text}"
         if candidate.kind == "transcript":
             start_ms = candidate.citation["start_ms"]
             end_ms = candidate.citation["end_ms"]
-            candidate.text = (
+            snippet = (
                 f"[{ref}] ({_fmt_ms(start_ms)}-{_fmt_ms(end_ms)}) {candidate.text}"
             )
-        else:
-            candidate.text = f"[{ref}] {candidate.text}"
+        cost = estimate_tokens(snippet)
+        if cost > budget:
+            continue
+        budget -= cost
+        counters[candidate.kind] += 1
+        candidate.ref = ref
+        candidate.citation = {"ref": ref, **candidate.citation}
+        candidate.text = snippet
         blocks.append(candidate)
     return blocks, timings
 
@@ -233,7 +254,9 @@ def ask_stream(
             f"PERTANYAAN:\n{question}"
         )
         messages = [
-            {"role": "system", "content": QA_SYSTEM_PROMPT},
+            {"role": "system", "content": (
+                LIVE_QA_SYSTEM_PROMPT if mode == "live" else QA_SYSTEM_PROMPT
+            )},
             {"role": "user", "content": user_content},
         ]
         client = get_llm_client()
@@ -293,7 +316,8 @@ def ask_stream(
         meeting_id=meeting.id if meeting else None,
         question=question,
         answer="".join(answer_parts) if error_code is None else None,
-        citations=citations,
+        # Only the live response needs the excerpt. Do not copy document text to logs.
+        citations=[{k: v for k, v in c.items() if k != "quote"} for c in citations],
         timings_ms=timings,
         model=model if blocks else "none",
     )

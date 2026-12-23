@@ -207,7 +207,7 @@ function renderCitations(items: Citation[]): void {
   for (const item of items) {
     const line = document.createElement('div');
     line.textContent =
-      item.type === 'transcript' && item.start_ms !== undefined
+      (item.type === 'transcript' || item.type === 'live') && item.start_ms !== undefined
         ? `[${item.ref}] transkrip ${fmtTime(item.start_ms)}`
         : `[${item.ref}] ${item.filename ?? 'dokumen'}${item.page ? ` hal. ${item.page}` : ''}`;
     citationsEl.append(line);

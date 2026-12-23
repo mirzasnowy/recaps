@@ -42,3 +42,6 @@ backups/
 .idea/
 .DS_Store
 *.log
+
+# Local design reviews
+.taste-skill/

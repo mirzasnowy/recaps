@@ -22,7 +22,7 @@ from app.deps import (
 from app.errors import ApiError, not_found
 from app.jobs.common import rebuild_chunks_from_segments
 from app.models import Meeting, Summary, TranscriptSegment, User
-from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, UploadUrlIn
+from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
 from app.services import storage
 from app.services.queue import enqueue
 
@@ -59,10 +59,21 @@ def create_meeting(
 def list_meetings(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = None,
+    q: str = Query(default="", max_length=300),
+    status: str = "",
+    mode: str = "",
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     query = select(Meeting).where(Meeting.user_id == user.id)
+    if q.strip():
+        query = query.where(Meeting.title.icontains(q.strip(), autoescape=True))
+    if status == "processing":
+        query = query.where(Meeting.status.not_in(["done", "failed"]))
+    elif status in ("done", "failed"):
+        query = query.where(Meeting.status == status)
+    if mode in ("cloud", "private"):
+        query = query.where(Meeting.mode == mode)
     decoded = decode_cursor(cursor)
     if decoded:
         created_at, row_id = decoded
@@ -254,6 +265,26 @@ def get_summary(
         "model": summary.model,
         "prompt_version": summary.prompt_version,
     }
+
+
+@router.patch("/{meeting_id}/tasks/{index}")
+def complete_task(
+    meeting_id: str, index: int, payload: TaskPatchIn,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    meeting = get_owned_meeting(db, user.id, meeting_id)
+    summary = db.scalar(
+        select(Summary)
+        .where(Summary.meeting_id == meeting.id, Summary.user_id == user.id)
+        .with_for_update()
+    )
+    if not summary or not 0 <= index < len(summary.action_items):
+        raise not_found("Tugas")
+    items = list(summary.action_items)
+    items[index] = {**items[index], "done": payload.done}
+    summary.action_items = items
+    db.commit()
+    return items[index]
 
 
 @router.get("/{meeting_id}/events")

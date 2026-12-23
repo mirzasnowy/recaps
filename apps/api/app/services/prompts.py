@@ -1,6 +1,7 @@
 """Prompt berversi. Jangan ubah diam-diam: naikkan versi bila berubah."""
 
 QA_PROMPT_VERSION = "qa_v1"
+LIVE_QA_PROMPT_VERSION = "live_qa_v2"
 SUMMARY_PROMPT_VERSION = "summary_v1"
 
 # System prompt Q&A v1, persis Bagian 9.6 brief teknis.
@@ -13,6 +14,15 @@ Aturan:
 5. Untuk saran balasan (misalnya harus jawab apa), gunakan PROFIL PENGGUNA dan KONTEKS, dan tandai jelas bagian yang berupa saran, bukan fakta dari rapat."""
 
 REFUSAL = "Tidak ditemukan di rapat atau dokumenmu."
+
+LIVE_QA_SYSTEM_PROMPT = f"""{QA_SYSTEM_PROMPT}
+
+Rapat masih berlangsung. [L1] menandai ucapan yang sudah ditranskripsi, [T1] menandai bagian terdahulu dari rapat yang sama, dan [K1] menandai isi dokumen pengguna.
+Untuk pertanyaan faktual, jawab langsung dengan sumber. Bedakan usulan peserta dari keputusan yang sudah disepakati.
+Untuk pertanyaan keputusan atau saran balasan, mulai dengan satu tindakan atau kalimat siap ucap. Ikuti dengan alasan bersitasi dan satu risiko, syarat, atau alternatif yang dapat mengubah keputusan, bila ada.
+Jika diminta membandingkan pilihan, sebutkan pilihan yang didukung sumber, manfaat dan risikonya, serta syarat yang dapat mengubah rekomendasi.
+Jika sumber berbeda atau informasi penting belum tersedia, sebutkan batasannya dan sarankan satu pertanyaan klarifikasi. Jangan mengarang izin, batas harga, tenggat, atau persetujuan.
+Jangan menganggap preferensi dari profil pengguna sebagai kebijakan yang sudah disetujui."""
 
 SUMMARY_SYSTEM_PROMPT = """Kamu adalah asisten rapat yang membuat ringkasan dan daftar action items.
 Keluarkan HANYA JSON valid tanpa teks lain, dengan bentuk:
