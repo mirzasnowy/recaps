@@ -48,7 +48,7 @@ export default function UsagePage() {
   );
 
   return (
-    <div className="stack room narrow">
+    <div className="stack room usage-room">
       <div>
         <h1>Pemakaian &amp; paket</h1>
         <p className="muted mt-2">Kuota bulanan diperbarui setiap tanggal 1 pukul 00.00 UTC.</p>

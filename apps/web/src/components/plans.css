@@ -16,7 +16,7 @@
 }
 .pricing main {
   margin: auto;
-  width: min(var(--wrap), 946px);
+  width: min(var(--wrap), 1120px);
   padding: clamp(38px, 5.5vh, 78px) 0;
 }
 .pricing main > header {
@@ -41,13 +41,20 @@
   text-wrap: balance;
   margin-top: 24px;
 }
+.workspace .usage-room {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.plan-comparison {
+  container-type: inline-size;
+}
 .plan-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(16px, 2vw, 28px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 1.75cqi, 22px);
 }
 .plan-pass {
-  --pad: clamp(20px, 2.1vw, 32px);
+  --pad: clamp(15px, 2cqi, 24px);
   --pass: #c7e5ff;
   --print: #13273e;
   display: flex;
@@ -63,6 +70,26 @@
   --pass: #e4d4fa;
   --print: #291d36;
   animation-delay: 0.09s;
+}
+.plan-pass[data-plan='enterprise'] {
+  --print: #fff4ee;
+  --pass: #302331;
+  animation-delay: 0.18s;
+}
+.plan-pass[data-plan='enterprise'] header {
+  background:
+    radial-gradient(ellipse at 90% 52%, #a35d63, transparent 55%),
+    linear-gradient(125deg, #241f32, var(--pass) 58%, #683e57);
+}
+.plan-pass[data-plan='enterprise'] header::after {
+  border-color: #ffc9ae80;
+}
+.plan-pass[data-plan='enterprise'] header strong {
+  color: #ffdcc9;
+}
+.plan-pass[data-plan='enterprise'] .ticket-art svg {
+  opacity: 0.36;
+  color: #ffe1c4;
 }
 .plan-pass header {
   position: relative;
@@ -93,7 +120,7 @@
   line-height: 1.08;
 }
 .plan-pass header strong {
-  font-size: clamp(33px, 3vw, 44px);
+  font-size: clamp(30px, 3.2cqi, 37px);
   letter-spacing: -0.05em;
   font-weight: 670;
 }
@@ -104,7 +131,7 @@
 .ticket-art {
   position: absolute;
   inset: 0 0 0 auto;
-  width: 45%;
+  width: 36%;
   z-index: -1;
   display: flex;
   align-items: center;
@@ -118,14 +145,14 @@
   mask-image: linear-gradient(90deg, transparent, #000 45%);
 }
 .ticket-art .friend {
-  width: 60%;
+  width: 69%;
   height: auto;
   rotate: 7deg;
   filter: drop-shadow(2px 6px 5px #251b5021);
   transition: transform 0.54s var(--spring);
 }
 .ticket-art .friend:first-of-type:not(:last-child) {
-  width: 34%;
+  width: 38%;
   rotate: -10deg;
   margin: 23% -12% 0 0;
 }
@@ -139,12 +166,12 @@
   display: grid;
   gap: 13px;
   padding: 24px var(--pad);
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.4;
 }
 .plan-pass li {
   display: flex;
-  gap: 12px;
+  gap: 9px;
   align-items: center;
 }
 .plan-pass li svg {
@@ -185,31 +212,56 @@
 .plan-pass footer svg {
   width: 18px;
 }
-@media (max-width: 760px) {
+@container (max-width: 813px) {
   .plan-grid {
     grid-template-columns: minmax(0, 1fr);
     width: min(100%, 470px);
     margin-inline: auto;
   }
+}
+@media (max-width: 760px) {
   .pricing .public-footer {
     flex-wrap: wrap;
     justify-content: center;
   }
 }
-@media (max-width: 410px), (min-width: 761px) and (max-width: 1030px) {
+@container (max-width: 1010px) {
   .plan-pass {
-    --pad: 18px;
+    --pad: 15px;
   }
   .plan-pass header strong {
-    font-size: 29px;
+    font-size: clamp(24px, 3cqi, 29px);
   }
   .plan-pass header p {
     font-size: 14px;
   }
   .plan-pass ul {
-    font-size: 15px;
+    font-size: 14px;
   }
   .ticket-art {
-    width: 37%;
+    width: 33%;
+  }
+}
+
+@container (min-width: 815px) and (max-width: 1010px) {
+  .plan-pass header h2 {
+    font-size: 21px;
+  }
+  .plan-pass li {
+    letter-spacing: -0.012em;
+  }
+}
+@container (min-width: 360px) and (max-width: 813px) {
+  .plan-pass {
+    --pad: 24px;
+  }
+  .plan-pass header strong {
+    font-size: 32px;
+  }
+  .plan-pass ul {
+    font-size: 16px;
+  }
+  .ticket-art {
+    width: 39%;
   }
 }

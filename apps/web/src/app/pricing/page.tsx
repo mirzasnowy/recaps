@@ -6,7 +6,7 @@ import { PlanTickets } from '@/components/PlanTickets';
 
 export const metadata: Metadata = {
   title: 'Paket dan harga',
-  description: 'Bandingkan kuota transkripsi, pertanyaan AI, dan dokumen di Recaps Gratis dan Plus.',
+  description: 'Bandingkan Recaps Gratis, Plus, dan rencana fitur Enterprise.',
 };
 
 export default function Pricing() {
@@ -16,7 +16,7 @@ export default function Pricing() {
       <main id="konten" tabIndex={-1}>
         <header>
           <h1>Paket dan harga</h1>
-          <p>Transkrip langsung, tanya AI, dan ringkasan rapat tersedia di kedua paket.</p>
+          <p>Mulai gratis, bandingkan kuota Plus, atau lihat rencana fitur untuk tim.</p>
         </header>
         <PlanTickets
           freeAction={

@@ -1,5 +1,6 @@
 'use client';
-import { Friend } from '@/components/Cast';
+import { RoomHeading } from '@/components/RoomHeading';
+import { FileAudio, Mic, PenLine, LockKeyhole } from 'lucide-react';
 
 import React from 'react';
 import Link from 'next/link';
@@ -465,13 +466,7 @@ export default function PrivatePage() {
 
   return (
     <div className="stack room">
-      <header>
-        <h1>Mode Privat</h1>
-        <p className="muted mt-2">
-          Rekaman dan catatan tersimpan di browser ini. Menghapus data situs akan menghapus semua sesi
-          lokal.
-        </p>
-      </header>
+      <RoomHeading room="private" title="Mode Privat" description="Rekaman dan catatan tersimpan di browser ini. Menghapus data situs akan menghapus semua sesi lokal." />
       {error && <Alert kind="error">{error}</Alert>}
       {notice && <Alert kind="info">{notice}</Alert>}
       <div className="local-grid">
@@ -522,10 +517,10 @@ export default function PrivatePage() {
                   onClick={startRecording}
                   disabled={!consentChecked || starting}
                 >
-                  {starting ? 'Menyiapkan…' : 'Rekam mikrofon'}
+                  <Mic /> {starting ? 'Menyiapkan…' : 'Rekam mikrofon'}
                 </button>
                 <button className={btnSecondary} onClick={() => fileRef.current?.click()}>
-                  Buka file lokal
+                  <FileAudio /> Buka file lokal
                 </button>
                 <input
                   id="private-file"
@@ -541,7 +536,7 @@ export default function PrivatePage() {
                   }}
                 />
                 <button className="text-action" onClick={() => openSession(newSession())}>
-                  Mulai dengan teks
+                  <PenLine size={16} /> Mulai dengan teks
                 </button>
               </div>
             ) : (
@@ -613,7 +608,7 @@ export default function PrivatePage() {
           <h2 className="font-semibold">{current ? current.title : 'Transkrip'}</h2>
           {!current ? (
             <div className="first-use">
-              <Friend index={0} size={112}/>
+              <div aria-hidden="true" className="local-sheet"><LockKeyhole /></div>
               <h3>Catatan di perangkat ini</h3>
               <p>Mulai sesi baru atau pilih sesi tersimpan untuk membaca transkrip dan bertanya.</p>
             </div>

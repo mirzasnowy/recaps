@@ -1,8 +1,8 @@
 'use client';
-import { Friend } from '@/components/Cast';
+import { RoomHeading, FileFan } from '@/components/RoomHeading';
 
 import React from 'react';
-import { Upload, FileAudio, Check } from 'lucide-react';
+import { Upload, FileAudio, Check, X, LockKeyhole } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
@@ -12,16 +12,7 @@ import { errorCodeOf, messageForError } from '@/lib/errors';
 import { formatBytes, LANGUAGES } from '@/lib/format';
 import type { Meeting, Usage } from '@/lib/types';
 import QuotaBanner from '@/components/QuotaBanner';
-import {
-  Alert,
-  btnPrimary,
-  btnSecondary,
-  cardCls,
-  Field,
-  inputCls,
-  ProgressBar,
-  Toggle,
-} from '@/components/ui';
+import { Alert, btnPrimary, btnSecondary, Field, inputCls, ProgressBar, Toggle } from '@/components/ui';
 
 const ACCEPT =
   '.mp3,.m4a,.wav,.mp4,.webm,audio/mpeg,audio/mp4,audio/wav,audio/x-wav,audio/webm,video/mp4,video/webm';
@@ -66,13 +57,15 @@ function UploadForm() {
     : false;
 
   function pickFile(f: File | null) {
+    if (!f) return;
     setError(null);
-    setFile(null);
     setPhase('idle');
-    if (!f) {
-      setFile(null);
-      return;
-    }
+    setMeetingId(null);
+    // An invalid replacement must never leave a previous recording ready to send.
+    const fileTitle = (name: string) => name.replace(/\.[^.]+$/, '').slice(0, 200);
+    const automatic = !title || (file && title === fileTitle(file.name));
+    setFile(null);
+    if (automatic) setTitle('');
     const ext = f.name.split('.').pop()?.toLowerCase() || '';
     if (!Object.hasOwn(types, ext)) {
       setError(
@@ -89,7 +82,7 @@ function UploadForm() {
       return;
     }
     setFile(f);
-    if (!title) setTitle(f.name.replace(/\.[^.]+$/, ''));
+    if (automatic) setTitle(fileTitle(f.name));
   }
 
   // Share target PWA: service worker menyimpan file bagikan ke Cache
@@ -160,11 +153,9 @@ function UploadForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!file || phase === 'uploading' || phase === 'processing') return;
+    if (!file || locked) return;
     if (quotaFull) {
-      setError(
-        'Kuota bulan ini habis. Kuota direset tanggal 1. Lihat paket Plus. (kode: quota_exceeded)',
-      );
+      setError('Kuota bulan ini habis. Kuota direset tanggal 1. Lihat paket Plus. (kode: quota_exceeded)');
       return;
     }
     setError(null);
@@ -206,53 +197,23 @@ function UploadForm() {
   }
 
   const busy = phase === 'uploading' || phase === 'processing';
+  const locked = busy || phase === 'done';
 
   return (
-    <div className="stack room">
-      <div>
-        <h1>Unggah rekaman</h1>
-        <p className="muted mt-2">Buat transkrip dan ringkasan dari file audio atau video.</p>
-      </div>
+    <div className="stack room setup">
+      <RoomHeading
+        room="upload"
+        title="Unggah rekaman"
+        description="Buat transkrip dan ringkasan dari file audio atau video."
+      />
       {usage.data && <QuotaBanner usage={usage.data} />}
       {error && <Alert kind="error">{error}</Alert>}
-      <form className={cardCls + ' studio upload-form'} onSubmit={submit}>
-        <button
-          type="button"
-          className="dropzone"
-          data-filled={!!file}
-          disabled={busy}
-          data-over={dragOver}
-          aria-label="Pilih file audio atau video"
-          onClick={() => fileInputRef.current?.click()}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            if (!busy) pickFile(e.dataTransfer.files[0]);
-          }}
-        >
-          {file ? (
-            <>
-              <FileAudio size={48} />
-              <strong>{file.name}</strong>
-              <span>{formatBytes(file.size)} · Ganti file</span>
-            </>
-          ) : (
-            <>
-              <span className="guide-cast"><Friend index={0} size={82}/><Friend index={1} size={93}/><Friend index={2} size={82}/></span>
-              <strong>Pilih atau tarik file ke sini</strong>
-              <span>MP3, M4A, WAV, MP4, WebM · Maks. 500 MB</span>
-            </>
-          )}
-        </button>
+      <form className="panel stack studio upload-form" onSubmit={submit}>
         <input
           ref={fileInputRef}
           aria-label="File rekaman"
           hidden
+          disabled={locked}
           type="file"
           accept={ACCEPT}
           onChange={(e) => {
@@ -260,80 +221,152 @@ function UploadForm() {
             e.target.value = '';
           }}
         />
-        <div className="stack">
-          <Field id="title" label="Judul rapat">
-            <input
-              disabled={busy}
-              id="title"
-              className={inputCls}
-              maxLength={200}
-              value={title}
-              placeholder="Rapat tanpa judul"
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </Field>
-          <Field id="language" label="Bahasa">
-            <select
-              disabled={busy}
-              id="language"
-              className={inputCls}
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Toggle
-            id="use-kb"
-            label="Gunakan dokumen referensi"
-            checked={useKb}
-            disabled={busy}
-            onChange={setUseKb}
-          />
-          {phase === 'uploading' && <ProgressBar pct={uploadPct} label="Mengunggah" />}
-          {phase === 'processing' && (
-            <Alert>
-              <div className="row">
-                <i className="spinner" />
-                {stageText}…
-              </div>
-              Kamu bisa menutup halaman ini.
-            </Alert>
-          )}
-          {phase === 'done' && (
-            <Alert kind="success">
-              <div className="row">
-                <Check />
-                Catatan rapatmu sudah siap.
-              </div>
-            </Alert>
-          )}
-          {meetingId && (phase === 'done' || phase === 'processing') ? (
+
+        <div className="file-slot" data-filled={!!file}>
+          <button
+            type="button"
+            className={file ? 'file-choice' : 'dropzone'}
+            disabled={locked}
+            data-over={dragOver}
+            aria-label={
+              file ? (locked ? file.name : 'Ganti file ' + file.name) : 'Pilih file audio atau video'
+            }
+            aria-describedby={file ? undefined : 'audio-formats'}
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (!locked) setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              if (!locked) pickFile(e.dataTransfer.files[0] ?? null);
+            }}
+          >
+            {file ? (
+              <>
+                <FileAudio aria-hidden="true" />
+                <span>
+                  <strong title={file.name}>{file.name}</strong>
+                  <small>{formatBytes(file.size)}</small>
+                </span>
+                {!locked && <span>Ganti file</span>}
+              </>
+            ) : (
+              <>
+                <FileFan audio />
+                <strong>{dragOver ? 'Lepaskan untuk memilih' : 'Tarik rekaman ke sini'}</strong>
+                <span id="audio-formats">MP3, M4A, WAV, MP4, WebM · Maks. 500 MB</span>
+                <span className={btnPrimary}>
+                  <Upload />
+                  Pilih file
+                </span>
+              </>
+            )}
+          </button>
+          {file && !locked && (
             <button
               type="button"
-              className={btnSecondary}
-              onClick={() => router.push('/app/m/' + meetingId)}
+              className="icon-button"
+              aria-label="Hapus pilihan file"
+              onClick={() => {
+                setFile(null);
+                setTitle('');
+                setError(null);
+                setPhase('idle');
+                setMeetingId(null);
+              }}
             >
-              Buka rapat
-            </button>
-          ) : (
-            <button type="submit" className={btnPrimary} disabled={!file || busy || quotaFull}>
-              <Upload />
-              {busy ? 'Mengunggah…' : 'Unggah dan proses'}
+              <X size={17} />
             </button>
           )}
-          <p className="hint">
-            Pastikan peserta menyetujui perekaman ini. Atur penyimpanan audio di{' '}
-            <Link href="/app/settings" className="underline">
-              Pengaturan
-            </Link>
-            .
-          </p>
         </div>
+        {!file ? (
+          <p className="local-option hint">
+            <LockKeyhole size={15} />
+            <span>
+              Ingin menyimpan rekaman di perangkat ini?{' '}
+              <Link className="underline" href="/app/private">
+                Buka Mode Privat
+              </Link>
+            </span>
+          </p>
+        ) : (
+          <>
+            {!locked && (
+              <div className="stack appear">
+                <div className="studio-fields">
+                  <Field id="title" label="Judul rapat">
+                    <input
+                      id="title"
+                      className={inputCls}
+                      maxLength={200}
+                      value={title}
+                      placeholder="Rapat tanpa judul"
+                      onChange={(e) => setTitle(e.target.value)}
+                    />
+                  </Field>
+                  <Field id="language" label="Bahasa">
+                    <select
+                      id="language"
+                      className={inputCls}
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value)}
+                    >
+                      {LANGUAGES.map((l) => (
+                        <option key={l.value} value={l.value}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <Toggle id="use-kb" label="Gunakan dokumen referensi" checked={useKb} onChange={setUseKb} />
+
+                <p className="hint">
+                  Pastikan peserta menyetujui perekaman ini. Atur penyimpanan audio di{' '}
+                  <Link href="/app/settings" className="underline">
+                    Pengaturan
+                  </Link>
+                  .
+                </p>
+              </div>
+            )}
+            {phase === 'uploading' && <ProgressBar pct={uploadPct} label="Mengunggah" />}
+            {phase === 'processing' && (
+              <Alert>
+                <div className="row">
+                  <i className="spinner" />
+                  {stageText}…
+                </div>
+                Kamu bisa menutup halaman ini.
+              </Alert>
+            )}
+            {phase === 'done' && (
+              <Alert kind="success">
+                <div className="row">
+                  <Check />
+                  Catatan rapatmu sudah siap.
+                </div>
+              </Alert>
+            )}
+            {meetingId && (phase === 'done' || phase === 'processing') ? (
+              <button
+                type="button"
+                className={btnSecondary}
+                onClick={() => router.push('/app/m/' + meetingId)}
+              >
+                Buka rapat
+              </button>
+            ) : (
+              <button type="submit" className={btnPrimary} disabled={busy || quotaFull}>
+                <Upload />
+                {busy ? 'Mengunggah…' : 'Unggah dan proses'}
+              </button>
+            )}
+          </>
+        )}
       </form>
     </div>
   );

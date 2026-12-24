@@ -19,8 +19,7 @@
 }
 .dark .landing {
   --ink: #faf9fd;
-  --bg: #08080a;
-  background: linear-gradient(#000 0 590px, var(--bg) 1060px);
+  --bg: #141318;
   --secondary: #c4c0cd;
   --line: #35343c;
   --rim: #494752;
@@ -154,147 +153,106 @@
 .intro-actions .secondary svg {
   stroke-width: 2.3;
 }
-/* Let the spill overlap the frame. Only the light recedes as the demo rises. */
+/* The laser measures the untransformed outer edge of the real demo. */
+.hero-stage {
+  --header: 78px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--bg);
+  margin-top: calc(-1 * var(--header));
+  padding-top: var(--header);
+}
 .hero-laser {
   position: absolute;
-  z-index: -1;
-  inset: -78px 0 -560px;
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
-  opacity: calc(1 - var(--travel) * var(--travel) * var(--travel));
+  /* Leave the navigation quiet. The beam regains its brightness below the header. */
+  mask-image: linear-gradient(#0002, #0004 var(--header), #000 180px);
 }
-.hero-laser canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-/* The lightweight fallback follows the same path when WebGL is unavailable. */
-.hero-laser:has([data-phase='fallback']) {
-  --rim-y: calc(100% - 560px);
-  background:
-    radial-gradient(ellipse 15% 80% at var(--axis) 55%, #dca9ff24, transparent),
-    radial-gradient(ellipse 60% 12% at 66% var(--rim-y), #ffeaff80, transparent);
-}
-.hero-laser:has([data-phase='fallback'])::before {
+/* Shield the copy and actions independently from the light on the demo rim. */
+.hero-stage .intro::before {
   content: '';
   position: absolute;
-  top: var(--origin);
-  bottom: 560px;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse 374px 53% at 50% 51%, var(--bg) 45%, transparent);
+}
+@media (min-width: 768px) and (max-width: 960px) {
+  .hero-laser {mask-image:linear-gradient(#0002,#0005 var(--header),#0008 calc(var(--rim-y) - 115px),#000 calc(var(--rim-y) - 24px))}
+  .hero-stage .intro::before {
+    background: radial-gradient(ellipse 343px 52% at 50% 50%, var(--bg) 39%, transparent);
+  }
+}
+.hero-stage .intro,
+.preview-wrap { position: relative; z-index: 1; }
+.preview-wrap {
+  margin-inline: auto;
+  width: min(1182px, 77%);
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  min-height: 260px;
+  border-radius: 16px;
+  background: var(--elevated);
+}
+.dark .preview-wrap {background:#1b1a21}
+.preview-wrap .demo-window {
+  display: flex;
+  flex-direction: column;
+  grid-area:1/1;
+  min-width:0;
+  border-radius: inherit;
+  box-shadow: none;
+}
+/* Maintain a 16:9 frame but allow longer transcripts and narrow layouts to grow. */
+.preview-wrap::before {content:'';grid-area:1/1;aspect-ratio:16/9;width:100%;pointer-events:none}
+.preview-wrap .demo-columns {flex:1;min-height:auto}
+.dark .preview-wrap .demo-window {background:#1b1a21}
+@media(max-width:1160px) and (min-width:901px){
+  .preview-wrap .demo-columns{grid-template-columns:142px minmax(0,1fr)}
+  .preview-wrap :is(.conversation,.dialogue){padding:16px;gap:15px}
+  .preview-wrap .demo-tabs button {padding-inline: 8px;gap:8px}
+}
+@media(max-width:1000px) and (min-width:768px){
+  .preview-wrap .demo-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .preview-wrap .demo-columns {display:block}
+  .preview-wrap .participants {display:none}
+}
+.hero-stage[data-fallback=true] .hero-laser {
+  background:
+    radial-gradient(ellipse 15% 55% at var(--axis) 32%, #ec9bd835, transparent),
+    radial-gradient(ellipse 24% 12% at 82% var(--rim-y), #f5a3c799, transparent),
+    radial-gradient(ellipse 48% 11% at 57% var(--rim-y), #81c4ff99, transparent);
+}
+.hero-stage[data-fallback=true] .hero-laser::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  height: var(--rim-y);
   left: var(--axis);
   width: 4px;
   background: white;
-  box-shadow:
-    0 0 10px 4px #fff,
-    0 0 31px 12px #ffaccee0;
+  box-shadow: 0 0 14px 5px #fff, 0 0 42px 14px #d393f7af;
 }
-.hero-laser:has([data-phase='fallback'])::after {
-  content: '';
-  position: absolute;
-  top: var(--rim-y);
-  width: var(--max);
-  left: 50%;
-  translate: -50% -100%;
-  height: 3px;
-  background: white;
-  box-shadow: 0 0 20px 9px #e6ccffd9;
+.hero-stage[data-fallback=true] .preview-wrap {
+  box-shadow: 4px -3px 10px #fff9, 12px 3px 38px #e9affa5c;
 }
-@media (min-width: 641px) and (max-width: 1000px) {
-  .landing .mobile-menu {
-    order: 0;
-    margin-left: auto;
+@media(max-width: 767px){
+  .preview-wrap {width:92%}
+  .hero-laser {
+    mask-image:
+      linear-gradient(rgb(0 0 0 / .35) 240px, #000 390px),
+      linear-gradient(#0004 240px, #0002 calc(var(--rim-y) - 98px), #000 calc(var(--rim-y) - 18px));
+    mask-composite: intersect;
   }
-  .landing .public-actions {
-    margin-left: 0;
-  }
-  .landing .public-actions .primary {
-    order: 1;
-  }
-  .hero-sources {
-    --tile: min(5.3vw, 44px);
-  }
+  .hero-stage .intro::before {background:none}
 }
+@media (max-width: 760px){.hero-stage{--header:61px}}
 @media (prefers-reduced-motion: no-preference) {
-  .landing:has(.hero-laser canvas[data-phase='fallback']) .demo-prism {
-    animation: illuminate 0.85s 1.15s var(--ease) backwards;
-  }
-  .hero-laser:has([data-phase='fallback'])::before {
-    transform-origin: top;
-    animation: fall-light 1.2s ease-in-out both;
-  }
-  .hero-laser:has([data-phase='fallback'])::after {
-    transform-origin: calc(var(--axis) - (100vw - var(--max)) / 2) 50%;
-    animation: spread-light 1.15s 1.08s var(--ease) both;
-  }
-}
-@keyframes fall-light {
-  from {
-    transform: scaleY(0);
-  }
-}
-@keyframes spread-light {
-  from {
-    transform: scaleX(0);
-  }
-}
-
-/* The demo pivots toward the visitor as the hero leaves. */
-.preview-wrap {
-  width: var(--max);
-  margin: auto;
-  position: relative;
-  perspective: max(1400px, 179vw);
-  perspective-origin: 50% 0;
-  --fold: 0;
-  --leave: 0;
-}
-.demo-prism,
-.preview-wrap .demo-window {
-  transform-origin: 50% 0;
-  transform: translateZ(calc(var(--leave) * -215px)) rotateX(calc(var(--fold) * 25deg - var(--leave) * 10deg));
-}
-.demo-prism {
-  display: none;
-}
-.landing:has(.hero-laser canvas[data-phase='fallback']) .demo-prism {
-  display: block;
-}
-/* The prism sits on the same tilted plane as the demo, including the rounded corner. */
-.demo-prism {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  inset: -46px -125px 0 0;
-  transform-origin: 50% 46px;
-  mask-image:
-    linear-gradient(90deg, transparent calc(100% - 265px), #000 calc(100% - 150px)),
-    linear-gradient(180deg, transparent, #000 49px, #000 130px, transparent min(54%, 396px));
-  mask-composite: intersect;
-  opacity: calc(1 - var(--leave));
-}
-.demo-prism::after {
-  content: '';
-  position: absolute;
-  inset: 44px 122px 0 0;
-  border-radius: 23px;
-  background: white;
-  box-shadow:
-    4px 4px 6px 3px #fff,
-    7px 14px 12px 4px #ffd2c4,
-    14px 79px 18px 7px #ffb5c3,
-    21px 130px 25px 8px #f1a3ff,
-    25px 34px 54px 10px #a781ff;
-}
-.preview-wrap .demo-window {
-  box-shadow:
-    0 4px 0 var(--rim),
-    0 28px 100px -26px #100e2638;
-}
-.preview-wrap .demo-rail {
-  transform: translateY(calc(var(--fold) * 32px));
-}
-.preview-wrap .dialogue {
-  transform: translateY(calc(var(--fold) * 66px));
-}
-@media (prefers-reduced-motion: no-preference) {
+  .preview-wrap {animation: illuminate .5s .9s ease both}
+  .preview-wrap:focus-within {animation:none}
   .lead > * {
     animation: unveil 0.65s var(--ease) backwards;
   }
@@ -885,9 +843,6 @@
   }
 }
 @media (max-width: 960px) {
-  .preview-wrap .demo-rail {
-    transform: none;
-  }
   .intro-actions {
     gap: 8px;
     margin-top: 22px;
@@ -966,16 +921,6 @@
   .intro-actions .button {
     padding: 10px clamp(10px, 3vw, 18px);
     min-height: 48px;
-  }
-  .hero-laser {
-    top: -61px;
-  }
-  .demo-prism,
-  .preview-wrap .demo-window {
-    transform: rotateX(calc(var(--fold) * 25deg));
-  }
-  .preview-wrap .dialogue {
-    transform: none;
   }
   .modes {
     display: block;

@@ -13,9 +13,7 @@ const meeting = {
   use_kb: true,
 };
 const transcript = {
-  segments: [
-    { idx: 0, start_ms: 1000, end_ms: 5000, speaker: 'Dina', text: 'Proposal dikirim hari Jumat.' },
-  ],
+  segments: [{ idx: 0, start_ms: 1000, end_ms: 5000, speaker: 'Dina', text: 'Proposal dikirim hari Jumat.' }],
 };
 const user = {
   id: 'u',
@@ -77,10 +75,7 @@ test.beforeEach(async ({ page }) => {
         req.method() === 'POST'
           ? meeting
           : {
-              items: [
-                meeting,
-                { ...meeting, id: 'archive', title: 'Tinjauan produk', source: 'upload' },
-              ],
+              items: [meeting, { ...meeting, id: 'archive', title: 'Tinjauan produk', source: 'upload' }],
               next_cursor: null,
             },
       '/meetings/demo': meeting,
@@ -90,9 +85,7 @@ test.beforeEach(async ({ page }) => {
         action_items: [{ task: 'Kirim proposal', owner: 'Dina', ref_start_ms: 1000 }],
       },
       '/documents': {
-        items: [
-          { id: 'f', filename: 'Penawaran.pdf', status: 'indexed', bytes: 4400, created_at: date },
-        ],
+        items: [{ id: 'f', filename: 'Penawaran.pdf', status: 'indexed', bytes: 4400, created_at: date }],
       },
       '/api-tokens': { items: [] },
       '/live/ws-ticket': { ticket: 'mock', ws_url: 'ws://127.0.0.1:3210/ws/live?ticket=mock' },
@@ -143,11 +136,9 @@ for (const [width, colorScheme] of [
       await page.goto(path, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('main h1').first(), path).toBeAttached({ timeout: 25000 });
       await page.evaluate(() => document.fonts.ready);
-      if (path === '/app')
-        await expect(page.locator('.records').getByText(meeting.title)).toBeVisible();
+      if (path === '/app') await expect(page.locator('.records').getByText(meeting.title)).toBeVisible();
       if (path === '/status') await expect(page.getByText('Koneksi API')).toBeVisible();
-      if (path === '/app/m/demo')
-        await expect(page.getByRole('tab', { name: 'Tanya' })).toBeVisible();
+      if (path === '/app/m/demo') await expect(page.getByRole('tab', { name: 'Tanya' })).toBeVisible();
       if (path === '/app/kb') await expect(page.getByText('Penawaran.pdf')).toBeVisible();
       expect
         .soft(await page.evaluate(() => document.documentElement.scrollWidth), path)
@@ -262,15 +253,23 @@ test('pricing and usage share quotas and do not offer an unavailable checkout', 
   await page.getByRole('link', { name: 'Bandingkan paket' }).click();
   await expect(page).toHaveURL(/\/pricing$/, { timeout: 25000 });
   const plans = page.locator('.plan-pass');
+  const plus = page.locator('[data-plan="plus"]');
+  const enterprise = page.locator('[data-plan="enterprise"]');
+  await expect(plans).toHaveCount(3);
+  await expect(enterprise).toContainText('Dalam rencana');
+  await expect(enterprise.locator('a, button')).toHaveCount(0);
   const benefits = await plans.locator('li').allTextContents();
-  expect(benefits).toHaveLength(10);
-  await expect(plans.last()).toContainText('Rp99.000');
-  await expect(plans.last()).toContainText('Harga simulasi');
+  expect(benefits).toHaveLength(15);
+  await expect(plus).toContainText('Rp99.000');
+  await expect(plus).toContainText('Harga simulasi');
   await expect(plans.first().getByRole('link')).toHaveAttribute('href', '/register');
-  await plans.last().getByRole('link').click();
+  await plus.getByRole('link').click();
   await expect(page).toHaveURL(/\/app\/usage$/, { timeout: 25000 });
+  await expect(enterprise).toContainText('Harga belum ditetapkan');
+  await expect(enterprise.locator('a, button')).toHaveCount(0);
+  expect(await plans.evaluateAll((nodes) => new Set(nodes.map((el) => el.offsetTop)).size)).toBe(1);
   await expect(plans.first()).toContainText('Paket aktif');
-  await expect(plans.last()).toContainText('Plus belum tersedia');
+  await expect(plus).toContainText('Plus belum tersedia');
   await expect(plans.locator('button')).toHaveCount(0);
   await expect(plans.locator('li')).toHaveText(benefits);
   await expect(page.locator('.meters progress')).toHaveCount(4);
@@ -358,9 +357,7 @@ test('landing uses Mira from the cast and shares the example task with the meeti
   await expect(note).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('try the demo, inspect sources, search transcripts, complete tasks and export', async ({
-  page,
-}) => {
+test('try the demo, inspect sources, search transcripts, complete tasks and export', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByRole('link', { name: 'Coba demo' }).click();
@@ -424,10 +421,7 @@ test('filter, cancel deletion, ask, follow citation and keep the answer', async 
   await page.getByLabel('Pertanyaan', { exact: true }).fill('Kapan?');
   await page.getByRole('button', { name: 'Tanya', exact: true }).click();
   await page.locator('.ask article .suggestions button').click();
-  await expect(page.getByRole('tab', { name: 'Transkrip' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  await expect(page.getByRole('tab', { name: 'Transkrip' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('searchbox').fill('Dina');
   await expect(
     page.getByRole('tabpanel', { name: 'Transkrip' }).getByText('Proposal dikirim hari Jumat.'),
@@ -476,69 +470,86 @@ test('consent, microphone, transcript and live Q&A', async ({ page }) => {
   await expect(page.getByText('Rekaman selesai')).toBeVisible();
 });
 
-test('the hero lights the demo rim, then keeps a subtle pulse until reduced motion is set', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 840 });
+test('LaserFlow moves from the hero to the demo edge and respects reduced motion', async ({ page }) => {
+  test.setTimeout(100000);
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+  const stage = page.locator('.hero-stage');
+  const laser = stage.locator('.hero-laser');
+  const demo = page.locator('#demo');
+  await expect(laser.locator('canvas')).toBeVisible({ timeout: 20000 });
+  await expect(stage).toHaveAttribute('data-fallback', 'false');
+  await expect(demo).toHaveCSS('animation-name', 'illuminate');
   await page.evaluate(() => document.fonts.ready);
-  const laser = page.locator('.hero-laser canvas');
-  await expect(laser).toHaveAttribute('data-phase', 'steady', { timeout: 16000 });
-  const button = await page.locator('.public-actions .primary').boundingBox();
-  const beamX = button.x + button.width / 2;
-  const axis = () => laser.evaluate((el) => parseFloat(el.parentElement.style.getPropertyValue('--axis')));
-  await expect.poll(axis).toBeCloseTo(beamX, 0);
-  // Crop out the animated transcript and the header. Only compare the beam.
-  const frame = () =>
+  const firstColor = await laser.getAttribute('data-color');
+  const axis = () => stage.evaluate((el) => parseFloat(el.style.getPropertyValue('--axis')));
+  const frame = async () =>
     page.screenshot({
-      clip: {
-        x: Math.floor(beamX) - 37,
-        y: 102,
-        width: 74,
-        height: 260,
-      },
+      clip: { x: Math.floor(await axis()) - 33, y: 190, width: 66, height: 215 },
     });
   const first = await frame();
-  await expect.poll(async () => (await frame()).equals(first)).toBe(false);
-  const demo = page.locator('.demo-window');
-  const pitch = () => demo.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m23);
-  for (const width of [1280, 768, 390]) {
-    await page.setViewportSize({ width, height: 840 });
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-    await expect.poll(pitch).toBeGreaterThan(0.39);
+  await expect.poll(async () => (await frame()).equals(first), { timeout: 20000 }).toBe(false);
+
+  // Only the light beside the demo is in this crop, even with the intro scrolled away.
+  await demo.evaluate((el) =>
+    scrollTo({ top: el.getBoundingClientRect().top + scrollY - 90, behavior: 'instant' }),
+  );
+  const edge = await demo.boundingBox();
+  const spill = () =>
+    page.screenshot({
+      clip: { x: Math.ceil(edge.x + edge.width) + 3, y: 120, width: 56, height: 198 },
+    });
+  const flow = await spill();
+  await expect.poll(async () => (await spill()).equals(flow), { timeout: 25000 }).toBe(false);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(demo).not.toHaveCSS('animation-name', 'illuminate');
+  await expect
+    .poll(
+      async () => {
+        const still = await frame();
+        await page.waitForTimeout(250);
+        return (await frame()).equals(still);
+      },
+      { timeout: 15000 },
+    )
+    .toBe(true);
+
+  for (const width of [1440, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const box = await demo.boundingBox();
+    expect(box.width).toBeCloseTo(Math.min(1182, width * (width < 768 ? 0.92 : 0.77)), 0);
+    await expect.poll(axis).toBeCloseTo(box.x + box.width - Math.min(150, box.width * 0.13), 0);
     const title = page.locator('.intro h1');
     await expect(title).toHaveCSS('text-align', 'center');
     await expect(title).toHaveCSS('font-family', /Figtree/);
     const start = await page.locator('.intro-actions .primary').boundingBox();
     const end = await page.locator('.intro-actions .secondary').boundingBox();
     expect(Math.abs(start.x + end.x + end.width - width)).toBeLessThan(2);
-    await page.locator('#demo').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
-    await expect.poll(pitch).toBe(0);
+    expect(
+      await page.locator('.demo-window').evaluate((el) => el.scrollHeight - el.clientHeight),
+    ).toBeLessThanOrEqual(1);
   }
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.setViewportSize({ width: 1280, height: 840 });
-  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  await expect.poll(pitch).toBe(0);
-  await expect(laser).toHaveAttribute('data-phase', 'steady');
-  // Wait for the canvas resize and the compositor after switching from the phone viewport.
-  await expect.poll(axis).toBeCloseTo(beamX, 0);
-  await page.evaluate(
-    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
-  const still = await frame();
-  await page.waitForTimeout(200);
-  expect((await frame()).equals(still)).toBe(true);
+  await page.reload();
+  await expect(laser).toHaveAttribute('data-color', /^#[a-f0-9]{6}$/i, { timeout: 15000 });
+  await expect(laser).not.toHaveAttribute('data-color', firstColor);
+  expect(errors).toEqual([]);
 });
 
 test('laser falls back to CSS when the GPU context is unavailable', async ({ page }) => {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (type, ...args) {
-      return type === 'webgl' ? null : getContext.call(this, type, ...args);
+      return type === 'webgl2' ? null : getContext.call(this, type, ...args);
     };
   });
   await page.goto('/');
-  await expect(page.locator('.hero-laser canvas')).toHaveAttribute('data-phase', 'fallback');
+  await expect(page.locator('.hero-stage')).toHaveAttribute('data-fallback', 'true');
   await page.getByRole('link', { name: 'Coba demo' }).click();
   await expect(page.locator('.demo-window')).toBeInViewport();
 });
@@ -550,8 +561,7 @@ test('scroll reverses the storage illustration and respects reduced motion', asy
   const modes = page.locator('.modes');
   await expect(scene).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const travel = () =>
-    scene.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--travel')));
+  const travel = () => scene.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--travel')));
   const jump = (locator, offset) =>
     locator.evaluate((el, top) => {
       scrollTo({ top: scrollY + el.getBoundingClientRect().top - top, behavior: 'instant' });
@@ -585,12 +595,8 @@ test('team cards reveal from opposite sides and keep details accessible', async 
   const initial = await motion();
   expect(initial).toBeLessThan(0.85);
   await expect(card.locator('.case-sheet')).not.toHaveCSS('clip-path', 'none');
-  const firstEdge = await card.evaluate((el) =>
-    getComputedStyle(el).getPropertyValue('--from-right'),
-  );
-  const secondEdge = await second.evaluate((el) =>
-    getComputedStyle(el).getPropertyValue('--from-right'),
-  );
+  const firstEdge = await card.evaluate((el) => getComputedStyle(el).getPropertyValue('--from-right'));
+  const secondEdge = await second.evaluate((el) => getComputedStyle(el).getPropertyValue('--from-right'));
   expect(firstEdge).not.toBe(secondEdge);
   await y(420);
   await expect.poll(motion).toBe(1);
@@ -609,8 +615,7 @@ test('the centered quota ticket opens from its hinge on desktop and mobile', asy
   const ticket = plan.locator('.ticket');
   const main = plan.locator('.ticket-main');
   const cta = plan.getByRole('link', { name: 'Buat akun gratis' });
-  const open = () =>
-    ticket.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--ticket-open')));
+  const open = () => ticket.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--ticket-open')));
   const y = (offset) =>
     plan.evaluate((el, top) => {
       scrollTo({ top: scrollY + el.getBoundingClientRect().top - top, behavior: 'instant' });
@@ -655,17 +660,48 @@ test('workspace saves retention and opens all settings views', async ({ page }) 
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
   }
 });
+test('upload reveals the form after validation and preserves edits when replacing a file', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/app/new');
+  const pick = (name) =>
+    page.locator('input[type=file]').setInputFiles({
+      name,
+      mimeType: 'audio/mpeg',
+      buffer: Buffer.from('fake'),
+    });
+  const title = page.getByLabel('Judul rapat');
+  const choose = page.getByRole('button', { name: 'Pilih file audio atau video' });
+  await expect(choose).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await pick('Surat.txt');
+  await expect(page.getByText(/Format file ini belum didukung/)).toBeVisible();
+  await expect(title).toHaveCount(0);
+  await pick('Pertama.mp3');
+  await expect(title).toHaveValue('Pertama');
+  await pick('Kedua.mp3');
+  await expect(title).toHaveValue('Kedua');
+  await title.fill('Rapat anggaran');
+  await pick('Berkas.pdf');
+  await expect(page.getByRole('button', { name: 'Unggah dan proses' })).toHaveCount(0);
+  await pick('Diskusi anggaran tahunan bersama tim perencanaan dan keuangan.mp3');
+  await expect(title).toHaveValue('Rapat anggaran');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: 'Hapus pilihan file' }).click();
+  await expect(choose).toBeVisible();
+  await expect(title).toHaveCount(0);
+});
 test('upload by file extension and open completed meeting', async ({ page }) => {
   await page.goto('/app/new');
   await page
     .locator('input[type=file]')
     .setInputFiles({ name: 'Tim.m4a', mimeType: 'audio/x-m4a', buffer: Buffer.from('fake') });
-  const request = page.waitForRequest(
-    (r) => r.url().endsWith('/upload-url') && r.method() === 'POST',
-  );
+  const request = page.waitForRequest((r) => r.url().endsWith('/upload-url') && r.method() === 'POST');
   await page.getByRole('button', { name: 'Unggah dan proses' }).click();
   expect((await request).postDataJSON()).toMatchObject({ content_type: 'audio/mp4' });
   await page.getByText('Buka rapat', { exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/m\/demo$/, { timeout: 25000 });
   await expect(page.getByRole('tab', { name: 'Transkrip' })).toBeVisible();
 });
 test('reference note, Markdown and context', async ({ page }) => {

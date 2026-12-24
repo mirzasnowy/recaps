@@ -155,21 +155,14 @@ export function WorkspaceControls({
   );
 }
 
-const cast: Record<string, number> = {
-  '/app/new': 1,
-  '/app/private': 3,
-  '/app/kb': 2,
-  '/app/settings': 0,
-};
 export function SectionArt({ path }: { path: string }) {
-  const index = cast[path];
-  if (index === undefined) return null;
+  if (path !== '/app/settings') return null;
   return (
     <div className="section-art" aria-hidden="true">
       <svg viewBox="0 0 196 46" fill="none">
         {Array.from({ length: 37 }, (_, i) => {
           const height =
-            4 + Math.round(38 * Math.abs(Math.sin((i + index) * 0.47)) * Math.sin((i / 37) * Math.PI) ** 2);
+            4 + Math.round(38 * Math.abs(Math.sin(i * 0.47)) * Math.sin((i / 37) * Math.PI) ** 2);
           return (
             <rect
               x={i * 5.3}
@@ -184,7 +177,7 @@ export function SectionArt({ path }: { path: string }) {
           );
         })}
       </svg>
-      <Friend index={index} size={74} />
+      <Friend index={0} size={74} />
     </div>
   );
 }

@@ -43,30 +43,27 @@ export default function Landing() {
     <div className="landing">
       <PublicHeader />
       <LandingMotion>
-        <section className="intro">
-          <div className="lead">
-            <h1>
-              Kamu bicara.
-              <br />
-              <span>Recaps catat.</span>
-            </h1>
-            <HeroSources />
-            <p>Baca transkrip dan tanya AI soal dokumen tim. Setelah rapat, cek ringkasan dan tugasmu.</p>
-            <div className="intro-actions">
-              <Link className="button ts-button primary" href="/register">
-                Mulai gratis <ArrowRight />
-              </Link>
-              <a className="button secondary" href="#demo">
-                <AudioLines /> Coba demo
-              </a>
+        <HeroLaser demo={<RoomDemo />}>
+          <section className="intro">
+            <div className="lead">
+              <h1>
+                Kamu bicara.
+                <br />
+                <span>Recaps catat.</span>
+              </h1>
+              <HeroSources />
+              <p>Baca transkrip dan tanya AI soal dokumen tim. Setelah rapat, cek ringkasan dan tugasmu.</p>
+              <div className="intro-actions">
+                <Link className="button ts-button primary" href="/register">
+                  Mulai gratis <ArrowRight />
+                </Link>
+                <a className="button secondary" href="#demo">
+                  <AudioLines /> Coba demo
+                </a>
+              </div>
             </div>
-          </div>
-          <HeroLaser />
-        </section>
-        <div className="preview-wrap" id="demo">
-          <div className="demo-prism" aria-hidden="true" />
-          <RoomDemo />
-        </div>
+          </section>
+        </HeroLaser>
         <section className="editorial" id="fitur">
           <div className="section-copy">
             <h2>Satu tim, banyak suara.</h2>

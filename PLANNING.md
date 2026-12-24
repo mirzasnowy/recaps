@@ -22,6 +22,9 @@ server first so that two Next.js processes never write to the same `.next`.
 - Community stays MIT, useful on its own, including basic authentication, web,
   extension, recording, transcription, personal knowledge base, live Q&A, local
   notes, data controls, tests and operator-supplied models.
+  The supplied [LaserFlow component](apps/web/src/components/LaserFlow.tsx)
+  carries its own React Bits MIT + Commons Clause notice. Keep this notice
+  with the component. It is included as part of Recaps only.
 - Put new managed operations and commercial entitlements in a separate private
   recaps-cloud repository. Organization management, advanced roles, SSO, audit
   logs, organization retention and SLAs are future Enterprise work.
@@ -42,15 +45,24 @@ server first so that two Next.js processes never write to the same `.next`.
 - [x] Reduced the title, supporting copy and section heading scale. The eight
   static icons include a face-to-face meeting. The FAQ explains browser tab
   audio and converting presentations and spreadsheets to PDF before upload.
-  Keep the white beam with violet and rose light anchored to the header's
-  signup button. The mist and continuous demo edge follow the tilt, with
-  a static reduced-motion mode and a simpler CSS fallback without WebGL.
+  LaserFlow now measures the live demo surface, landing 13% of its width
+  from the right edge (capped at 150 px). The white core spreads into pale
+  blue, lilac, rose and peach along the frame. Fade the light under navigation,
+  copy and controls. The demo keeps a 16:9 minimum footprint and expands
+  to fit narrow screens. Reduced motion and a CSS fallback cover devices
+  without animation or WebGL 2.
 - [x] Simplified live setup to one form with a small Mira illustration. The
   recording consent checkbox remains required. The active transcript and
-  Q&A retain the full workspace width.
+  Q&A retain the full workspace width. Live, upload, references and private
+  sessions share a compact heading with a different cast member and illustration
+  per task. Selecting a valid recording reveals the title, language and
+  reference controls. Users can replace the recording or clear the selection
+  before any upload begins.
 - [x] Added public `/pricing` from the folding ticket and reused the plan
   comparison in `/app/usage`. The Plus amount is an illustrative monthly
   price. Only show sandbox checkout when the server advertises billing.
+  The third ticket previews the Enterprise roadmap from ADR 008 in both
+  views. Enterprise has no assigned price, checkout or active entitlements.
   There is no credit wallet or production payment flow in this revision.
 - [x] Reworked sign-in and registration into one minimal layout. Mira and Bima
   appear with small audio meters that react to typing. Removed the pinned

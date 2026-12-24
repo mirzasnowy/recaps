@@ -1,5 +1,5 @@
 'use client';
-import { Friend } from '@/components/Cast';
+import { RoomHeading, FileFan } from '@/components/RoomHeading';
 
 import { Files, Upload, Trash2 } from 'lucide-react';
 import React from 'react';
@@ -130,10 +130,7 @@ export default function KbPage() {
 
   return (
     <div className="stack room">
-      <div>
-        <h1>Referensi</h1>
-        <p className="muted mt-2">Berikan dokumen, catatan, atau profil untuk memperkaya jawaban AI.</p>
-      </div>
+      <RoomHeading room="references" title="Referensi" description="Tambahkan dokumen, catatan, atau profil sebagai sumber jawaban AI." />
       {notice && <Alert kind="success">{notice}</Alert>}
       {error && !toDelete && <Alert kind="error">{error}</Alert>}
       <div className="twins reference-room">
@@ -158,7 +155,7 @@ export default function KbPage() {
                   onClick={() => fileRef.current?.click()}
                   disabled={uploadPct !== null}
                 >
-                  <Friend index={2} size={96}/>
+                  <FileFan />
                   <strong className="row">
                     <Upload size={17} />
                     Pilih dokumen
@@ -173,6 +170,7 @@ export default function KbPage() {
                   accept={ACCEPT}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (f) uploadDoc(f);
                   }}
                 />

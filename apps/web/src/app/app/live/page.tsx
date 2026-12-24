@@ -1,7 +1,7 @@
 'use client';
 
 import { Mic, Monitor, Pause, Play, Square, Copy } from 'lucide-react';
-import { Friend } from '@/components/Cast';
+import { RoomHeading } from '@/components/RoomHeading';
 import { MeetingSurface, Utterance } from '@/components/MeetingSurface';
 import React from 'react';
 import Link from 'next/link';
@@ -632,11 +632,11 @@ export default function LivePage() {
   const starting = phase === 'starting';
   return (
     <div className={settingUp ? 'stack room setup' : 'stack room'}>
-      <div>
-        {settingUp && <Friend index={0} size={56} />}
-        <h1>{settingUp ? 'Rekam langsung' : title || 'Rapat langsung'}</h1>
-        {settingUp && <p className="muted mt-2">Baca transkrip dan tanya AI saat rapat.</p>}
-      </div>
+      {settingUp ? (
+        <RoomHeading room="live" title="Rekam langsung" description="Baca transkrip dan tanya AI saat rapat." withTab={withTab} />
+      ) : (
+        <h1>{title || 'Rapat langsung'}</h1>
+      )}
       {supported === false && (
         <Alert kind="error">
           Perekaman tidak tersedia. Gunakan browser yang mendukung mikrofon lewat HTTPS atau{' '}

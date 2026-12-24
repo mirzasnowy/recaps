@@ -32,8 +32,6 @@ export function LandingMotion({ children }: { children: ReactNode }) {
       const travel = clamp(window.scrollY / Math.max(1, distance - Math.min(h * 0.18, 150)));
 
       set(hero, '--travel', travel);
-      set(preview, '--fold', 1 - travel);
-      set(preview, '--leave', clamp((h * 0.57 - room.bottom) / (h * 0.64)));
 
       boxes.forEach((box, i) => {
         const offset = window.innerWidth > 760 && i % 2 === 1 ? 0.06 : 0;
@@ -58,8 +56,6 @@ export function LandingMotion({ children }: { children: ReactNode }) {
       for (const el of [hero, preview, ...cards, plan]) {
         for (const key of [
           '--travel',
-          '--fold',
-          '--leave',
           '--reveal',
           '--figure',
           '--drift',
