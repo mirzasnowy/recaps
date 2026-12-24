@@ -1,6 +1,8 @@
 'use client';
 import React from 'react';
 import Link from 'next/link';
+import { WhisperDownload } from './WhisperDownload';
+import { AudioLines, MessagesSquare } from 'lucide-react';
 import { useOptions } from './Access';
 import {
   checkConnection,
@@ -30,7 +32,13 @@ function useProfiles(account?: string | null) {
     for (const task of ['text', 'audio'] as const) {
       try {
         const saved = JSON.parse(localStorage.getItem('recaps-ai-' + task) || 'null');
-        if (!saved || !Object.hasOwn(providers, saved.provider) || typeof saved.model !== 'string') continue;
+        if (
+          !saved ||
+          (saved.provider === 'whisper' && task !== 'audio') ||
+          !Object.hasOwn(providers, saved.provider) ||
+          typeof saved.model !== 'string'
+        )
+          continue;
         const profile = defaults(saved.provider, task);
         profile.model = saved.model;
         if (['custom', 'ollama'].includes(profile.provider) && typeof saved.base === 'string')
@@ -88,7 +96,9 @@ function ProfileEditor({
   const options = useOptions();
   const title = task === 'audio' ? 'Transkripsi rekaman' : 'Ringkasan dan tanya jawab';
   const services = (Object.keys(providers) as Provider[]).filter(
-    (id) => !['local', 'recaps'].includes(id) && (task === 'text' || id === 'custom' || providers[id][3]),
+    (id) =>
+      !['local', 'recaps', 'whisper'].includes(id) &&
+      (task === 'text' || id === 'custom' || providers[id][3]),
   );
   const custom = p.provider === 'custom' || p.provider === 'ollama';
   function edit(changes: Partial<Profile>) {
@@ -98,36 +108,35 @@ function ProfileEditor({
   return (
     <fieldset id={task === 'text' ? 'llm' : 'audio'} className="provider-editor" disabled={testing}>
       <legend className="sr-only">{title}</legend>
-      <div className="provider-intro">
-        <h3>{title}</h3>
-        <p className="hint">
-          {task === 'audio'
-            ? 'Pilih Whisper dari OpenAI, Groq, atau server sendiri.'
-            : 'Pilih model bahasa (LLM) seperti GPT, Gemini, atau Claude.'}
-        </p>
-      </div>
+      <h3 className="sr-only">{title}</h3>
       <div className="stack provider-fields">
-        <select
-          aria-label={title}
-          className={inputCls}
-          value={p.provider}
-          onChange={(e) => edit(defaults(e.target.value as Provider, task))}
-        >
-          <option value="local">{task === 'audio' ? 'Tulis atau tempel teks' : 'Di perangkat'}</option>
-          {task === 'text' && <option value="recaps">AI Recaps · kuota akun</option>}
-          <optgroup label={task === 'audio' ? 'Kunci API sendiri (BYOK)' : 'Model bahasa sendiri (BYOK)'}>
-            {services.map((id) => (
-              <option key={id} value={id}>
-                {providers[id][0]}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        {p.provider === 'local' ? (
+        <label className="provider-select">
+          {task === 'audio' ? 'Cara membuat transkrip' : 'Penyedia model bahasa'}
+          <select
+            aria-label={title}
+            className={inputCls}
+            value={p.provider}
+            onChange={(e) => edit(defaults(e.target.value as Provider, task))}
+          >
+            <option value="local">{task === 'audio' ? 'Tulis atau tempel teks' : 'Di perangkat'}</option>
+            {task === 'audio' && <option value="whisper">Whisper di perangkat · tanpa API</option>}
+            {task === 'text' && <option value="recaps">AI Recaps · kuota akun</option>}
+            <optgroup label={task === 'audio' ? 'Kunci API sendiri (BYOK)' : 'Model bahasa sendiri (BYOK)'}>
+              {services.map((id) => (
+                <option key={id} value={id}>
+                  {providers[id][0]}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+        {p.provider === 'whisper' ? (
+          <WhisperDownload />
+        ) : p.provider === 'local' ? (
           <p className="hint">
             {task === 'audio'
-              ? 'Ketik sendiri atau pilih layanan transkripsi otomatis.'
-              : 'Kutipan dicari langsung di browser, tanpa mengirim teks.'}
+              ? 'Ketik sendiri, gunakan Whisper di perangkat, atau pilih layanan transkripsi.'
+              : 'Pencarian kutipan berjalan di browser. Pilih GPT, Gemini, Claude, atau model lain untuk memakai LLM.'}
           </p>
         ) : p.provider === 'recaps' ? (
           <p className="hint">
@@ -215,27 +224,44 @@ function ProfileEditor({
   );
 }
 export function DeviceAI({ ai, signedIn }: { ai: ReturnType<typeof useDeviceAI>; signedIn: boolean }) {
+  const [active, setActive] = React.useState<Task>('audio');
+  React.useEffect(() => {
+    function sync() {
+      setActive(location.hash === '#llm' ? 'text' : 'audio');
+    }
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
   return (
     <section id="ai" className="panel device-tools stack">
       <header>
         <h2>Atur AI</h2>
-        <p className="hint">
-          Di Mode Privat, kamu bisa pakai kunci API sendiri (BYOK). Pilih layanan untuk suara dan teks secara
-          terpisah.
-        </p>
+        <p className="hint">Pilih layanan per tugas. Kunci API sendiri (BYOK) bisa dipakai tanpa akun.</p>
       </header>
-      <div className="provider-grid">
+      <div className="provider-choice" role="group" aria-label="Jenis pemrosesan">
         {(['audio', 'text'] as const).map((task) => (
-          <ProfileEditor
-            key={task}
-            task={task}
-            profile={ai.profiles[task]}
-            update={ai.update}
-            signedIn={signedIn}
-          />
+          <button type="button" key={task} aria-pressed={active === task} onClick={() => setActive(task)}>
+            {task === 'audio' ? <AudioLines /> : <MessagesSquare />}
+            <span>
+              {task === 'audio' ? 'Transkripsi rekaman' : 'Ringkasan & tanya jawab'}
+              <small>
+                {ai.profiles[task].provider === 'local' && task === 'audio'
+                  ? 'Teks manual'
+                  : providers[ai.profiles[task].provider][0]}
+              </small>
+            </span>
+          </button>
         ))}
       </div>
-      {signedIn && (
+      <ProfileEditor
+        key={active}
+        task={active}
+        profile={ai.profiles[active]}
+        update={ai.update}
+        signedIn={signedIn}
+      />
+      {signedIn && active === 'audio' && (
         <p className="hint provider-cloud">
           Ingin memakai kuota transkripsi Recaps?{' '}
           <Link href="/app/new" className="underline">

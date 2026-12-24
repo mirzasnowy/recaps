@@ -41,6 +41,7 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   await page.getByRole('button', { name: 'Tambah segmen' }).click();
   await expect(page.getByText(/1 segmen/).first()).toBeVisible();
   await page.getByRole('link', { name: 'AI & salinan', exact: true }).click();
+  await page.getByRole('button', { name: /Ringkasan & tanya jawab/ }).click();
   const form = page.locator('#llm');
   await expect(form.getByRole('heading')).toHaveText('Ringkasan dan tanya jawab');
   await expect(form.locator('optgroup option')).toHaveText([
@@ -80,6 +81,7 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   await page.locator('.records a').first().click();
   await expect(page.getByText('Poin rapat tersimpan.')).toBeVisible();
   await page.getByRole('link', { name: 'AI & salinan', exact: true }).click();
+  await page.getByRole('button', { name: /Ringkasan & tanya jawab/ }).click();
   await expect(page.locator('#ai input[type=password]')).toHaveValue('');
 });
 
@@ -132,3 +134,60 @@ test('missing local note offers a next step without hiding the rest of the works
   await expect(page.locator('#manual-segment')).toBeEditable();
   await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
 });
+
+test('Whisper downloads only on request and handles unavailable files without switching providers', async ({
+  page,
+}) => {
+  const attempts = [];
+  await page.route('**/whisper-core/**', (r) => {
+    attempts.push(r.request().url());
+    return r.abort();
+  });
+  await page.goto('/app/settings?tab=ai');
+  await page.locator('#audio select').selectOption('whisper');
+  await expect(page.getByText(/disarankan memakai laptop/)).toBeVisible();
+  expect(attempts).toHaveLength(0);
+  await page.getByRole('button', { name: /Unduh model/ }).click();
+  await expect(page.getByText(/Model belum siap/)).toBeVisible();
+  expect(attempts.length).toBeGreaterThan(0);
+  await expect(page.locator('#audio select')).toHaveValue('whisper');
+});
+
+if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
+  test('download Whisper, transcribe offline and remove the local model', async ({ page, context }) => {
+    test.setTimeout(300000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/app/settings?tab=ai');
+    await page.locator('#audio select').selectOption('whisper');
+    const download = page.getByRole('button', { name: /Unduh model/ });
+    await download.click();
+    await page.getByRole('button', { name: 'Batalkan', exact: true }).click();
+    await download.click();
+    await expect(page.getByText('Siap digunakan offline')).toBeVisible({ timeout: 160000 });
+    await page.reload();
+    await expect(page.getByText('Siap digunakan offline')).toBeVisible();
+    await page.getByRole('link', { name: 'Kembali ke Mode Privat' }).click();
+    await page.getByRole('button', { name: 'File', exact: true }).click();
+    await page.locator('#private-file').setInputFiles(process.env.RECAPS_SAMPLE_WAV);
+    await page.getByLabel('Bahasa rekaman').selectOption('english');
+    const uploads = [];
+    page.on('request', (r) => {
+      if (r.method() === 'POST') uploads.push(r.url());
+    });
+    await context.setOffline(true);
+    const run = page.getByRole('button', { name: 'Transkripsi di perangkat' });
+    await run.click();
+    await page.getByRole('button', { name: 'Batalkan transkripsi' }).click();
+    await expect(page.getByText(/Transkripsi dibatalkan/)).toBeVisible();
+    await run.click();
+    await expect(page.getByText(/proposal.*Friday/i)).toBeVisible({ timeout: 90000 });
+    expect(uploads).toEqual([]);
+    await context.setOffline(false);
+    await page.getByRole('link', { name: 'AI & salinan', exact: true }).click();
+    await page.getByRole('button', { name: 'Hapus model' }).click();
+    await expect(download).toBeVisible();
+    expect(
+      await page.evaluate(async () => (await caches.keys()).some((k) => k.startsWith('whisper-local-'))),
+    ).toBe(false);
+  });
+}

@@ -61,7 +61,21 @@ export default function SettingsPage() {
   }
   return (
     <div className="stack room settings-room">
-      <RoomHeading room="settings" title="Pengaturan" />
+      <RoomHeading
+        room="settings"
+        title="Pengaturan"
+        action={
+          device ? (
+            <Link
+              className="text-action settings-back"
+              href={'/app/private' + (note ? '?open=' + encodeURIComponent(note) : '')}
+            >
+              <ArrowLeft size={16} />
+              Kembali ke Mode Privat
+            </Link>
+          ) : undefined
+        }
+      />
       <div className="prefs">
         <nav aria-label="Bagian pengaturan">
           {sections.map(({ label, ids }) => {
@@ -120,15 +134,6 @@ export default function SettingsPage() {
             )
           ) : (
             <AccountPanels key={active.id} pane={active.name} />
-          )}
-          {device && (
-            <Link
-              className="text-action settings-back"
-              href={'/app/private' + (note ? '?open=' + encodeURIComponent(note) : '')}
-            >
-              <ArrowLeft size={16} />
-              Kembali ke Mode Privat
-            </Link>
           )}
         </div>
       </div>
@@ -622,7 +627,8 @@ function AccountPanels({ pane }: { pane: string }) {
         body={
           <>
             <p>
-              Semua rapat, dokumen, dan salinan di cloud dihapus permanen. Akun dan catatan di browser ini tetap ada.
+              Semua rapat, dokumen, dan salinan di cloud dihapus permanen. Akun dan catatan di browser ini
+              tetap ada.
             </p>
             {removalField}
           </>
@@ -639,7 +645,8 @@ function AccountPanels({ pane }: { pane: string }) {
         body={
           <>
             <p className="removal-warning">
-              Semua rapat, dokumen, dan salinan di cloud akan dihapus bersama akunmu. Catatan di browser ini tetap ada.
+              Semua rapat, dokumen, dan salinan di cloud akan dihapus bersama akunmu. Catatan di browser ini
+              tetap ada.
             </p>
             {removalField}
           </>
