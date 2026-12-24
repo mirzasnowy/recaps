@@ -140,6 +140,11 @@ for (const [width, colorScheme] of [
       if (path === '/status') await expect(page.getByText('Koneksi API')).toBeVisible();
       if (path === '/app/m/demo') await expect(page.getByRole('tab', { name: 'Tanya' })).toBeVisible();
       if (path === '/app/kb') await expect(page.getByText('Penawaran.pdf')).toBeVisible();
+      if (['/app/new', '/app/live', '/app/private', '/app/kb', '/app/usage', '/app/settings'].includes(path)) {
+        const art = page.locator('.room-heading .pixel-scene');
+        await expect(art, path).toHaveCSS('height', width <= 640 ? '30px' : '36px');
+        if (path !== '/app/live') await expect(art, path).toHaveCSS('width', width <= 640 ? '30px' : '36px');
+      }
       expect
         .soft(await page.evaluate(() => document.documentElement.scrollWidth), path)
         .toBeLessThanOrEqual(width + 1);

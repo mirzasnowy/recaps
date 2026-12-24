@@ -10,24 +10,13 @@
 }
 .room-heading .pixel-scene {
   grid-column: 2;
-  grid-row: 1/3;
-  width: clamp(44px, 4vw, 56px);
-}
-.room-heading .pixel-scene.levels {
-  width: clamp(102px, 10vw, 140px);
-}
-.room-heading:not(:has(p)) .pixel-scene {
   grid-row: 1;
-  width: 44px;
+  height: 36px;
+  width: auto;
 }
 @media (max-width: 640px) {
-  .room-heading .pixel-scene,
-  .room-heading:not(:has(p)) .pixel-scene {
-    grid-row: 1;
-    width: 36px;
-  }
-  .room-heading .pixel-scene.levels {
-    width: 78px;
+  .room-heading .pixel-scene {
+    height: 30px;
   }
   .room-heading p {
     grid-column: 1/-1;
@@ -36,9 +25,6 @@
 @media (max-width: 380px) {
   .room-heading {
     column-gap: 4px;
-  }
-  .room-heading .pixel-scene.levels {
-    width: 60px;
   }
   .workspace .room-heading h1 {
     font-size: clamp(23px, 7.3vw, 28px);

@@ -72,7 +72,7 @@ export function PixelScene({ item }: { item: Scene }) {
     <svg
       aria-hidden="true"
       viewBox={showLevels ? '0 0 64 30' : '17 0 30 30'}
-      className={showLevels ? 'pixel-scene levels' : 'pixel-scene'}
+      className="pixel-scene"
       shapeRendering="crispEdges"
     >
       <g transform="translate(19 2)" className="pixel-item">
