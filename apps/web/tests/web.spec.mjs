@@ -355,37 +355,36 @@ test('Plus sandbox checks the checkout destination and skips upgrades for active
   await page.goto('/app/usage');
   const upgrade = page.getByRole('button', { name: 'Coba Plus (sandbox)' });
   await upgrade.click();
-  await expect(page.getByText('Server tidak mengembalikan alamat pembayaran sandbox.')).toBeVisible();
+  await expect(page.getByText('Server tidak mengembalikan alamat pembayaran.')).toBeVisible();
   await page.route('**/api/v1/usage', respond({ ...usage, plan: 'plus', minutes_limit: 1500 }));
   await page.reload();
   await expect(page.locator('[data-plan="plus"]')).toContainText('Paket aktif');
   await expect(upgrade).toHaveCount(0);
 });
 
-test('landing actions keep the demo outlined and open their destinations', async ({ page }) => {
+test('glass actions keep neutral text on hover in both themes and open their destinations', async ({ page }) => {
   test.setTimeout(120000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const start = page.locator('.intro-actions .primary');
   const demo = page.locator('.intro-actions .secondary');
-  const black = 'rgb(0, 0, 0)';
-  const white = 'rgb(255, 255, 255)';
-  const transparent = 'rgba(0, 0, 0, 0)';
-  for (const [foreground, background, outline] of [
-    [black, white, 'rgb(149, 145, 159)'],
-    [white, black, 'rgb(119, 114, 128)'],
-  ]) {
+  const theme = page.getByRole('button', { name: 'Tema gelap' });
+  for (const ink of ['rgb(250, 250, 250)', 'rgb(32, 32, 32)']) {
+    const isDark = ink.startsWith('rgb(250');
     await start.hover();
-    await expect(start).toHaveCSS('background-color', background);
-    await expect(start).toHaveCSS('color', foreground);
-    await expect(demo).toHaveCSS('background-color', transparent);
-    await expect(demo).toHaveCSS('border-top-color', outline);
-    await expect(demo).toHaveCSS('border-top-width', '1px');
-    await demo.hover();
-    await expect(demo).toHaveCSS('background-color', transparent);
-    await expect(demo).toHaveCSS('border-top-color', background);
-    await expect(demo).toHaveCSS('color', background);
-    await page.getByRole('button', { name: 'Tema gelap' }).click();
+    if (isDark) {
+      await expect(start).toHaveCSS('color', 'rgb(0, 0, 0)');
+      await expect(start).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    }
+    for (const action of [...(isDark ? [] : [start]), demo, page.locator('.public-actions .secondary'), theme]) {
+      await action.hover();
+      await expect(action).toHaveCSS('color', ink);
+      await expect(action).toHaveCSS('backdrop-filter', /blur/);
+      await expect(action).toHaveCSS('border-top-width', '1px');
+      const fill = await action.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(fill).toMatch(/rgba\(.*0\.\d+\)|color\(.+ \/ 0\.\d+\)/);
+    }
+    await theme.click();
   }
   await page.mouse.move(0, 0);
   await start.focus();

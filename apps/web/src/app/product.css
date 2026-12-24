@@ -21,7 +21,7 @@
 }
 .dark .entry {
   background: #17161b;
-  --secondary: #c2becb;
+  --secondary: #c2c2c2;
   --line: #3d3b43;
   --paper: #212027;
   --bg: #17161b;
@@ -40,11 +40,7 @@
   color: var(--secondary);
   font-weight: 500;
 }
-.entry-header .icon-button {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-}
+
 .entry > .entry-stage {
   position: relative;
   width: min(392px, calc(100% - 46px));
@@ -324,10 +320,14 @@
   background: var(--surface);
 }
 .workspace .rail nav a[aria-current] {
-  background: var(--press);
-  color: var(--on);
-  border: 0;
-  box-shadow: none;
+  background: color-mix(in srgb,var(--ink) 9%,transparent);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 1px var(--frost-shine);
+}
+.dark .workspace .rail nav a[aria-current] {
+  background: white;
+  color: #171717;
 }
 .workspace .rail nav a[aria-current] svg {
   color: inherit;
@@ -665,8 +665,8 @@
   min-height: 35px;
 }
 .ask .composer .icon-button {
-  background: var(--press);
-  color: var(--on);
+  background: var(--raised);
+  color: var(--ink);
   width: 36px;
   min-height: 36px;
 }

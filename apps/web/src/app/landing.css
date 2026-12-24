@@ -3,13 +3,12 @@
   --section-size: clamp(38px, 3.65vw, 54px);
   --copy-size: clamp(17px, 1.35vw, 19px);
   --display: Figtree, 'Inter Variable', sans-serif;
-  --lavender: #7843b1;
   --press: #000;
   --on: #fff;
   --ring: #000;
-  --ink: #201d28;
+  --ink: #202020;
   --bg: #fbfafd;
-  --secondary: #5d5966;
+  --secondary: #595959;
   display: flow-root;
   overflow: clip;
   color: var(--ink);
@@ -18,14 +17,13 @@
   letter-spacing: normal;
 }
 .dark .landing {
-  --ink: #faf9fd;
+  --ink: #fafafa;
   --bg: #141318;
-  --secondary: #c4c0cd;
+  --secondary: #c5c5c5;
   --line: #35343c;
   --rim: #494752;
   --glass: #17161be8;
   --elevated: #26252d;
-  --lavender: #d2aaff;
   --press: #fff;
   --on: #000;
   --ring: #fff;
@@ -33,28 +31,17 @@
 .landing .button {
   min-height: 46px;
   gap: 12px;
-  border-radius: 15px;
+  border-radius: 999px;
   padding: 10px 20px;
   font-size: 15px;
   font-weight: 630;
   letter-spacing: -0.01em;
 }
-.landing .button.primary {
-  background: var(--press);
-  color: var(--on);
-  box-shadow:
-    inset 0 2px 1px #fff3,
-    inset 0 -2px 1px #0002,
-    0 4px 8px #0001;
-}
-.landing .button.primary:hover {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--press) 23%, transparent);
-}
 .landing .public-header .button {
   min-height: 42px;
   padding: 9px 17px;
   font-size: 15px;
-  border-radius: 13px;
+  border-radius: 999px;
 }
 
 .intro {
@@ -162,18 +149,6 @@
 }
 .hero-sources .source-raised {
   filter: drop-shadow(1px 5px 4px #27134247);
-}
-.intro-actions .secondary {
-  background: transparent;
-  color: var(--press);
-  box-shadow: none;
-  border: 1px solid var(--demo-outline, #777280);
-}
-.dark .intro-actions {
-  --demo-outline: #95919f;
-}
-.intro-actions .secondary:is(:hover, :focus-visible) {
-  border-color: var(--press);
 }
 .intro-actions .secondary svg {
   stroke-width: 2.3;
@@ -380,7 +355,7 @@
   position: relative;
   transform: translateY(calc((1 - var(--sheet)) * 24px));
   background: linear-gradient(155deg, #ffffff17, transparent 60%, #311b4508), var(--card);
-  color: #211b2a;
+  color: #202020;
   border-radius: var(--corner);
   padding: clamp(22px, 2.5vw, 36px) clamp(22px, 2.5vw, 36px) 18px;
   box-shadow:
@@ -521,7 +496,7 @@
   --ticket-open: var(--unfold);
   --angle: calc((1 - var(--ticket-open)) * 176deg);
   --closed: calc(1 - var(--ticket-open));
-  color: #291d36;
+  color: #222;
   display: grid;
   grid-template-columns: 56% 44%;
   perspective: 1600px;
@@ -622,8 +597,10 @@
   stroke-width: 2.35;
 }
 .landing .ticket .button {
-  --press: black;
-  --on: white;
+  --ink:#202020;
+  --frost-edge:#19191948;
+  --frost-fill:#ffffff75;
+  --frost-shine:#fffa;
   margin-top: 26px;
   --ring: black;
 }
@@ -779,7 +756,7 @@
   height: clamp(145px, 19vw, 390px);
   pointer-events: none;
   overflow: clip;
-  color: var(--lavender);
+  color: var(--ink);
 }
 .soundscape svg {
   width: 100%;

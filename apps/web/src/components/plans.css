@@ -76,7 +76,7 @@
 }
 .plan-pass[data-plan='plus'] {
   --pass: #e4d4fa;
-  --print: #291d36;
+  --print: #232323;
   animation-delay: 0.09s;
 }
 .plan-pass[data-plan='enterprise'] {

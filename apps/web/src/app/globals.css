@@ -10,12 +10,12 @@
 }
 @custom-variant dark (&:where(.dark,.dark *));
 @theme{
- --color-teal-50:#f1e7ff;--color-teal-100:#e8d7ff;--color-teal-200:#e3caff;--color-teal-300:#d1acff;--color-teal-600:#8a48b4;--color-teal-700:#683199;--color-teal-800:#542676;--color-teal-900:#4c2b59;--color-teal-950:#371d43;
- --color-zinc-500:#616166;
+ --color-teal-50:#f1e7ff;--color-teal-100:#e8d7ff;--color-teal-200:#f0f0f0;--color-teal-300:#f0f0f0;--color-teal-600:#8a48b4;--color-teal-700:#282828;--color-teal-800:#282828;--color-teal-900:#4c2b59;--color-teal-950:#371d43;
+ --color-zinc-500:#616161;
  --font-sans: "Inter Variable",system-ui,sans-serif;
 }
 :root{
- --bg:#fafafa;--paper:#f1f1f1;--glass:#fafafae8;--ink:#191919;--secondary:#565659;--line:#e2e2e3;--rim:#cbcbce;--accent:#683199;--tint-soft:#f0e5ff;--press:#191919;--on:#fff;--ring:#7436ab;--warn:#fff2d8;--warning:#844307;--error:#a82426;--rose:#ffeae8;--peach:#fbe4cf;--blue:#e1eaf4;--lilac:#eeebf3;--yellow:#fff0ba;--elevated:#fff;--highlight:#fff;
+ --bg:#fafafa;--paper:#f1f1f1;--glass:#fafafae8;--ink:#191919;--secondary:#565656;--line:#e2e2e3;--rim:#cbcbce;--accent:#292929;--tint-soft:#f0e5ff;--press:#191919;--on:#fff;--ring:#7436ab;--warn:#fff2d8;--warning:#844307;--error:#a82426;--rose:#ffeae8;--peach:#fbe4cf;--blue:#e1eaf4;--lilac:#eeebf3;--yellow:#fff0ba;--elevated:#fff;--highlight:#fff;
  --shadow:0 2px 4px #00000006,0 12px 32px #00000006;
  --ease:cubic-bezier(.2,.8,.16,1);--spring:cubic-bezier(.24,1.28,.37,1);
  --display:Figtree,"Inter Variable",system-ui,sans-serif;--wrap:min(1184px,88vw)
@@ -23,7 +23,7 @@
 .dark{
  color-scheme:dark;--color-zinc-500:#c1c1c1;
  --peach:#4b3527;--blue:#22314a;--lilac:#39344f;--yellow:#453d20;
- --bg:#191919;--paper:#111;--ink:#fafafa;--secondary:#c1c1c1;--line:#343434;--rim:#4b4b4b;--press:#f5f5f5;--on:#141414;--accent:#d5b0ff;--tint-soft:#372940;--glass:#191919e8;--elevated:#252525;--highlight:#fff2;
+ --bg:#191919;--paper:#111;--ink:#fafafa;--secondary:#c1c1c1;--line:#343434;--rim:#4b4b4b;--press:#f5f5f5;--on:#141414;--accent:#fafafa;--tint-soft:#372940;--glass:#191919e8;--elevated:#252525;--highlight:#fff2;
  --ring:#d8acff;--rose:#431e21;--error:#ffb9b6;--warn:#392e21;--warning:#ffdb9f;
 }
 html {
@@ -161,18 +161,43 @@ time,
   height: 18px;
   transition: transform 0.35s var(--spring);
 }
-.primary {
-  background: var(--press);
-  color: var(--on);
-  box-shadow:
-    inset 0 1px 1px #ffffff26,
-    0 2px 3px #0c242616,
-    0 6px 12px -6px #07191d40;
+/* The highlight and edge stay visible against both opaque and illustrated surfaces. */
+:root { --frost-fill: #ffffff69; --frost-edge: #18181835; --frost-shine: #fffe; }
+.dark { --frost-fill: #ffffff0b; --frost-edge: #ffffff38; --frost-shine: #ffffff24; }
+body :is(.button.primary, .button.secondary, .icon-button.theme-toggle, .public-header .mobile-menu, .icon-button.primary) {
+  --strength: 2%;
+  border-radius: 999px;
+  border: 1px solid var(--frost-edge);
+  color: var(--ink);
+  background: linear-gradient(165deg,#ffffff10,transparent 65%),
+    color-mix(in srgb, var(--ink) var(--strength), var(--frost-fill));
+  box-shadow: inset 0 1px 1px var(--frost-shine), 0 2px 5px #1111;
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
 }
-.secondary,.frosted,.theme-toggle,.public-header .mobile-menu{
- background:linear-gradient(180deg,color-mix(in srgb,var(--elevated),var(--ink) 4%), var(--elevated));
- color:var(--ink);
- border:1px solid var(--rim);box-shadow:inset 0 1px 1px var(--highlight),0 4px 11px #0001
+body .button.primary {
+  --strength: 10%;
+  border-color: color-mix(in srgb, var(--ink) 12%,var(--frost-edge));
+}
+@media (hover:hover) {
+  body :is(.button.primary,.button.secondary,.icon-button.theme-toggle,.public-header .mobile-menu,.icon-button.primary):not(:disabled):hover {
+    --strength: 15%;
+    border-color: color-mix(in srgb,var(--ink) 32%,var(--frost-edge));
+    box-shadow: inset 0 1px 1px var(--frost-shine),0 4px 12px #1112;
+  }
+}
+/* Preserve the white primary CTA in dark mode. Light tickets supply their own ink. */
+.dark body :is(.button.primary, .icon-button.primary):not(.ticket *) {
+  background: #fff;
+  color: #000;
+  border-color: transparent;
+  box-shadow: inset 0 -1px 1px #0002, 0 2px 4px #0002;
+}
+@media (hover: hover) {
+  .dark body :is(.button.primary,.icon-button.primary):not(.ticket *):not(:disabled):hover {
+    background: #fff;
+    box-shadow: 0 0 0 3px #fff3;
+  }
 }
 .button:hover .lucide-arrow-right{transform:translateX(3px)}
 .button:hover .lucide-arrow-down{transform:translateY(3px)}
@@ -476,8 +501,6 @@ progress::-moz-progress-bar {
 .public-header nav,.public-footer nav,.public-actions,.entry nav{display:flex;align-items:center;color:var(--secondary);gap:7px}
 .public-header nav{font-size:16px;color:var(--ink);padding:3px;gap:3px;font-weight:480}
 .public-header .secondary svg{display:none}
-.public-header :is(.theme-toggle,.mobile-menu,.secondary){color:var(--press);box-shadow:none;background:transparent;border-color:transparent}
-.public-header :is(.theme-toggle,.mobile-menu,.secondary):hover{color:var(--on);background:var(--press)}
 .public-header .wordmark,.public-footer .wordmark{font-size:24px}
 .public-header .wordmark img,.public-footer .wordmark img{width:44px}
 .public-header nav a,.public-footer nav a,.entry nav a{padding:8px clamp(12px,1.3vw,21px);border-radius:28px;transition:color .25s,background .25s;white-space:nowrap}
