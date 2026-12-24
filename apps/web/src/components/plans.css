@@ -123,12 +123,13 @@
   justify-content: center;
 }
 .ticket-trail {
+  color: color-mix(in srgb, var(--pass) 75%, var(--print));
   position: absolute;
   inset: 0 0 2px auto;
   height: calc(100% - 2px);
   width: 132%;
   max-width: none;
-  mask-image: linear-gradient(90deg, transparent, #000 42%);
+  mask-image: linear-gradient(90deg, transparent, #000 65%);
 }
 .ticket-mascot {
   position: relative;
@@ -151,7 +152,7 @@
   width: 37%;
   top: -8%;
   left: 31.5%;
-  filter: drop-shadow(0 2px 0 #9b543328);
+  filter: drop-shadow(0 2px 0 #9b543316);
 }
 @media (prefers-reduced-motion: no-preference) {
   .ticket-mascot,

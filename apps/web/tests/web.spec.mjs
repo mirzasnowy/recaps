@@ -527,8 +527,10 @@ test('LaserFlow moves from the hero to the demo edge and respects reduced motion
 
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    // A viewport resize can precede the next media-query layout pass in Chromium.
+    const expectedWidth = Math.min(1182, width * (width < 768 ? 0.92 : 0.77));
+    await expect.poll(async () => (await demo.boundingBox()).width).toBeCloseTo(expectedWidth, 0);
     const box = await demo.boundingBox();
-    expect(box.width).toBeCloseTo(Math.min(1182, width * (width < 768 ? 0.92 : 0.77)), 0);
     await expect.poll(axis).toBeCloseTo(box.x + box.width - Math.min(150, box.width * 0.13), 0);
     const title = page.locator('.intro h1');
     await expect(title).toHaveCSS('text-align', 'center');

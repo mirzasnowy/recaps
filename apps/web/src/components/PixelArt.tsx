@@ -67,12 +67,18 @@ const items = {
 export type Scene = keyof typeof items;
 
 export function PixelScene({ item }: { item: Scene }) {
+  const showLevels = item === 'live' || item === 'tab';
   return (
-    <svg aria-hidden="true" viewBox="0 0 64 30" className="pixel-scene" shapeRendering="crispEdges">
+    <svg
+      aria-hidden="true"
+      viewBox={showLevels ? '0 0 64 30' : '17 0 30 30'}
+      className={showLevels ? 'pixel-scene levels' : 'pixel-scene'}
+      shapeRendering="crispEdges"
+    >
       <g transform="translate(19 2)" className="pixel-item">
         {items[item]}
       </g>
-      {item === 'live' || item === 'tab' ? (
+      {showLevels &&
         [2, 4, 7, 4, 2, 5].map((level, i) => (
           <path
             fill={i < 3 ? '#a5baff' : '#c299ed'}
@@ -81,18 +87,7 @@ export function PixelScene({ item }: { item: Scene }) {
             style={{ animationDelay: i * 68 + 'ms' }}
             d={`M${2 + 3 * i} ${15 - level}h2v${level * 2}h-2z M${60 - 3 * i} ${15 - level}h2v${level * 2}h-2z`}
           />
-        ))
-      ) : (
-        <>
-          <path fill="#9e92e6" d="M9 6h2v3h3v2h-3v3H9v-3H6V9h3zm44 14h2v2h2v2h-2v2h-2v-2h-2v-2h2z" />
-          <path
-            className="pixel-glint"
-            fill="#ffc67c"
-            d="M50 3h2v3h3v2h-3v3h-2V8h-3V6h3zM15 20h2v2h2v2h-2v2h-2v-2h-2v-2h2z"
-          />
-          <path fill="#ee9da7" d="M17 4h2v2h-2zm42 9h2v2h-2zM3 17h2v2H3z" />
-        </>
-      )}
+        ))}
     </svg>
   );
 }
