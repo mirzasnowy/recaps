@@ -384,7 +384,10 @@ test('glass actions keep neutral text on hover in both themes and open their des
       await expect(action).toHaveCSS('backdrop-filter', /blur/);
       await expect(action).toHaveCSS('border-top-width', '1px');
       const fill = await action.evaluate((el) => getComputedStyle(el).backgroundColor);
-      expect(fill).toMatch(/rgba\(.*0\.\d+\)|color\(.+ \/ 0\.\d+\)/);
+      // Browsers serialize the mixed color as rgba, color(srgb) or oklab.
+      const alpha = Number(fill.match(/[,/]\s*([.\d]+)\)$/)?.[1] ?? 1);
+      expect(alpha, fill).toBeGreaterThan(0);
+      expect(alpha, fill).toBeLessThan(1);
     }
     await theme.click();
   }
@@ -743,6 +746,7 @@ test('upload reveals the form after validation and preserves edits when replacin
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/app/new');
+  await expect(page.locator('.upload-form.panel')).toHaveCount(0);
   const pick = (name) =>
     page.locator('input[type=file]').setInputFiles({
       name,

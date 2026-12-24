@@ -210,7 +210,7 @@ function UploadForm() {
       />
       {usage.data && <QuotaBanner usage={usage.data} />}
       {error && <Alert kind="error">{error}</Alert>}
-      <form className="panel stack studio upload-form" onSubmit={submit}>
+      <form className="stack studio upload-form" onSubmit={submit}>
         <input
           ref={fileInputRef}
           aria-label="File rekaman"
