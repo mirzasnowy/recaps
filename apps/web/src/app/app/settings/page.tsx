@@ -599,9 +599,9 @@ function AccountPanels({ pane }: { pane: string }) {
           </section>
 
           <section className="panel" aria-label="Hapus akun">
-            <h2 className="font-semibold text-red-900 dark:text-red-100">Hapus akun</h2>
-            <p className="mt-1 text-sm text-red-800 dark:text-red-200">
-              Menghapus akun beserta semua data secara permanen. Tindakan ini tidak bisa dibatalkan.
+            <h2 className="font-semibold dark:text-white">Hapus akun</h2>
+            <p className="mt-2 text-sm removal-warning">
+              Akun dan data di cloud akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
             </p>
             <button
               type="button"
@@ -622,7 +622,7 @@ function AccountPanels({ pane }: { pane: string }) {
         body={
           <>
             <p>
-              Semua rapat, transkrip, ringkasan, dokumen, dan indeksmu dihapus permanen. Akunmu tetap ada.
+              Semua rapat, dokumen, dan salinan di cloud dihapus permanen. Akun dan catatan di browser ini tetap ada.
             </p>
             {removalField}
           </>
@@ -638,9 +638,8 @@ function AccountPanels({ pane }: { pane: string }) {
         title="Hapus akun ini?"
         body={
           <>
-            <p>
-              Akun dan semua datamu dihapus permanen, termasuk audio, transkrip, dokumen, dan indeks. Ini
-              tidak bisa dibatalkan.
+            <p className="removal-warning">
+              Semua rapat, dokumen, dan salinan di cloud akan dihapus bersama akunmu. Catatan di browser ini tetap ada.
             </p>
             {removalField}
           </>

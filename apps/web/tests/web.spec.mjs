@@ -728,6 +728,14 @@ test('workspace saves retention and opens all settings views', async ({ page }) 
     const btn = page.getByRole('button', { name: label, exact: true });
     await btn.click();
     await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    if (label === 'Data saya') {
+      const section = page.getByRole('region', { name: 'Hapus akun', exact: true });
+      await expect(section.getByRole('heading')).toHaveCSS('color', 'rgb(255, 255, 255)');
+      await expect(section.locator('p')).toHaveCSS('color', 'rgb(255, 83, 69)');
+      await section.getByRole('button').click();
+      await expect(page.getByRole('dialog').locator('.removal-warning')).toHaveCSS('color', 'rgb(255, 83, 69)');
+      await page.getByRole('button', { name: 'Batal' }).click();
+    }
   }
 });
 test('upload reveals the form after validation and preserves edits when replacing a file', async ({
