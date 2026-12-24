@@ -230,6 +230,8 @@ test('room illustrations animate their parts and respect reduced motion', async 
 
 test('local audio stays playable after reopening a private session', async ({ page }) => {
   await page.goto('/app/private');
+  await page.getByRole('button', { name: 'File', exact: true }).click();
+  await expect(page.locator('#start-file')).toBeVisible();
   const wav = Buffer.alloc(3244);
   wav.write('RIFF');
   wav.writeUInt32LE(wav.length - 8, 4);

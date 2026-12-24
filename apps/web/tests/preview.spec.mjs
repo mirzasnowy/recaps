@@ -51,7 +51,7 @@ test('local session syncs only on request and opens from a second browser', asyn
     await page.locator('#manual-segment').fill('Proposal siap ditinjau.');
     await button(page, 'Tambah segmen').click();
     await expect(page.getByText(/1 segmen/).first()).toBeVisible();
-    await page.getByRole('link', { name: 'Pengaturan Mode Privat', exact:true }).click();
+    await page.getByRole('link', { name: 'AI & salinan', exact:true }).click();
     await page.getByRole('button', { name:'Salinan di cloud', exact:true }).click();
     const inventory = async () => (await (await page.request.get(api + '/device/notes')).json()).items;
     await expect(button(page,'Transfer ke cloud')).toBeDisabled();

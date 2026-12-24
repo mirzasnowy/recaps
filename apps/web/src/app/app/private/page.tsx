@@ -1,12 +1,13 @@
 'use client';
 import { Friend } from '@/components/Cast';
 import { RoomHeading } from '@/components/RoomHeading';
-import { FileAudio, Mic, PenLine, Settings } from 'lucide-react';
+import { FileAudio, Mic, PenLine, SlidersHorizontal, AudioLines, ChevronDown } from 'lucide-react';
 
 import React from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
 import { destination, processText, transcribe } from '@/lib/device-ai';
 import { currentUser, downloadBlob } from '@/lib/api';
@@ -31,7 +32,6 @@ import {
   btnSecondary,
   cardCls,
   ConfirmDialog,
-  EmptyState,
   ErrorState,
   Field,
   inputCls,
@@ -78,22 +78,33 @@ export default function PrivatePage() {
   const [manualText, setManualText] = React.useState('');
   const [summary, setSummary] = React.useState<LocalSummary | null>(null);
   const [question, setQuestion] = React.useState('');
+  const options = useOptions();
+  const feedback = React.useRef<HTMLDivElement>(null);
   const params = useSearchParams();
   const router = useRouter();
-  const me = useQuery({ queryKey:['me'], queryFn: currentUser, retry:false, networkMode:'always' });
-  const qc=useQueryClient();
-  const ai=useDeviceAI();
-  const [pending,setPending]=React.useState<{task:'summary'|'ask'|'audio';target:string;context:string}|null>(null);
-  const started=React.useRef('');
-  const start=params.get('start');
-  const [method,setMethod]=React.useState<'record'|'file'|'text'>(start==='file'?'file':start==='text'?'text':'record');
-  const [saving,setSaving]=React.useState(false);
+  const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
+  const qc = useQueryClient();
+  const ai = useDeviceAI();
+  const [pending, setPending] = React.useState<{
+    task: 'summary' | 'ask' | 'audio';
+    target: string;
+    context: string;
+  } | null>(null);
+  const started = React.useRef('');
+  const start = params.get('start');
+  const [method, setMethod] = React.useState<'record' | 'file' | 'text'>(
+    start === 'file' ? 'file' : start === 'text' ? 'text' : 'record',
+  );
+  const [saving, setSaving] = React.useState(false);
   const [localAnswer, setLocalAnswer] = React.useState<LocalAnswer | null>(null);
   const [cloudAnswer, setCloudAnswer] = React.useState('');
   const [cloudBusy, setCloudBusy] = React.useState(false);
 
   const [notice, setNotice] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (error) feedback.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   const [confirmClear, setConfirmClear] = React.useState(false);
   const [audioBlob, setAudioBlob] = React.useState<Blob | null>(null);
 
@@ -161,6 +172,8 @@ export default function PrivatePage() {
   }, [audioBlob]);
 
   function openSession(s: PrivateSession) {
+    setError(null);
+    setNotice(null);
     setCurrent(s);
     setQuestion('');
     setManualText('');
@@ -173,34 +186,49 @@ export default function PrivatePage() {
     setAudioBlob(s.audio ?? null);
   }
 
-  React.useEffect(()=>{
+  React.useEffect(() => {
     const hash = window.location.hash;
     if (hash === '#ai' || hash === '#sync')
       router.replace('/app/settings?tab=' + (hash === '#sync' ? 'cloud' : 'ai'));
-  },[router]);
-  React.useEffect(()=>{
-    if(!sessions)return;
-    const route=window.location.search;
-    if(!route || started.current===route)return;
-    started.current=route;
-    const selected=sessions.find(s=>s.id===params.get('open'));
-    if(selected)openSession(selected);
-    else if(params.has('open'))setError('Catatan ini tidak ditemukan di browser ini. Coba buka di perangkat asal atau periksa salinan di cloud.');
-    else if(start==='text') {
-      openSession({id:crypto.randomUUID(),title:'Catatan '+new Date().toLocaleString('id-ID'),created_at:new Date().toISOString(),segments:[]});
-      requestAnimationFrame(()=>document.getElementById('manual-segment')?.focus());
-    }else if(start==='file'||start==='record'){
-      setMethod(start);
-      requestAnimationFrame(()=>document.getElementById('start-'+start)?.focus());
+  }, [router]);
+  React.useEffect(() => {
+    if (!sessions) return;
+    const route = window.location.search;
+    if (!route) {
+      started.current = '';
+      return;
     }
-  },[params,sessions,start]);
+    if (started.current === route || recorderRef.current?.state === 'recording') return;
+    started.current = route;
+    const selected = sessions.find((s) => s.id === params.get('open'));
+    if (selected) {
+      openSession(selected);
+      setMethod(selected.audio ? 'file' : 'text');
+    } else if (params.has('open'))
+      setError(
+        'Catatan ini tidak ditemukan di browser ini. Coba buka di perangkat asal atau periksa salinan di cloud.',
+      );
+    else if (start === 'text') {
+      setMethod('text');
+      openSession({ id: crypto.randomUUID(), title: '', created_at: new Date().toISOString(), segments: [] });
+      requestAnimationFrame(() => document.getElementById('manual-segment')?.focus());
+    } else if (start === 'file' || start === 'record') {
+      setMethod(start);
+      requestAnimationFrame(() => document.getElementById('start-' + start)?.focus());
+    }
+  }, [params, sessions, start]);
 
   async function persist(session: PrivateSession) {
-    try {await privateStore.save(session);}catch{
-      throw new Error('Belum bisa menyimpan di browser ini. Periksa izin dan ruang penyimpanan, lalu coba lagi.');
+    try {
+      await privateStore.save(session);
+    } catch {
+      throw new Error(
+        'Belum bisa menyimpan di browser ini. Periksa izin dan ruang penyimpanan, lalu coba lagi.',
+      );
     }
-    void qc.invalidateQueries({queryKey:['device-library']});
+    void qc.invalidateQueries({ queryKey: ['device-library'] });
     setCurrent(session);
+    setTitle(session.title);
     await refresh();
   }
 
@@ -249,7 +277,7 @@ export default function PrivatePage() {
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
         const saved: PrivateSession = {
           ...session,
-          title: title.trim() || session.title,
+          title: title.trim() || session.title || 'Rapat privat',
           audio: blob,
           audio_type: blob.type,
           segments: segmentsRef.current,
@@ -260,9 +288,11 @@ export default function PrivatePage() {
         try {
           await persist(saved);
         } catch (err) {
-          setError(messageForError(err)+' Unduh audio sekarang agar tidak hilang.');
+          setError(messageForError(err) + ' Unduh audio sekarang agar tidak hilang.');
           return;
-        }finally{setSaving(false);}
+        } finally {
+          setSaving(false);
+        }
         setNotice('Rekaman tersimpan di browser ini.');
         setConsentChecked(false);
       };
@@ -372,70 +402,114 @@ export default function PrivatePage() {
       segments: [],
     };
     segmentsRef.current = [];
-    await persist(session);
+    setSaving(true);
+    try {
+      await persist(session);
+    } finally {
+      setSaving(false);
+    }
     setAudioBlob(file);
     setSummary(null);
     setLocalAnswer(null);
     setCloudAnswer('');
-    setNotice(
-      'Rekaman tersimpan di perangkat ini. Pilih penyedia di Atur AI untuk membuat transkrip, atau tambahkan teks sendiri.',
-    );
+    setNotice('Rekaman tersimpan di browser ini.');
     if (fileRef.current) fileRef.current.value = '';
   }
 
   async function saveSegments(segments: PrivateSegment[]) {
     if (!current) return;
     segmentsRef.current = segments;
-    await persist({ ...current, title: title.trim() || current.title, segments, summary:undefined });
-    setSummary(null);setCloudAnswer('');
+    await persist({
+      ...current,
+      title: title.trim() || current.title || 'Rapat privat',
+      segments,
+      summary: undefined,
+    });
+    setSummary(null);
+    setCloudAnswer('');
   }
 
   async function addManualSegment() {
-    if (!current || !manualText.trim()) return;
+    if (saving || !current || !manualText.trim()) return;
     const last = current.segments[current.segments.length - 1];
     const start = last ? last.end_ms : 0;
-    await saveSegments([
-      ...current.segments,
-      { start_ms: start, end_ms: start + 5000, text: manualText.trim() },
-    ]);
-    setManualText('');
+    setSaving(true);
+    try {
+      await saveSegments([
+        ...current.segments,
+        { start_ms: start, end_ms: start + 5000, text: manualText.trim() },
+      ]);
+      setManualText('');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function prepare(task:'ask'|'summary'|'audio'){
-    if(!current)return;
+  function prepare(task: 'ask' | 'summary' | 'audio') {
+    if (!current) return;
     setError(null);
-    const profile=ai.profiles[task==='audio'?'audio':'text'];
-    if(task==='ask'){setLocalAnswer(null);setCloudAnswer('');}
-    if(profile.provider==='local'){
-      if(task==='ask')setLocalAnswer(answerLocal(question,current.segments));
-      if(task==='summary')setSummary(summarizeLocal(current.segments));
+    const profile = ai.profiles[task === 'audio' ? 'audio' : 'text'];
+    if (task === 'ask') {
+      setLocalAnswer(null);
+      setCloudAnswer('');
+    }
+    if (profile.provider === 'local') {
+      if (task === 'ask') setLocalAnswer(answerLocal(question, current.segments));
+      if (task === 'summary') setSummary(summarizeLocal(current.segments));
       return;
     }
-    if(profile.provider==='recaps'&&!me.data){setError('Masuk dulu untuk memakai AI Recaps, atau pilih kunci sendiri di Atur AI.');return;}
+    if (profile.provider === 'recaps' && (!me.data || me.isError)) {
+      setError('Masuk dulu untuk memakai AI Recaps, atau pilih kunci sendiri di Atur AI.');
+      return;
+    }
     try {
-      const excerpts=task==='ask'?relevantContext(question,current.segments):current.segments;
-      setPending({task,target:destination(profile),context:task==='audio'?'':excerpts.map(s=>'['+formatMs(s.start_ms)+'] '+s.text).join('\n')});
-    }catch(err){setError(messageForError(err));}
+      if (profile.provider === 'recaps' && options.data?.extractive)
+        throw new Error(
+          'AI Recaps belum tersedia. Buka AI & salinan lalu pilih Di perangkat atau penyedia lain.',
+        );
+      const excerpts = task === 'ask' ? relevantContext(question, current.segments) : current.segments;
+      setPending({
+        task,
+        target: destination(profile),
+        context:
+          task === 'audio' ? '' : excerpts.map((s) => '[' + formatMs(s.start_ms) + '] ' + s.text).join('\n'),
+      });
+    } catch (err) {
+      setError(messageForError(err));
+    }
   }
 
-  async function processSelection(){
-    if(!pending||!current||cloudBusy)return;
-    const {task,context}=pending;
-    setPending(null);setCloudBusy(true);
-    try{
-      if(task==='audio'&&audioBlob){
-        const text=await transcribe(ai.profiles.audio,audioBlob);
-        const duration=audioRef.current?.duration;
-        await saveSegments([...current.segments,{start_ms:0,end_ms:duration&&Number.isFinite(duration)?Math.round(duration*1000):0,text}]);
+  async function processSelection() {
+    if (!pending || !current || cloudBusy) return;
+    const { task, context } = pending;
+    setPending(null);
+    setCloudBusy(true);
+    try {
+      if (task === 'audio' && audioBlob) {
+        const text = await transcribe(ai.profiles.audio, audioBlob);
+        const duration = audioRef.current?.duration;
+        await saveSegments([
+          ...current.segments,
+          {
+            start_ms: 0,
+            end_ms: duration && Number.isFinite(duration) ? Math.round(duration * 1000) : 0,
+            text,
+          },
+        ]);
         setNotice('Transkrip ditambahkan ke catatan di perangkat ini.');
-      }else{
-        const reply=await processText(ai.profiles.text,context,task==='ask'?question.trim():'');
-        if(task==='summary'){await persist({...current,summary:reply});setSummary(null);}
-        else setCloudAnswer(reply);
-        if(ai.profiles.text.provider==='recaps') void qc.invalidateQueries({queryKey:['usage']});
+      } else {
+        const reply = await processText(ai.profiles.text, context, task === 'ask' ? question.trim() : '');
+        if (task === 'summary') {
+          await persist({ ...current, summary: reply });
+          setSummary(null);
+        } else setCloudAnswer(reply);
+        if (ai.profiles.text.provider === 'recaps') void qc.invalidateQueries({ queryKey: ['usage'] });
       }
-    }catch(err){setError(messageForError(err));}
-    finally{setCloudBusy(false);}
+    } catch (err) {
+      setError(messageForError(err));
+    } finally {
+      setCloudBusy(false);
+    }
   }
 
   function exportLocal() {
@@ -456,8 +530,11 @@ export default function PrivatePage() {
 
   async function deleteSession(id: string) {
     await privateStore.remove(id);
+    void qc.invalidateQueries({ queryKey: ['device-library'] });
     setDeleting(null);
     if (current?.id === id) {
+      setTitle('');
+      setMethod('record');
       setCurrent(null);
       setAudioBlob(null);
     }
@@ -467,11 +544,20 @@ export default function PrivatePage() {
 
   async function clearAll() {
     await privateStore.clearAll();
+    void qc.invalidateQueries({ queryKey: ['device-library'] });
     setCurrent(null);
     setAudioBlob(null);
+    setTitle('');
+    setMethod('record');
     setConfirmClear(false);
     await refresh();
     setNotice('Semua data privat di perangkat ini sudah dihapus.');
+  }
+
+  function startText() {
+    setMethod('text');
+    if (!current) openSession({ ...newSession(), title });
+    requestAnimationFrame(() => document.getElementById('manual-segment')?.focus());
   }
 
   function seek(ms: number) {
@@ -483,172 +569,182 @@ export default function PrivatePage() {
   }
 
   const segments = current?.segments || [];
-  const saved = sessions?.some(session => session.id === current?.id);
-  const settings = '/app/settings?tab=ai' + (saved && current ? '&open=' + encodeURIComponent(current.id) : '');
+  const saved = sessions?.some((session) => session.id === current?.id);
+  const settings =
+    '/app/settings?tab=ai' + (saved && current ? '&open=' + encodeURIComponent(current.id) : '');
   const settingsBusy = recording || starting || cloudBusy || saving;
   if (!loadError && (start === 'text' || params.has('open')) && sessions === null)
-    return <Skeleton rows={3}/>;
-  if (!loadError && start === 'text' && !current && !started.current)
-    return <Skeleton rows={3}/>;
+    return <Skeleton rows={3} />;
+  if (!loadError && start === 'text' && !current && !started.current) return <Skeleton rows={3} />;
 
   return (
     <div className="stack room device-room">
-      <RoomHeading room="private" title="Mode Privat" description="Catatan tersimpan di browser ini. Ekspor dulu sebelum menghapus data situs."
-        action={settingsBusy ? <button className={btnSecondary} disabled><Settings size={16}/>Pengaturan Mode Privat</button> :
-          <Link className={btnSecondary} href={settings}><Settings size={16}/>Pengaturan Mode Privat</Link>} />
-      {cloudBusy&&<p role="status">Memproses dengan penyedia pilihanmu…</p>}
-      {error && <Alert kind="error">{error}</Alert>}
-      {notice && <Alert kind="info">{notice}</Alert>}
-      <fieldset className="local-grid min-w-0" disabled={cloudBusy||saving}>
-        <div className="stack">
-          <section className="panel stack">
-            <h2>{recording?'Sedang merekam':'Mulai rapat'}</h2>
-            {!recording&&<div className="capture-choice" role="group" aria-label="Cara memulai">
-              <button type="button" aria-pressed={method==='record'} onClick={()=>setMethod('record')}><Mic size={16}/>Rekam</button>
-              <button type="button" aria-pressed={method==='file'} onClick={()=>setMethod('file')}><FileAudio size={16}/>File</button>
-              <button type="button" aria-pressed={method==='text'} onClick={()=>{setMethod('text'); if(!current)openSession(newSession());}}><PenLine size={16}/>Teks</button>
-            </div>}
-            <Field id="private-title" label="Judul rapat">
-              <input
-                id="private-title"
-                className={inputCls}
-                value={title}
-                maxLength={200}
-                disabled={recording || starting}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Rapat privat"
-              />
-            </Field>
-            {!recording ? (
-              <div className="stack">
-                {method==='record'&&<>
-                {speechSupported ? (
-                  <>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={autoSpeech}
-                        onChange={(e) => setAutoSpeech(e.target.checked)}
-                      />
-                      Gunakan pengenalan suara browser
-                    </label>
-                    <p className="hint">
-                      Browser bisa mengirim suara ke layanan lain. Biarkan mati jika ingin merekam saja.
-                    </p>
-                  </>
-                ) : (
-                  <p className="hint">Gunakan transkrip manual di browser ini.</p>
-                )}
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={consentChecked}
-                    onChange={(e) => setConsentChecked(e.target.checked)}
-                  />
-                  Semua peserta sudah setuju direkam.
-                </label>
-                <button
-                  className={btnPrimary}
-                  id="start-record" onClick={startRecording}
-                  disabled={!consentChecked || starting}
-                >
-                  <Mic /> {starting ? 'Menyiapkan…' : 'Rekam mikrofon'}
-                </button>
-                </>}
-                {method==='file'&&<><p className="hint">Pilih audio atau video. File disimpan di browser ini.</p>
-                <button id="start-file" className={btnPrimary} onClick={() => fileRef.current?.click()}>
-                  <FileAudio /> Pilih file dari perangkat
-                </button></>}
-                <input
-                  id="private-file"
-                  aria-label="Buka audio lokal"
-                  ref={fileRef}
-                  type="file"
-                  hidden
-                  accept=".mp3,.m4a,.wav,.mp4,.webm,audio/*,video/mp4,video/webm"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (f) uploadAudio(f).catch((err) => setError(messageForError(err)));
-                  }}
-                />
-                {method==='text'&&<p className="hint">Ketik atau tempel transkrip, lalu pilih Tambah segmen untuk menyimpannya.</p>}
-                <button className="text-action" onClick={() => {setMethod('text');openSession(newSession());requestAnimationFrame(()=>document.getElementById('manual-segment')?.focus());}}>
-                  <PenLine size={16} /> {current?'Buat catatan baru':'Mulai dengan teks'}
-                </button>
-              </div>
-            ) : (
-              <div className="stack">
-                <div className="deck capture-bar">
-                  <i className="signal" data-on />
-                  <time>{formatTimer(elapsed)}</time>
-                  <span>Merekam</span>
-                </div>
-                {interim && <p className="muted">{interim}…</p>}
-                <button className={btnDanger} onClick={stopRecording}>
-                  Selesai
-                </button>
-              </div>
-            )}
-          </section>
-          <section className="panel">
-            <h3 className="font-medium">Riwayat di perangkat ini</h3>
-            {sessions === null && !loadError ? <Skeleton rows={2} /> : null}
-            {loadError ? <ErrorState error={loadError} onRetry={refresh} /> : null}
-            {sessions && sessions.length === 0 ? (
-              <p className="mt-2 text-sm text-zinc-500">
-                Belum ada sesi privat. Rekaman akan muncul di sini.
-              </p>
-            ) : null}
-            <ul className="mt-3 space-y-2">
-              {(sessions || []).map((s) => (
-                <li
-                  key={s.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800"
-                >
-                  <button
-                    type="button"
-                    disabled={recording || cloudBusy}
-                    onClick={() => openSession(s)}
-                    className="min-w-0 text-left focus-visible:outline-2 focus-visible:outline-teal-600"
-                  >
-                    <span className="block truncate font-medium">{s.title}</span>
-                    <span className="text-xs text-zinc-500">
-                      {formatDate(s.created_at)} · {s.segments.length} segmen
-                      {s.audio ? ' · ada audio' : ''}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={recording || cloudBusy}
-                    onClick={() => setDeleting(s.id)}
-                    aria-label={`Hapus sesi ${s.title}`}
-                    className="shrink-0 rounded-lg px-2 py-1 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600 dark:text-red-300 dark:hover:bg-red-950"
-                  >
-                    Hapus
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {sessions && sessions.length > 0 ? (
-              <button
-                type="button"
-                className={`${btnDanger} mt-4`}
-                disabled={recording || cloudBusy}
-                onClick={() => setConfirmClear(true)}
-              >
-                Hapus semua data lokal
-              </button>
-            ) : null}
-          </section>
+      <RoomHeading
+        room="private"
+        title="Mode Privat"
+        description="Catatan tetap di browser ini sampai kamu memilih untuk menyalinnya."
+        action={
+          settingsBusy ? (
+            <button className={btnSecondary} disabled>
+              <SlidersHorizontal size={16} />
+              AI & salinan
+            </button>
+          ) : (
+            <Link className={btnSecondary} href={settings} aria-label="AI & salinan">
+              <SlidersHorizontal size={16} />
+              AI & salinan
+            </Link>
+          )
+        }
+      />
+      {cloudBusy && <p role="status">Memproses dengan penyedia pilihanmu…</p>}
+      {error && (
+        <div ref={feedback}>
+          <Alert kind="error">{error}</Alert>
         </div>
+      )}
+      {notice && <Alert kind="info">{notice}</Alert>}
+      <fieldset className="local-grid min-w-0" disabled={cloudBusy || saving}>
+        <section className="panel stack private-capture">
+          <h2>{recording ? 'Sedang merekam' : current ? 'Rapat aktif' : 'Mulai rapat'}</h2>
+          {!recording && (
+            <div className="capture-choice" role="group" aria-label="Cara memulai">
+              <button type="button" aria-pressed={method === 'record'} onClick={() => setMethod('record')}>
+                <Mic size={16} />
+                Rekam
+              </button>
+              <button type="button" aria-pressed={method === 'file'} onClick={() => setMethod('file')}>
+                <FileAudio size={16} />
+                File
+              </button>
+              <button type="button" aria-pressed={method === 'text'} onClick={startText}>
+                <PenLine size={16} />
+                Teks
+              </button>
+            </div>
+          )}
+          <Field id="private-title" label="Judul rapat">
+            <input
+              id="private-title"
+              className={inputCls}
+              value={title}
+              maxLength={200}
+              disabled={recording || starting}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Misalnya, Rapat tim desain"
+            />
+          </Field>
+          {!recording ? (
+            <div className="stack">
+              {method === 'record' && (
+                <>
+                  {speechSupported ? (
+                    <>
+                      <div className="speech-option">
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={autoSpeech}
+                            onChange={(e) => setAutoSpeech(e.target.checked)}
+                          />
+                          Transkripsi otomatis di browser
+                        </label>
+                        <p className="hint">Browser bisa mengirim audio ke layanan pengenalan suara.</p>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="hint">
+                      Browser ini hanya bisa merekam. Tambahkan transkrip sendiri setelah rapat.
+                    </p>
+                  )}
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={consentChecked}
+                      onChange={(e) => setConsentChecked(e.target.checked)}
+                    />
+                    Semua peserta sudah setuju direkam.
+                  </label>
+                  <button
+                    className={btnPrimary}
+                    id="start-record"
+                    onClick={startRecording}
+                    disabled={!consentChecked || starting}
+                  >
+                    <Mic /> {starting ? 'Menyiapkan…' : 'Rekam mikrofon'}
+                  </button>
+                </>
+              )}
+              {method === 'file' && (
+                <>
+                  <p className="hint">
+                    {current
+                      ? 'Memilih file lain akan membuat sesi baru.'
+                      : 'Audio atau video akan disimpan di browser ini.'}
+                  </p>
+                  <button id="start-file" className={btnPrimary} onClick={() => fileRef.current?.click()}>
+                    <FileAudio /> Pilih file dari perangkat
+                  </button>
+                </>
+              )}
+              <input
+                id="private-file"
+                aria-label="Buka audio lokal"
+                ref={fileRef}
+                type="file"
+                hidden
+                accept=".mp3,.m4a,.wav,.mp4,.webm,audio/*,video/mp4,video/webm"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) uploadAudio(f).catch((err) => setError(messageForError(err)));
+                }}
+              />
+              {method === 'text' && (
+                <p className="hint">
+                  Tulis atau tempel transkrip, lalu pilih Tambah segmen untuk menyimpannya.
+                </p>
+              )}
+              {saved && (
+                <button
+                  className="text-action"
+                  onClick={() => {
+                    setMethod('text');
+                    openSession({ ...newSession(), title: '' });
+                    requestAnimationFrame(() => document.getElementById('private-title')?.focus());
+                  }}
+                >
+                  <PenLine size={16} /> Buat catatan baru
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="stack">
+              <div className="deck capture-bar">
+                <i className="signal" data-on />
+                <time>{formatTimer(elapsed)}</time>
+                <span>Merekam</span>
+              </div>
+              {interim && <p className="muted">{interim}…</p>}
+              <button className={btnDanger} onClick={stopRecording}>
+                Selesai
+              </button>
+            </div>
+          )}
+        </section>
         <section className={cardCls + ' stack'} aria-label="Transkrip privat">
-          <h2 className="font-semibold">{current ? current.title : 'Transkrip'}</h2>
+          <h2 id="note-heading" tabIndex={-1}>
+            {current ? title.trim() || 'Catatan baru' : 'Transkrip'}
+          </h2>
           {!current ? (
             <div className="first-use">
               <Friend index={3} size={85} />
               <h3>Catatan di perangkat ini</h3>
-              <p>Mulai sesi baru atau pilih sesi tersimpan untuk membaca transkrip dan bertanya.</p>
+              <p>Rekam percakapan, pilih file, atau buka rapat dari riwayat.</p>
+              <button className="text-action" type="button" onClick={startText}>
+                <PenLine />
+                Mulai dengan teks
+              </button>
             </div>
           ) : (
             <>
@@ -665,18 +761,27 @@ export default function PrivatePage() {
                     preload="metadata"
                     className="w-full"
                   />
+                  {ai.profiles.audio.provider === 'local' ? (
+                    <p className="hint mt-3">
+                      Untuk transkripsi otomatis,{' '}
+                      <Link href={settings} className="underline">
+                        pilih penyedia audio
+                      </Link>
+                      .
+                    </p>
+                  ) : (
+                    <button className={btnSecondary + ' mt-3'} type="button" onClick={() => prepare('audio')}>
+                      <AudioLines />
+                      Buat transkrip
+                    </button>
+                  )}
                 </div>
-              ) : (
-                <p className="text-sm text-zinc-500">Sesi ini belum punya audio.</p>
-              )}
+              ) : null}
 
               {segments.length === 0 ? (
-                <EmptyState>
-                  Transkrip masih kosong.{' '}
-                  {autoSpeech && speechSupported
-                    ? 'Saat merekam, ucapan akan muncul di sini. Kamu juga bisa menambah teks manual di bawah.'
-                    : 'Tulis atau tempel transkrip manual di bawah.'}
-                </EmptyState>
+                recording && autoSpeech && speechSupported ? (
+                  <p className="hint">Ucapan akan muncul di sini.</p>
+                ) : null
               ) : (
                 <ol className="max-h-96 space-y-2 overflow-y-auto pr-1">
                   {segments.map((s, i) => (
@@ -706,17 +811,19 @@ export default function PrivatePage() {
                 className="space-y-2"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void addManualSegment().catch(()=>setError('Catatan belum tersimpan. Periksa ruang penyimpanan browser.'));
+                  void addManualSegment().catch(() =>
+                    setError('Catatan belum tersimpan. Periksa ruang penyimpanan browser.'),
+                  );
                 }}
               >
                 <Field id="manual-segment" label="Tambah teks manual">
                   <textarea
                     id="manual-segment"
-                    rows={2}
+                    rows={segments.length ? 2 : 4}
                     className={inputCls}
                     value={manualText}
                     onChange={(e) => setManualText(e.target.value)}
-                    placeholder="Tulis ucapan atau catatan yang belum tertangkap transkripsi…"
+                    placeholder="Tulis atau tempel bagian transkrip di sini…"
                   />
                 </Field>
                 <button type="submit" className={btnSecondary} disabled={!manualText.trim()}>
@@ -724,29 +831,45 @@ export default function PrivatePage() {
                 </button>
               </form>
 
-              <div className="flex flex-wrap gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-                <button
-                  type="button"
-                  className={btnPrimary}
-                  onClick={()=>prepare('summary')}
-                  disabled={!segments.length}
-                >
-                  {ai.profiles.text.provider==='local'?'Buat ringkasan lokal':'Buat ringkasan'}
-                </button>
-                <button type="button" className={btnSecondary} onClick={exportLocal}>
-                  Ekspor data lokal (JSON)
-                </button>
-                <button
-                  type="button"
-                  className={btnDanger}
-                  disabled={recording || cloudBusy}
-                  onClick={() => setDeleting(current.id)}
-                >
-                  Hapus sesi ini
-                </button>
+              <div className="row note-actions">
+                {!!segments.length && (
+                  <button
+                    type="button"
+                    className={btnPrimary}
+                    onClick={() => prepare('summary')}
+                    disabled={!segments.length}
+                  >
+                    {ai.profiles.text.provider === 'local' ? 'Buat ringkasan lokal' : 'Buat ringkasan'}
+                  </button>
+                )}
+                {saved && (
+                  <details>
+                    <summary>
+                      Kelola catatan <ChevronDown size={16} />
+                    </summary>
+                    <div className="stack">
+                      <button type="button" className="text-action" onClick={exportLocal}>
+                        Ekspor data lokal (JSON)
+                      </button>
+                      <button
+                        type="button"
+                        className={btnDanger}
+                        disabled={recording || cloudBusy}
+                        onClick={() => setDeleting(current.id)}
+                      >
+                        Hapus sesi ini
+                      </button>
+                    </div>
+                  </details>
+                )}
               </div>
 
-              {current.summary && !summary && <div className="stack"><h3>Ringkasan</h3><Markdown text={current.summary}/></div>}
+              {current.summary && !summary && (
+                <div className="stack">
+                  <h3>Ringkasan</h3>
+                  <Markdown text={current.summary} />
+                </div>
+              )}
               {summary ? (
                 <div className="space-y-3 rounded-xl bg-zinc-50 p-4 text-sm dark:bg-zinc-800/60">
                   <h3 className="font-semibold">Ringkasan lokal</h3>
@@ -785,7 +908,7 @@ export default function PrivatePage() {
                   ) : null}
                   {summary.actions.length ? (
                     <div>
-                      <p className="font-medium">Kemungkinan action items</p>
+                      <p className="font-medium">Usulan tindak lanjut</p>
                       <ul className="mt-1 list-disc space-y-1 pl-5">
                         {summary.actions.map((p, i) => (
                           <li key={i}>
@@ -813,89 +936,152 @@ export default function PrivatePage() {
                 </div>
               ) : null}
 
-              <div className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-                <h3 className="font-semibold">Tanya rapat ini</h3>
-                <p className="hint">{ai.profiles.text.provider==='local'?'Cari kutipan dari transkrip di browser ini.':'Kamu bisa memeriksa kutipan sebelum mengirimnya.'}</p>
-                <form
-                  className="flex flex-col gap-2 sm:flex-row"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    prepare('ask');
-                  }}
-                >
-                  <div className="flex-1">
-                    <label htmlFor="private-question" className="sr-only">
-                      Pertanyaan
-                    </label>
-                    <input
-                      id="private-question"
-                      className={inputCls}
-                      value={question}
-                      onChange={(e) => setQuestion(e.target.value)}
-                      placeholder="Tanya apa saja tentang rapat ini…"
-                      autoComplete="off"
-                    />
-                  </div>
-                  <button type="submit" className={btnPrimary} disabled={!question.trim() || cloudBusy || !segments.length}>
-                    {cloudBusy ? 'Menjawab…' : 'Tanya'}
-                  </button>
-                </form>
+              {!!segments.length && (
+                <div className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+                  <h3 className="font-semibold">Tanya rapat ini</h3>
+                  <p className="hint">
+                    {ai.profiles.text.provider === 'local'
+                      ? 'Cari kutipan dari transkrip di browser ini.'
+                      : 'Kamu bisa memeriksa kutipan sebelum mengirimnya.'}
+                  </p>
+                  <form
+                    className="flex flex-col gap-2 sm:flex-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      prepare('ask');
+                    }}
+                  >
+                    <div className="flex-1">
+                      <label htmlFor="private-question" className="sr-only">
+                        Pertanyaan
+                      </label>
+                      <input
+                        id="private-question"
+                        className={inputCls}
+                        value={question}
+                        onChange={(e) => setQuestion(e.target.value)}
+                        placeholder="Tanya apa saja tentang rapat ini…"
+                        autoComplete="off"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className={btnPrimary}
+                      disabled={!question.trim() || cloudBusy || !segments.length}
+                    >
+                      {cloudBusy ? 'Menjawab…' : 'Tanya'}
+                    </button>
+                  </form>
 
-                {localAnswer ? (
-                  <div
-                    className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800"
-                    aria-live="polite"
-                  >
-                    {localAnswer.found ? (
-                      <>
-                        <p className="font-medium">Dari transkrip di perangkat ini:</p>
-                        <ul className="mt-2 space-y-2">
-                          {localAnswer.hits.map((h, i) => (
-                            <li key={i}>
-                              <button
-                                type="button"
-                                onClick={() => seek(h.start_ms)}
-                                className="font-mono text-xs font-medium text-teal-800 underline-offset-2 hover:underline dark:text-teal-200"
-                              >
-                                [{formatMs(h.start_ms)}]
-                              </button>{' '}
-                              {h.text}
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    ) : (
-                      <p>
-                        Tidak ditemukan di rapat atau dokumenmu. Coba ubah pertanyaan atau tambah
-                        konteks.
-                      </p>
-                    )}
-                  </div>
-                ) : null}
-                {cloudAnswer ? (
-                  <div
-                    className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800"
-                    aria-live="polite"
-                  >
-                    <Markdown text={cloudAnswer} />
-                  </div>
-                ) : null}
-                <p className="text-xs text-zinc-500">
-                  Jawaban AI bisa keliru. Periksa sitasi dan transkrip asli untuk hal penting.
-                </p>
-              </div>
+                  {localAnswer ? (
+                    <div
+                      className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800"
+                      aria-live="polite"
+                    >
+                      {localAnswer.found ? (
+                        <>
+                          <p className="font-medium">Dari transkrip di perangkat ini:</p>
+                          <ul className="mt-2 space-y-2">
+                            {localAnswer.hits.map((h, i) => (
+                              <li key={i}>
+                                <button
+                                  type="button"
+                                  onClick={() => seek(h.start_ms)}
+                                  className="font-mono text-xs font-medium text-teal-800 underline-offset-2 hover:underline dark:text-teal-200"
+                                >
+                                  [{formatMs(h.start_ms)}]
+                                </button>{' '}
+                                {h.text}
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      ) : (
+                        <p>
+                          Tidak ditemukan di rapat atau dokumenmu. Coba ubah pertanyaan atau tambah konteks.
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+                  {cloudAnswer ? (
+                    <div
+                      className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800"
+                      aria-live="polite"
+                    >
+                      <Markdown text={cloudAnswer} />
+                    </div>
+                  ) : null}
+                  <p className="text-xs text-zinc-500">
+                    Jawaban AI bisa keliru. Periksa sitasi dan transkrip asli untuk hal penting.
+                  </p>
+                </div>
+              )}
             </>
           )}
         </section>
+        <section className="panel private-history">
+          <h2>Riwayat di perangkat ini</h2>
+          {sessions === null && !loadError ? <Skeleton rows={2} /> : null}
+          {loadError ? <ErrorState error={loadError} onRetry={refresh} /> : null}
+          {sessions && sessions.length === 0 ? (
+            <p className="mt-2 text-sm text-zinc-500">Belum ada sesi privat. Rekaman akan muncul di sini.</p>
+          ) : null}
+          <ul className="mt-3 space-y-2">
+            {(sessions || []).map((s) => (
+              <li
+                key={s.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800"
+              >
+                <button
+                  type="button"
+                  disabled={recording || cloudBusy}
+                  onClick={() => {
+                    openSession(s);
+                    setMethod(s.audio ? 'file' : 'text');
+                    requestAnimationFrame(() => document.getElementById('note-heading')?.focus());
+                  }}
+                  className="min-w-0 text-left focus-visible:outline-2 focus-visible:outline-teal-600"
+                >
+                  <span className="block truncate font-medium">{s.title}</span>
+                  <span className="text-xs text-zinc-500">
+                    {formatDate(s.created_at)} · {s.segments.length} segmen
+                    {s.audio ? ' · ada audio' : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={recording || cloudBusy}
+                  onClick={() => setDeleting(s.id)}
+                  aria-label={`Hapus sesi ${s.title}`}
+                  className="shrink-0 rounded-lg px-2 py-1 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600 dark:text-red-300 dark:hover:bg-red-950"
+                >
+                  Hapus
+                </button>
+              </li>
+            ))}
+          </ul>
+          {sessions && sessions.length > 0 ? (
+            <button
+              type="button"
+              className="text-action mt-3 local-delete"
+              disabled={recording || cloudBusy}
+              onClick={() => setConfirmClear(true)}
+            >
+              Hapus semua data lokal
+            </button>
+          ) : null}
+        </section>
       </fieldset>
-      {me.data && <div className="row">
-        <Link href="/app/live" className="text-action">
-          Rekam di Cloud
-        </Link>
-        <Link href="/app/new" className="text-action">
-          Unggah ke Cloud
-        </Link>
-      </div>}
+      {me.data && !me.isError && (
+        <div className="row cloud-alternative">
+          <Link href="/app/live" className="text-action">
+            Rekam di cloud
+          </Link>
+          <Link href="/app/new" className="text-action">
+            Unggah ke cloud
+          </Link>
+        </div>
+      )}
       <ConfirmDialog
         open={!!deleting}
         title="Hapus sesi privat?"
@@ -913,13 +1099,25 @@ export default function PrivatePage() {
       />
       <ConfirmDialog
         open={!!pending}
-        title={'Kirim ke '+pending?.target+'?'}
-        body={<span>{pending?.task==='audio'?'Rekaman lengkap akan dikirim. Hasil ditambahkan ke transkrip di perangkat ini.':pending?.task==='summary'?'Seluruh transkrip dikirim untuk membuat ringkasan.':'Pertanyaan dan kutipan berikut akan dikirim.'}{' '}
-          {pending?.target==='AI Recaps'?'Memakai 1 permintaan AI Recaps.':'Biaya mengikuti akun penyedia yang kamu pilih.'}
-          {pending?.context&&<span className="block max-h-40 overflow-auto mt-3 whitespace-pre-wrap">{pending.context}</span>}</span>}
+        title={'Kirim ke ' + pending?.target + '?'}
+        body={
+          <span>
+            {pending?.task === 'audio'
+              ? 'Rekaman lengkap akan dikirim. Hasil ditambahkan ke transkrip di perangkat ini.'
+              : pending?.task === 'summary'
+                ? 'Seluruh transkrip dikirim untuk membuat ringkasan.'
+                : 'Pertanyaan dan kutipan berikut akan dikirim.'}{' '}
+            {pending?.target === 'AI Recaps'
+              ? 'Memakai 1 permintaan AI Recaps.'
+              : 'Biaya mengikuti akun penyedia yang kamu pilih.'}
+            {pending?.context && (
+              <span className="block max-h-40 overflow-auto mt-3 whitespace-pre-wrap">{pending.context}</span>
+            )}
+          </span>
+        }
         confirmLabel="Kirim dan proses"
         busy={cloudBusy}
-        onCancel={()=>setPending(null)}
+        onCancel={() => setPending(null)}
         onConfirm={processSelection}
       />
       <ConfirmDialog
