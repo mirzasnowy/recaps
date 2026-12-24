@@ -87,18 +87,23 @@ function ProfileEditor({
   const [testing, setTesting] = React.useState(false);
   const options = useOptions();
   const title = task === 'audio' ? 'Transkripsi rekaman' : 'Ringkasan dan tanya jawab';
+  const services = (Object.keys(providers) as Provider[]).filter(
+    (id) => !['local', 'recaps'].includes(id) && (task === 'text' || id === 'custom' || providers[id][3]),
+  );
   const custom = p.provider === 'custom' || p.provider === 'ollama';
   function edit(changes: Partial<Profile>) {
     setMessage('');
     update(task, { ...p, ...changes });
   }
   return (
-    <fieldset className="provider-editor" disabled={testing}>
+    <fieldset id={task === 'text' ? 'llm' : 'audio'} className="provider-editor" disabled={testing}>
       <legend className="sr-only">{title}</legend>
       <div className="provider-intro">
         <h3>{title}</h3>
         <p className="hint">
-          {task === 'audio' ? 'Ubah suara menjadi teks.' : 'Temukan poin penting dalam transkrip.'}
+          {task === 'audio'
+            ? 'Pilih Whisper dari OpenAI, Groq, atau server sendiri.'
+            : 'Pilih model bahasa (LLM) seperti GPT, Gemini, atau Claude.'}
         </p>
       </div>
       <div className="stack provider-fields">
@@ -108,13 +113,15 @@ function ProfileEditor({
           value={p.provider}
           onChange={(e) => edit(defaults(e.target.value as Provider, task))}
         >
-          {(Object.keys(providers) as Provider[])
-            .filter((id) => task === 'text' || ['local', 'custom'].includes(id) || providers[id][3])
-            .map((id) => (
-              <option value={id} key={id}>
-                {id === 'local' && task === 'audio' ? 'Tulis atau tempel teks' : providers[id][0]}
+          <option value="local">{task === 'audio' ? 'Tulis atau tempel teks' : 'Di perangkat'}</option>
+          {task === 'text' && <option value="recaps">AI Recaps · kuota akun</option>}
+          <optgroup label={task === 'audio' ? 'Kunci API sendiri (BYOK)' : 'Model bahasa sendiri (BYOK)'}>
+            {services.map((id) => (
+              <option key={id} value={id}>
+                {providers[id][0]}
               </option>
             ))}
+          </optgroup>
         </select>
         {p.provider === 'local' ? (
           <p className="hint">
@@ -213,7 +220,8 @@ export function DeviceAI({ ai, signedIn }: { ai: ReturnType<typeof useDeviceAI>;
       <header>
         <h2>Atur AI</h2>
         <p className="hint">
-          Pilihan tersimpan di browser ini. Kamu bisa memakai kunci API sendiri di semua paket.
+          Di Mode Privat, kamu bisa pakai kunci API sendiri (BYOK). Pilih layanan untuk suara dan teks secara
+          terpisah.
         </p>
       </header>
       <div className="provider-grid">

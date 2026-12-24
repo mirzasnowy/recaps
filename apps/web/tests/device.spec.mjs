@@ -21,7 +21,18 @@ test('guest can work without the API, confirm one provider and keep keys out of 
     };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     calls.push(req);
-    return route.fulfill({ headers, json: { choices: [{ message: { content: 'Poin rapat tersimpan.' } }] } });
+    return route.fulfill({
+      headers,
+      json: {
+        choices: [
+          {
+            message: {
+              content: calls.length === 1 ? 'Poin rapat tersimpan.' : 'Rapat membahas pesanan pelanggan.',
+            },
+          },
+        ],
+      },
+    });
   });
   await page.goto('/app');
   await expect(page.locator('.meeting-action')).toHaveCount(3);
@@ -30,7 +41,17 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   await page.getByRole('button', { name: 'Tambah segmen' }).click();
   await expect(page.getByText(/1 segmen/).first()).toBeVisible();
   await page.getByRole('link', { name: 'AI & salinan', exact: true }).click();
-  const form = page.locator('.provider-editor').last();
+  const form = page.locator('#llm');
+  await expect(form.getByRole('heading')).toHaveText('Ringkasan dan tanya jawab');
+  await expect(form.locator('optgroup option')).toHaveText([
+    'OpenAI',
+    'Groq',
+    'Google Gemini',
+    'Anthropic',
+    'OpenRouter',
+    'Ollama',
+    'Server lain (OpenAI-compatible)',
+  ]);
   await form.locator('select').selectOption('custom');
   await form.getByLabel('Alamat dasar API').fill('https://my-provider.example/v1');
   await form.getByLabel('Model', { exact: true }).fill('test-model');
@@ -44,6 +65,14 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   expect(calls).toHaveLength(1);
   expect(calls[0].postDataJSON().model).toBe('test-model');
   expect(calls[0].headers().authorization).toBe('Bearer test-only-value');
+  await page.getByLabel('Pertanyaan', { exact: true }).fill('Apa pesanan yang dibahas?');
+  await page.getByRole('button', { name: 'Tanya', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Rapat membahas pesanan.');
+  expect(calls).toHaveLength(1);
+  await page.getByRole('button', { name: 'Kirim dan proses' }).click();
+  await expect(page.getByText('Rapat membahas pesanan pelanggan.')).toBeVisible();
+  expect(calls[1].postDataJSON().messages.at(-1).content).toContain('Apa pesanan yang dibahas?');
+  expect(calls[1].url()).toBe('https://my-provider.example/v1/chat/completions');
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(
     'test-only-value',
   );
@@ -98,8 +127,8 @@ test('a phone can configure audio and review the destination before sending a lo
 test('missing local note offers a next step without hiding the rest of the workspace', async ({ page }) => {
   await page.route('**/api/v1/**', (route) => route.abort());
   await page.goto('/app/private?open=missing');
-  await expect(page.getByRole('alert')).toContainText('Coba buka di perangkat asal');
+  await expect(page.locator('main').getByRole('alert')).toContainText('Coba buka di perangkat asal');
   await page.getByRole('button', { name: 'Mulai dengan teks' }).click();
   await expect(page.locator('#manual-segment')).toBeEditable();
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
 });

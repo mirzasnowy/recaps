@@ -248,7 +248,7 @@
     gap: 14px;
   }
   .provider-intro p {
-    display: none;
+    font-size: 13px;
   }
 }
 @media (max-width: 760px) {
@@ -313,4 +313,8 @@
 }
 .settings-room .provider-editor {
   min-width: 0;
+}
+
+.provider-editor {
+  scroll-margin-top: 72px;
 }

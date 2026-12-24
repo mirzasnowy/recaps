@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
-import { destination, processText, transcribe } from '@/lib/device-ai';
+import { destination, processText, providers, transcribe } from '@/lib/device-ai';
 import { currentUser, downloadBlob } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
 import { formatDate, formatMs, formatTimer } from '@/lib/format';
@@ -764,7 +764,7 @@ export default function PrivatePage() {
                   {ai.profiles.audio.provider === 'local' ? (
                     <p className="hint mt-3">
                       Untuk transkripsi otomatis,{' '}
-                      <Link href={settings} className="underline">
+                      <Link href={settings + '#audio'} className="underline">
                         pilih penyedia audio
                       </Link>
                       .
@@ -938,7 +938,16 @@ export default function PrivatePage() {
 
               {!!segments.length && (
                 <div className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-                  <h3 className="font-semibold">Tanya rapat ini</h3>
+                  <div className="spread">
+                    <h3 className="font-semibold">Tanya rapat ini</h3>
+                    {!settingsBusy && (
+                      <Link className="hint underline" href={settings + '#llm'}>
+                        {ai.profiles.text.provider === 'local'
+                          ? 'Pakai LLM sendiri (BYOK)'
+                          : 'Model teks · ' + providers[ai.profiles.text.provider][0]}
+                      </Link>
+                    )}
+                  </div>
                   <p className="hint">
                     {ai.profiles.text.provider === 'local'
                       ? 'Cari kutipan dari transkrip di browser ini.'
