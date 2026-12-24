@@ -21,7 +21,13 @@ env:
   IMAGE_WEB: ghcr.io/mirzasnowy/recaps-web
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   build-push:
+    needs: verify
     name: Build & push image (GHCR)
     runs-on: ubuntu-latest
     outputs:
@@ -69,6 +75,13 @@ jobs:
             echo ""
             echo "Rollback: deploy ulang TAG sebelumnya (lihat docs/deployment.md)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: build-push
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
 
   check-deploy-secrets:
     name: Cek secrets deploy

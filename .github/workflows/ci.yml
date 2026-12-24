@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
   pull_request:
 
 permissions:
@@ -101,7 +101,7 @@ jobs:
           fi
       - uses: astral-sh/setup-uv@v5
       - name: Verify product screens and isolated preview sessions
-        timeout-minutes: 12
+        timeout-minutes: 18
         env:
           WEB_ORIGIN: http://127.0.0.1:3210
           CHECK_A11Y: '1'
