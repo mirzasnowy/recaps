@@ -226,3 +226,43 @@
 }
 
 .dark .workspace .segments button:is([aria-pressed=true],[aria-selected=true]),.dark .workspace .suggestions button:hover,.dark .workspace .ask button[aria-pressed=true]{background:white;color:#181818}
+
+/* A short game of catch above the account. The sidebar remains usable on short screens. */
+.rail-play {
+  width:164px;height:90px;justify-self:center;display:flex;
+  justify-content:space-between;align-items:end;position:relative;pointer-events:none;
+  background:radial-gradient(ellipse 30px 4px at 30px 84px,#7773,transparent),
+             radial-gradient(ellipse 30px 4px at 134px 84px,#7773,transparent);
+}
+.rail-play .friend {width:60px;height:60px;transform-origin:50% 90%}
+.play-ball {
+  position:absolute;top:33px;left:46px;width:14px;height:14px;border-radius:50%;
+  background:radial-gradient(circle at 32% 24%,#fffae3,#ffcf80 47%,#d68347 96%);
+}
+@media (max-height:775px) {
+  .workspace .rail{gap:16px;padding-top:14px}
+  .rail nav a:nth-child(6){margin-top:10px}
+  .rail-play{height:66px;margin-top:-14px;background:none;scale:.84;transform-origin:bottom}
+}
+@media (max-height:685px) {.rail-play{display:none}}
+@media (prefers-reduced-motion:no-preference) {
+  .rail-play .friend {animation:play-catch 2.4s ease-in-out 2}
+  .rail-play .friend:last-child {animation-delay:-1.2s}
+  .play-ball {animation:play-pass 2.4s linear 2}
+}
+@keyframes play-catch {
+  0%,22%,100% {transform:none}
+  6% {transform:scaleY(.93)}
+  13% {transform:translateY(-7px) rotate(6deg)}
+}
+@keyframes play-pass {
+  0%,7%,100% {transform:translate(0,0)}
+  17% {transform:translate(14px,-21px)}
+  27% {transform:translate(36px,-29px)}
+  37% {transform:translate(58px,-21px)}
+  47%,57% {transform:translate(72px,0)}
+  67% {transform:translate(58px,-21px)}
+  77% {transform:translate(36px,-29px)}
+  87% {transform:translate(14px,-21px)}
+  97% {transform:translate(0,0)}
+}

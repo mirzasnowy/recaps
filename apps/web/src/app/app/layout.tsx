@@ -1,4 +1,5 @@
 'use client';
+import { Friend } from '@/components/Cast';
 import { DeviceAIProvider } from '@/components/DeviceAI';
 import React from 'react';
 import Link from 'next/link';
@@ -48,13 +49,17 @@ function Workspace({ children }: { children: React.ReactNode }) {
     qc = useQueryClient();
   const options = useOptions();
   const [focus, setFocus] = React.useState(false);
-  const tab = useSearchParams().get('tab');
-  const local = path === '/app/private' || (path === '/app/settings' && (tab === 'ai' || tab === 'cloud')) || path === '/app';
+  const params = useSearchParams();
+  const tab = params.get('tab');
+  const local =
+    path === '/app/private' ||
+    (path === '/app/settings' && (tab === 'ai' || tab === 'cloud')) ||
+    path === '/app';
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
   const usage = useQuery({
     queryKey: ['usage'],
     queryFn: () => apiFetch<Usage>('/usage'),
-    enabled: !!me.data && path !== '/app/private',
+    enabled: !!me.data && !me.isError,
   });
   const [signing, setSigning] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -98,13 +103,27 @@ function Workspace({ children }: { children: React.ReactNode }) {
   const user = me.isError ? undefined : me.data,
     u = usage.data;
   const isSample = options.data?.preview && user?.email.endsWith('@recaps.invalid');
-  const links = user ? navigation : [
-    navigation[0],
-    { ...navigation[1], href: '/app/private?start=record' },
-    { ...navigation[2], href: '/app/private?start=file', name: 'Buka rekaman', short: 'Buka' },
-    navigation[4],
-    { href: '/app/settings?tab=ai', name: 'Atur AI', short: 'Atur AI', icon: Settings },
-  ];
+  const links = user
+    ? navigation.map((n) =>
+        n.href === '/app/live'
+          ? { ...n, name: 'Rekam di cloud' }
+          : n.href === '/app/new'
+            ? { ...n, name: 'Unggah ke cloud' }
+            : n,
+      )
+    : [
+        navigation[0],
+        { ...navigation[1], href: '/app/private?start=record' },
+        { ...navigation[2], href: '/app/private?start=file', name: 'Buka rekaman', short: 'Buka' },
+        navigation[4],
+        { href: '/app/settings?tab=ai', name: 'Atur AI', short: 'Atur AI', icon: Settings },
+      ];
+  const activeHref =
+    !user && path === '/app/settings'
+      ? '/app/settings?tab=ai'
+      : !user && path === '/app/private' && ['record', 'file'].includes(params.get('start') || '')
+        ? path + '?start=' + params.get('start')
+        : current?.href || '/app';
   const sidebar = (
     <>
       <div className="spread">
@@ -122,7 +141,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
           <Link
             key={href}
             href={href}
-            aria-current={(current?.href || '/app') === href ? 'page' : undefined}
+            aria-current={activeHref === href ? 'page' : undefined}
             onClick={() => menu.current?.close()}
           >
             <Icon />
@@ -131,6 +150,11 @@ function Workspace({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
       <div className="rail-base">
+        <div className="rail-play" aria-hidden="true">
+          <Friend index={1} size={60} />
+          <span className="play-ball" />
+          <Friend index={2} size={60} />
+        </div>
         {user && u && (
           <Link href="/app/usage" className="balance">
             <span className="spread">
@@ -201,7 +225,11 @@ function Workspace({ children }: { children: React.ReactNode }) {
             )}
           </span>
           <div className="row">
-            <Link href={user ? '/app/settings' : '/app/settings?tab=ai'} className="icon-button mobile-only" aria-label={user ? 'Pengaturan' : 'Atur AI'}>
+            <Link
+              href={user ? '/app/settings' : '/app/settings?tab=ai'}
+              className="icon-button mobile-only"
+              aria-label={user ? 'Pengaturan' : 'Atur AI'}
+            >
               <Settings />
             </Link>
             <WorkspaceControls
@@ -213,13 +241,15 @@ function Workspace({ children }: { children: React.ReactNode }) {
             <ThemeToggle />
           </div>
         </div>
-        <DeviceAIProvider key={user?.id || 'guest'}><main key={path} id="konten" tabIndex={-1} className="desk">
-          {error && <Alert kind="error">{error}</Alert>}
-          {user && !user.email_verified && options.data?.mail && (
-            <Alert kind="warn">Verifikasi emailmu melalui tautan yang kami kirim ke kotak masuk.</Alert>
-          )}
-          {children}
-        </main></DeviceAIProvider>
+        <DeviceAIProvider account={me.isPending ? undefined : user?.id || null}>
+          <main key={path} id="konten" tabIndex={-1} className="desk">
+            {error && <Alert kind="error">{error}</Alert>}
+            {user && !user.email_verified && options.data?.mail && (
+              <Alert kind="warn">Verifikasi emailmu melalui tautan yang kami kirim ke kotak masuk.</Alert>
+            )}
+            {children}
+          </main>
+        </DeviceAIProvider>
         <footer className="app-footer row no-print">
           <Link href="/privacy">Privasi</Link>
           <Link href="/terms">Syarat layanan</Link>
@@ -230,11 +260,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
         {links
           .filter((n) => n.short)
           .map(({ icon: Icon, short, href }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={(current?.href || '/app') === href ? 'page' : undefined}
-            >
+            <Link key={href} href={href} aria-current={activeHref === href ? 'page' : undefined}>
               <Icon />
               {short}
             </Link>
