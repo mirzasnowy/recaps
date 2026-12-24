@@ -1,5 +1,6 @@
 'use client';
-import { RoomHeading, FileFan } from '@/components/RoomHeading';
+import { Friend } from '@/components/Cast';
+import { RoomHeading } from '@/components/RoomHeading';
 
 import React from 'react';
 import { Upload, FileAudio, Check, X, LockKeyhole } from 'lucide-react';
@@ -255,7 +256,11 @@ function UploadForm() {
               </>
             ) : (
               <>
-                <FileFan audio />
+                <span className="guide-cast" aria-hidden="true">
+                  <Friend index={0} size={82} />
+                  <Friend index={1} size={82} />
+                  <Friend index={2} size={82} />
+                </span>
                 <strong>{dragOver ? 'Lepaskan untuk memilih' : 'Tarik rekaman ke sini'}</strong>
                 <span id="audio-formats">MP3, M4A, WAV, MP4, WebM · Maks. 500 MB</span>
                 <span className={btnPrimary}>

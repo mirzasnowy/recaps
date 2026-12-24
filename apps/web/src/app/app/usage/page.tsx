@@ -1,4 +1,5 @@
 'use client';
+import { RoomHeading } from '@/components/RoomHeading';
 
 import React from 'react';
 import { Check } from 'lucide-react';
@@ -49,10 +50,7 @@ export default function UsagePage() {
 
   return (
     <div className="stack room usage-room">
-      <div>
-        <h1>Pemakaian &amp; paket</h1>
-        <p className="muted mt-2">Kuota bulanan diperbarui setiap tanggal 1 pukul 00.00 UTC.</p>
-      </div>
+      <RoomHeading room="usage" title="Pemakaian &amp; paket" description="Kuota bulanan diperbarui setiap tanggal 1 pukul 00.00 UTC." />
       {u ? <QuotaBanner usage={u} /> : null}
       {usage.isPending ? <Skeleton rows={4} /> : null}
       {usage.isError ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} /> : null}

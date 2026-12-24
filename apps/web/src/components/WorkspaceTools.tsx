@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import type { Meeting } from '@/lib/types';
 import { apiFetch } from '@/lib/api';
-import { Friend } from './Cast';
 
 type Item = { href: string; name: string; icon: LucideIcon };
 export function WorkspaceControls({
@@ -152,32 +151,5 @@ export function WorkspaceControls({
         </div>
       </dialog>
     </>
-  );
-}
-
-export function SectionArt({ path }: { path: string }) {
-  if (path !== '/app/settings') return null;
-  return (
-    <div className="section-art" aria-hidden="true">
-      <svg viewBox="0 0 196 46" fill="none">
-        {Array.from({ length: 37 }, (_, i) => {
-          const height =
-            4 + Math.round(38 * Math.abs(Math.sin(i * 0.47)) * Math.sin((i / 37) * Math.PI) ** 2);
-          return (
-            <rect
-              x={i * 5.3}
-              y={23 - height / 2}
-              width={3}
-              height={height}
-              rx={1.5}
-              fill="currentColor"
-              key={i}
-              style={{ animationDelay: i * 22 + 'ms' }}
-            />
-          );
-        })}
-      </svg>
-      <Friend index={0} size={74} />
-    </div>
   );
 }

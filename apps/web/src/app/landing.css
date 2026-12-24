@@ -168,6 +168,8 @@
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  /* Stop rendering below the spill, even when the demo grows taller. */
+  max-height: calc(var(--rim-y) + min(420px, 43vw));
   /* Leave the navigation quiet. The beam regains its brightness below the header. */
   mask-image: linear-gradient(#0002, #0004 var(--header), #000 180px);
 }
@@ -189,6 +191,7 @@
 .hero-stage .intro,
 .preview-wrap { position: relative; z-index: 1; }
 .preview-wrap {
+  scroll-margin-top:calc(var(--header) + 14px);
   margin-inline: auto;
   width: min(1182px, 77%);
   display:grid;
@@ -252,7 +255,7 @@
 @media (max-width: 760px){.hero-stage{--header:61px}}
 @media (prefers-reduced-motion: no-preference) {
   .preview-wrap {animation: illuminate .5s .9s ease both}
-  .preview-wrap:focus-within {animation:none}
+  .preview-wrap:focus-within {opacity:1 !important}
   .lead > * {
     animation: unveil 0.65s var(--ease) backwards;
   }

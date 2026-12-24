@@ -1,0 +1,46 @@
+.pixel-scene {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  width: 128px;
+  max-width: 100%;
+}
+.pixel-item,
+.pixel-glint,
+.pixel-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pixel-scene .pixel-item {
+    animation: pixel-arrive 0.46s steps(6) backwards;
+  }
+  .pixel-scene .pixel-glint {
+    animation: pixel-twinkle 1.6s steps(4) 0.22s 2;
+  }
+  .pixel-bar {
+    animation: pixel-level 0.72s steps(5) 4 alternate;
+  }
+}
+@keyframes pixel-arrive {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+}
+@keyframes pixel-twinkle {
+  50% {
+    opacity: 0.24;
+  }
+}
+@keyframes pixel-level {
+  0% {
+    transform: scaleY(0.28);
+  }
+  45% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.55);
+  }
+}

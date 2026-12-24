@@ -1,5 +1,6 @@
 'use client';
-import { RoomHeading, FileFan } from '@/components/RoomHeading';
+import { Friend } from '@/components/Cast';
+import { RoomHeading } from '@/components/RoomHeading';
 
 import { Files, Upload, Trash2 } from 'lucide-react';
 import React from 'react';
@@ -155,7 +156,7 @@ export default function KbPage() {
                   onClick={() => fileRef.current?.click()}
                   disabled={uploadPct !== null}
                 >
-                  <FileFan />
+                  <Friend index={2} size={96} />
                   <strong className="row">
                     <Upload size={17} />
                     Pilih dokumen

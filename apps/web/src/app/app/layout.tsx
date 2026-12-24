@@ -20,7 +20,7 @@ import { currentUser, apiFetch } from '@/lib/api';
 import { isUnauthorized, messageForError } from '@/lib/errors';
 import type { Usage } from '@/lib/types';
 import { useOptions } from '@/components/Access';
-import { WorkspaceControls, SectionArt } from '@/components/WorkspaceTools';
+import { WorkspaceControls } from '@/components/WorkspaceTools';
 import { Logo, ThemeToggle } from '@/components/chrome';
 import { Alert, ErrorState, Spinner } from '@/components/ui';
 
@@ -216,7 +216,6 @@ function Workspace({ children }: { children: React.ReactNode }) {
           {user && !user.email_verified && options.data?.mail && (
             <Alert kind="warn">Verifikasi emailmu melalui tautan yang kami kirim ke kotak masuk.</Alert>
           )}
-          <SectionArt path={path} />
           {children}
         </main>
         <footer className="app-footer row no-print">

@@ -72,24 +72,9 @@
   animation-delay: 0.09s;
 }
 .plan-pass[data-plan='enterprise'] {
-  --print: #fff4ee;
-  --pass: #302331;
+  --pass: #ffdfc8;
+  --print: #402336;
   animation-delay: 0.18s;
-}
-.plan-pass[data-plan='enterprise'] header {
-  background:
-    radial-gradient(ellipse at 90% 52%, #a35d63, transparent 55%),
-    linear-gradient(125deg, #241f32, var(--pass) 58%, #683e57);
-}
-.plan-pass[data-plan='enterprise'] header::after {
-  border-color: #ffc9ae80;
-}
-.plan-pass[data-plan='enterprise'] header strong {
-  color: #ffdcc9;
-}
-.plan-pass[data-plan='enterprise'] .ticket-art svg {
-  opacity: 0.36;
-  color: #ffe1c4;
 }
 .plan-pass header {
   position: relative;
@@ -137,30 +122,52 @@
   align-items: center;
   justify-content: center;
 }
-.ticket-art svg {
+.ticket-trail {
   position: absolute;
-  width: 100%;
-  opacity: 0.16;
-  height: 100%;
-  mask-image: linear-gradient(90deg, transparent, #000 45%);
+  inset: 0 0 2px auto;
+  height: calc(100% - 2px);
+  width: 132%;
+  max-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 42%);
+}
+.ticket-mascot {
+  position: relative;
+  width: 68%;
+  max-width: 87px;
 }
 .ticket-art .friend {
-  width: 69%;
   height: auto;
-  rotate: 7deg;
   filter: drop-shadow(2px 6px 5px #251b5021);
-  transition: transform 0.54s var(--spring);
 }
-.ticket-art .friend:first-of-type:not(:last-child) {
+.ticket-mascot .friend {
+  width: 100%;
+}
+.ticket-art > .friend {
   width: 38%;
-  rotate: -10deg;
-  margin: 23% -12% 0 0;
+  margin: 24% -9% 0 0;
 }
-.plan-pass:is(:hover, :focus-within) .friend {
-  transform: translateY(-5%) rotate(-9deg);
+.ticket-crown {
+  position: absolute;
+  width: 37%;
+  top: -8%;
+  left: 31.5%;
+  filter: drop-shadow(0 2px 0 #9b543328);
 }
-.plan-pass:is(:hover, :focus-within) .friend:not(:last-child) {
-  transform: translateY(-16%) rotate(15deg);
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-mascot,
+  .ticket-crown,
+  .ticket-art > .friend {
+    transition: transform 0.44s var(--spring);
+  }
+  .plan-pass:is(:hover, :focus-within) .ticket-mascot {
+    transform: translateY(-6%);
+  }
+  .plan-pass:is(:hover, :focus-within) .ticket-crown {
+    transform: translateY(-16%);
+  }
+  .plan-pass:is(:hover, :focus-within) .ticket-art > .friend {
+    transform: translate(-8%, -12%);
+  }
 }
 .plan-pass ul {
   display: grid;

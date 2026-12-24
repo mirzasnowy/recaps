@@ -1,4 +1,5 @@
 'use client';
+import { RoomHeading } from '@/components/RoomHeading';
 
 import React from 'react';
 import { UserRound, HardDrive, Puzzle, Database, Smartphone } from 'lucide-react';
@@ -206,9 +207,7 @@ export default function SettingsPage() {
 
   return (
     <div className="stack room">
-      <header>
-        <h1>Pengaturan</h1>
-      </header>
+      <RoomHeading room="settings" title="Pengaturan" />
       <div className="prefs">
         <nav aria-label="Bagian pengaturan">
           {['Akun', 'Penyimpanan', 'Ekstensi', 'Data saya'].map((label, i) => (

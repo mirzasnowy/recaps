@@ -52,15 +52,16 @@
 .recent-note{min-height:146px;padding:20px;display:flex;align-items:center;border-radius:22px;background:#d8b7fb;color:#21122d;gap:15px;transition:transform .45s var(--spring)}
 .recent-note small,.recent-note strong{display:block;font-size:13px}
 .recent-note strong{font-weight:560;font-size:20px;letter-spacing:-.04em;line-height:1.25;margin:8px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.recent-note svg{margin:2px 0 auto auto}
+.recent-note .lucide{margin:2px 0 auto auto}
 .recent-note .friend{width:27%;height:auto;transition:transform .5s var(--spring)}
 .recent-note:hover{transform:translateY(-3px)}
-.recent-note:hover .friend{transform:rotate(-9deg) scale(1.1)}
+.recent-note:hover .friend{transform:translateY(-4px) scale(1.07)}
 .library .filters{margin:22px 0 14px;display:grid;grid-template-columns:1fr 170px 160px;gap:10px}
 .search{position:relative}
 .search .field{padding-left:43px}
 .search svg{position:absolute;left:15px;top:13px;width:19px;height:19px;color:var(--secondary)}
 .first-use{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;min-height:305px;padding:30px 5%;gap:10px}
+.empty .pixel-scene{width:76px}
 .first-use p{color:var(--secondary);font-size:14px;max-width:39ch}
 .records li,.records a{display:flex;gap:16px;align-items:center}
 .records li{padding:10px 0;border-bottom:1px solid var(--line);animation:arrive .42s var(--ease) backwards}

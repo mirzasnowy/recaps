@@ -3,7 +3,8 @@
 import React from 'react';
 import { messageForError } from '@/lib/errors';
 
-import { AudioLines, CircleAlert, CheckCircle2, Info, ShieldAlert } from 'lucide-react';
+import { PixelScene } from './PixelArt';
+import { CircleAlert, CheckCircle2, Info, ShieldAlert } from 'lucide-react';
 export const btnPrimary = 'button primary';
 export const btnSecondary = 'button secondary';
 export const btnDanger = 'button danger';
@@ -95,7 +96,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return (
     <div className="empty">
-      <AudioLines size={34} />
+      <PixelScene item="live" />
       <div>{children}</div>
     </div>
   );

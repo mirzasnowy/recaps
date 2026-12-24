@@ -27,6 +27,7 @@ export function HeroLaser({ children, demo }: { children: ReactNode; demo: React
   const chosen = useRef<string | null>(null);
   const [color, setColor] = useState('');
   const [axis, setAxis] = useState(0);
+  const [resolution, setResolution] = useState(1);
   const [dark, setDark] = useState(true);
   const [reduce, setReduce] = useState(false);
   const [fallback, setFallback] = useState(false);
@@ -37,6 +38,8 @@ export function HeroLaser({ children, demo }: { children: ReactNode; demo: React
     const frame = surface.current!;
     chosen.current ??= nextColor();
     setColor(chosen.current);
+    // Keep CPU-rendered browsers responsive when a large canvas is visible.
+    setResolution(navigator.hardwareConcurrency <= 4 ? 0.48 : 1);
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const theme = () => setDark(document.documentElement.classList.contains('dark'));
     const preference = () => setReduce(motion.matches);
@@ -103,7 +106,7 @@ export function HeroLaser({ children, demo }: { children: ReactNode; demo: React
             pulse={0.94}
             speed={1.05}
             mouseInteraction={false}
-            dpr={1}
+            dpr={resolution}
           />
         )}
       </div>

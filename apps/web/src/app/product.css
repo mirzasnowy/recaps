@@ -404,13 +404,8 @@
   pointer-events: none;
   inset: 0;
   z-index: -1;
-  background: repeating-radial-gradient(
-    ellipse 82% 81% at -13% 152%,
-    transparent 0 9px,
-    #fff7 10px,
-    transparent 11px 16px
-  );
-  mask-image: linear-gradient(25deg, #000, transparent 69%);
+  background:conic-gradient(#fff8 25%, transparent 0) 0 0/10px 10px;
+  mask-image:radial-gradient(ellipse 70% 88% at 0% 100%,black,transparent);
   transition: transform 0.9s var(--ease);
 }
 .recent-note:hover:after {
@@ -436,45 +431,6 @@
 .workspace .records .remove:hover {
   background: var(--rose);
   color: var(--error);
-}
-.workspace .section-art {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  position: relative;
-  justify-content: end;
-  width: 21%;
-  max-width: 220px;
-  height: 0;
-  transform: translateY(32px);
-  color: var(--accent);
-  pointer-events: none;
-}
-.section-art svg {
-  width: 100%;
-  opacity: 0.56;
-}
-.section-art rect {
-  transform-origin: center;
-  transform-box: fill-box;
-  animation: voice-intro 1s var(--spring) backwards;
-}
-.section-art img {
-  position: absolute;
-  right: 21%;
-  animation: scene-pop 0.8s var(--spring) both;
-  filter: drop-shadow(1px 6px 6px #0002);
-}
-@keyframes voice-intro {
-  0% {
-    transform: scaleY(0.05);
-  }
-  65% {
-    transform: scaleY(1.42);
-  }
-}
-.workspace .section-art + .room > :first-child {
-  padding-right: min(24%, 240px);
 }
 .workspace .quick-trigger {
   display: inline-flex;
@@ -602,21 +558,8 @@
   .workspace .topline > .row:last-child {
     gap: 0;
   }
-  .workspace .section-art {
-    max-width: 100px;
-  }
-  .section-art img {
-    width: 57px;
-    height: auto;
-  }
 }
 @media (max-width: 760px) {
-  .workspace .section-art {
-    display: none;
-  }
-  .workspace .section-art + .room > :first-child {
-    padding-right: 0;
-  }
   .workspace .topline > .row:nth-child(2) {
     flex: 1;
   }
@@ -635,7 +578,7 @@
   }
 }
 @media print {
-  .section-art,
+  .pixel-scene,
   .entry-scene,
   .workspace .preview-note {
     display: none !important;

@@ -54,15 +54,18 @@ server first so that two Next.js processes never write to the same `.next`.
 - [x] Simplified live setup to one form with a small Mira illustration. The
   recording consent checkbox remains required. The active transcript and
   Q&A retain the full workspace width. Live, upload, references and private
-  sessions share a compact heading with a different cast member and illustration
-  per task. Selecting a valid recording reveals the title, language and
+  sessions share a compact heading with task-specific pixel art. Use the same
+  non-pixel WebP mascots as the landing page throughout the workspace and
+  plan tickets. Keep Mira, Bima and Oka in that order in the upload area.
+  Selecting a valid recording reveals the title, language and
   reference controls. Users can replace the recording or clear the selection
   before any upload begins.
 - [x] Added public `/pricing` from the folding ticket and reused the plan
   comparison in `/app/usage`. The Plus amount is an illustrative monthly
   price. Only show sandbox checkout when the server advertises billing.
   The third ticket previews the Enterprise roadmap from ADR 008 in both
-  views. Enterprise has no assigned price, checkout or active entitlements.
+  views. All tickets share the pastel layout, with a pixel trail behind the
+  mascots. Enterprise has no assigned price, checkout or active entitlements.
   There is no credit wallet or production payment flow in this revision.
 - [x] Reworked sign-in and registration into one minimal layout. Mira and Bima
   appear with small audio meters that react to typing. Removed the pinned

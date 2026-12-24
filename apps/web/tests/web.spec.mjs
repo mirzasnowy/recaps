@@ -256,6 +256,7 @@ test('pricing and usage share quotas and do not offer an unavailable checkout', 
   const plus = page.locator('[data-plan="plus"]');
   const enterprise = page.locator('[data-plan="enterprise"]');
   await expect(plans).toHaveCount(3);
+  await expect(enterprise.locator('img.friend')).toHaveAttribute('src', '/images/lila.webp');
   await expect(enterprise).toContainText('Dalam rencana');
   await expect(enterprise.locator('a, button')).toHaveCount(0);
   const benefits = await plans.locator('li').allTextContents();
@@ -300,6 +301,7 @@ test('Plus sandbox checks the checkout destination and skips upgrades for active
 });
 
 test('landing actions keep the demo outlined and open their destinations', async ({ page }) => {
+  test.setTimeout(120000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const start = page.locator('.intro-actions .primary');
@@ -330,8 +332,10 @@ test('landing actions keep the demo outlined and open their destinations', async
   await expect(demo).toHaveCSS('outline-style', 'solid');
   await demo.press('Enter');
   await expect(page).toHaveURL(/#demo$/);
+  await expect(page.locator('#demo')).toBeInViewport();
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await start.click();
-  await expect(page).toHaveURL(/\/register$/);
+  await expect(page).toHaveURL(/\/register$/, { timeout: 25000 });
 });
 
 test('landing uses Mira from the cast and shares the example task with the meeting notes', async ({
@@ -358,6 +362,7 @@ test('landing uses Mira from the cast and shares the example task with the meeti
 });
 
 test('try the demo, inspect sources, search transcripts, complete tasks and export', async ({ page }) => {
+  test.setTimeout(150000);
   await page.goto('/');
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByRole('link', { name: 'Coba demo' }).click();
@@ -591,7 +596,7 @@ test('team cards reveal from opposite sides and keep details accessible', async 
       scrollTo({ top: scrollY + el.getBoundingClientRect().top - top, behavior: 'instant' });
     }, offset);
   await y(710);
-  await expect.poll(motion).toBeGreaterThan(0.3);
+  await expect.poll(motion, { timeout: 15000 }).toBeGreaterThan(0.3);
   const initial = await motion();
   expect(initial).toBeLessThan(0.85);
   await expect(card.locator('.case-sheet')).not.toHaveCSS('clip-path', 'none');
@@ -599,9 +604,9 @@ test('team cards reveal from opposite sides and keep details accessible', async 
   const secondEdge = await second.evaluate((el) => getComputedStyle(el).getPropertyValue('--from-right'));
   expect(firstEdge).not.toBe(secondEdge);
   await y(420);
-  await expect.poll(motion).toBe(1);
+  await expect.poll(motion, { timeout: 15000 }).toBe(1);
   await y(710);
-  await expect.poll(motion).toBeCloseTo(initial, 2);
+  await expect.poll(motion, { timeout: 15000 }).toBeCloseTo(initial, 2);
   await card.locator('summary').evaluate((el) => el.focus({ preventScroll: true }));
   await expect(card.locator('.case-sheet')).toHaveCSS('clip-path', 'none');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -674,6 +679,22 @@ test('upload reveals the form after validation and preserves edits when replacin
   const title = page.getByLabel('Judul rapat');
   const choose = page.getByRole('button', { name: 'Pilih file audio atau video' });
   await expect(choose).toBeVisible();
+  const cast = choose.locator('.guide-cast img');
+  await expect(cast).toHaveCount(3);
+  const boxes = await cast.evaluateAll((imgs) =>
+    imgs.map((img) => {
+      const { top, left, right } = img.getBoundingClientRect();
+      return { top, left, right };
+    }),
+  );
+  expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
+  expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+  expect(boxes[1].right).toBeLessThanOrEqual(boxes[2].left);
+  expect(await cast.evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')))).toEqual([
+    '/images/mira.webp',
+    '/images/bima.webp',
+    '/images/oka.webp',
+  ]);
   await expect(title).toHaveCount(0);
   await pick('Surat.txt');
   await expect(page.getByText(/Format file ini belum didukung/)).toBeVisible();

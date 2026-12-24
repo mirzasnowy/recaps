@@ -1,6 +1,7 @@
 'use client';
+import { Friend } from '@/components/Cast';
 import { RoomHeading } from '@/components/RoomHeading';
-import { FileAudio, Mic, PenLine, LockKeyhole } from 'lucide-react';
+import { FileAudio, Mic, PenLine } from 'lucide-react';
 
 import React from 'react';
 import Link from 'next/link';
@@ -608,7 +609,7 @@ export default function PrivatePage() {
           <h2 className="font-semibold">{current ? current.title : 'Transkrip'}</h2>
           {!current ? (
             <div className="first-use">
-              <div aria-hidden="true" className="local-sheet"><LockKeyhole /></div>
+              <Friend index={3} size={85} />
               <h3>Catatan di perangkat ini</h3>
               <p>Mulai sesi baru atau pilih sesi tersimpan untuk membaca transkrip dan bertanya.</p>
             </div>
