@@ -7,7 +7,7 @@
      diambil halaman Upload dan dihapus.
    Update: SW baru menunggu; halaman menampilkan toast dan mengirim
    pesan SKIP_WAITING saat pengguna memilih muat ulang. */
-const VERSION = 'v10';
+const VERSION = 'v11';
 const SHELL_CACHE = `recaps-shell-${VERSION}`;
 const STATIC_CACHE = `recaps-static-${VERSION}`;
 const IMAGE_CACHE = `recaps-images-${VERSION}`;
@@ -69,6 +69,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (request.method !== 'GET') return;
+  if (url.pathname.startsWith('/whisper-core/')) return;
   if (url.pathname.startsWith('/api/')) return; // data pribadi: selalu jaringan
   if (url.searchParams.has('token') || url.searchParams.has('reset_token') ||
       url.searchParams.has('verify_token')) return;
