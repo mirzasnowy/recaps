@@ -21,6 +21,7 @@ from app.deps import (
 from app.errors import ApiError, rate_limited
 from app.models import (
     ApiToken,
+    CloudNote,
     Consent,
     DocChunk,
     Document,
@@ -77,6 +78,8 @@ def _collect_storage_keys(db: Session, user_id) -> list[str]:
         for d in db.execute(select(Document).where(Document.user_id == user_id)).scalars()
         if d.file_key
     ]
+    keys += [k for k in db.scalars(select(CloudNote.audio_key).where(
+        CloudNote.user_id == user_id)) if k]
     return keys
 
 
@@ -84,7 +87,7 @@ def _delete_user_data(db: Session, user: User) -> None:
     # Objek storage dulu, baru baris database (Bagian 6).
     for key in _collect_storage_keys(db, user.id):
         storage.delete_object(key)
-    for model in (QaLog, Consent, UsageEvent, Document, Meeting, ApiToken):
+    for model in (CloudNote, QaLog, Consent, UsageEvent, Document, Meeting, ApiToken):
         db.execute(delete(model).where(model.user_id == user.id))
     db.commit()
 
@@ -191,6 +194,11 @@ def export_me(user: User = Depends(get_current_user), db: Session = Depends(get_
         "exported_at": iso(datetime.now(UTC)),
         "user": user_out(user),
         "meetings": meeting_items,
+        "saved_notes": [
+            {"id": str(note.id), "title": note.title, **note.content,
+             "audio_bytes": note.audio_bytes}
+            for note in db.scalars(select(CloudNote).where(CloudNote.user_id == user.id))
+        ],
         "documents": document_items,
         "qa_logs": [
             {
@@ -324,12 +332,7 @@ def get_usage(user: User = Depends(get_current_user), db: Session = Depends(get_
             )
         ).scalar_one()
     )
-    asks_today = db.execute(
-        select(func.count(QaLog.id)).where(
-            QaLog.user_id == user.id,
-            QaLog.created_at >= quota.day_start_utc(),
-        )
-    ).scalar_one()
+    asks_today = quota.requests_used(db, user)
     doc_count, doc_bytes = db.execute(
         select(func.count(Document.id), func.coalesce(func.sum(Document.bytes), 0)).where(
             Document.user_id == user.id
@@ -338,6 +341,8 @@ def get_usage(user: User = Depends(get_current_user), db: Session = Depends(get_
     return {
         "plan": user.plan,
         "period_start": iso(month_start),
+        "introductory": quota.introductory(db, user),
+        "verification_required": quota.needs_verification(user),
         "minutes_used": round(quota.minutes_used(db, user.id), 2),
         "minutes_limit": plan["minutes_per_month"],
         "max_meeting_minutes": plan["max_meeting_minutes"],

@@ -23,7 +23,7 @@ from app.errors import ApiError, not_found
 from app.jobs.common import rebuild_chunks_from_segments
 from app.models import Meeting, Summary, TranscriptSegment, User
 from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
-from app.services import storage
+from app.services import quota, storage
 from app.services.queue import enqueue
 
 router = APIRouter(prefix="/api/v1/meetings", tags=["meetings"])
@@ -40,6 +40,7 @@ def create_meeting(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    quota.verify_ai(user)
     meeting = Meeting(
         user_id=user.id,
         title=payload.title or "Rapat tanpa judul",

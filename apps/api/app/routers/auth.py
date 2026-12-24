@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.deps import client_ip, get_current_user, user_out
 from app.errors import ApiError, rate_limited
-from app.models import ApiToken, Consent, EmailToken, SessionRow, User
+from app.models import ApiToken, Consent, EmailToken, PlanMeter, SessionRow, User
 from app.schemas import (
     ChangePasswordIn,
     ForgotPasswordIn,
@@ -106,13 +106,15 @@ def register(
     ).scalar_one_or_none()
     if existing is not None:
         raise ApiError(409, "email_taken", "Email sudah terdaftar.")
-    user = User(email=payload.email, password_hash=hash_password(payload.password))
+    user = User(email=payload.email, password_hash=hash_password(payload.password),
+                default_mode="private")
     db.add(user)
     try:
         db.flush()
     except IntegrityError as exc:
         db.rollback()
         raise ApiError(409, "email_taken", "Email sudah terdaftar.") from exc
+    db.add(PlanMeter(user_id=user.id))
     if payload.accept_terms:
         db.add(Consent(user_id=user.id, kind="terms", version="1"))
         db.add(Consent(user_id=user.id, kind="privacy", version="1"))
@@ -244,7 +246,8 @@ def auth_options(request: Request):
     return {
         "google": _google_configured(),
         "mail": bool(settings.smtp_host),
-        "billing": bool(settings.stripe_secret_key and settings.stripe_price_plus),
+        "billing": settings.billing_ready,
+        "billing_live": settings.billing_live,
         "preview": bool(settings.is_dev and getattr(request.app.state, "preview", False)),
         "sample_audio": settings.asr_engine == "fake",
         "extractive": not settings.llm_api_key,
@@ -325,9 +328,12 @@ def google_callback(
         user = User(
             email=email,
             google_id=google_id,
+            default_mode="private",
             email_verified_at=datetime.now(UTC) if info.get("email_verified") else None,
         )
         db.add(user)
+        db.flush()
+        db.add(PlanMeter(user_id=user.id))
         db.commit()
         db.refresh(user)
     else:
@@ -337,7 +343,10 @@ def google_callback(
         db.commit()
 
     origin = settings.allowed_origins[0] if settings.allowed_origins else "/"
-    response = RedirectResponse(f"{origin}/app", status_code=302)
+    response = RedirectResponse(
+        f"{origin}/app/private" if user.default_mode == "private" else f"{origin}/app",
+        status_code=302,
+    )
     response.delete_cookie("recaps_oauth_state", path="/")
     create_session(db, user, response)
     return response

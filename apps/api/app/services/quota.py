@@ -12,7 +12,9 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.models import UsageEvent, User
+from app.config import get_settings
+from app.errors import ApiError, quota_exceeded
+from app.models import PlanMeter, QaLog, UsageEvent, User
 from app.plans import plan_for
 from app.services import prices
 
@@ -33,7 +35,58 @@ def day_start_utc(now: datetime | None = None) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def introductory(db: Session, user: User) -> bool:
+    meter = db.get(PlanMeter, user.id)
+    return bool(user.plan == "free" and meter and meter.introductory)
+
+
+def needs_verification(user: User) -> bool:
+    settings = get_settings()
+    return bool(
+        not user.email_verified_at and (not settings.is_dev or settings.smtp_host)
+    )
+
+
+def verify_ai(user: User) -> None:
+    if needs_verification(user):
+        raise ApiError(403, "email_not_verified", "Verifikasi email untuk memakai AI Recaps.")
+
+
+def requests_used(db: Session, user: User) -> int:
+    meter = db.get(PlanMeter, user.id)
+    if introductory(db, user):
+        return meter.requests
+    now = day_start_utc()
+    if meter and meter.day == now.date().isoformat():
+        return meter.daily
+    return db.scalar(select(func.count(QaLog.id)).where(
+        QaLog.user_id == user.id, QaLog.created_at >= now
+    )) or 0
+
+
+def reserve_request(db: Session, user: User) -> None:
+    verify_ai(user)
+    with _process_lock:
+        _lock_user(db, user.id)
+        meter = db.get(PlanMeter, user.id, populate_existing=True)
+        used = requests_used(db, user)
+        if used >= plan_for(user.plan)["asks_per_day"]:
+            raise quota_exceeded("Kuota AI Recaps habis. Kamu bisa memakai kunci sendiri.")
+        if not meter:
+            meter = PlanMeter(user_id=user.id, introductory=False)
+            db.add(meter)
+        if user.plan == "free" and meter.introductory:
+            meter.requests = used + 1
+        else:
+            meter.day = day_start_utc().date().isoformat()
+            meter.daily = used + 1
+        db.commit()
+
+
 def asr_seconds_used(db: Session, user_id: uuid.UUID) -> float:
+    meter = db.get(PlanMeter, user_id)
+    if meter and meter.introductory and db.get(User, user_id).plan == "free":
+        return float(meter.seconds)
     total = db.execute(
         select(func.coalesce(func.sum(UsageEvent.amount), 0)).where(
             UsageEvent.user_id == user_id,
@@ -70,6 +123,7 @@ def reserve_asr_seconds(
 def _reserve_inner(
     db: Session, user: User, meeting_id: uuid.UUID, duration_sec: float
 ) -> None:
+    verify_ai(user)
     plan = plan_for(user.plan)
     if db.in_transaction():
         db.commit()  # reservasi mengelola transaksinya sendiri
@@ -87,9 +141,12 @@ def _reserve_inner(
         needed = duration_sec - already
         if needed <= 0:
             return
+        meter = db.get(PlanMeter, user.id, populate_existing=True)
         used = asr_seconds_used(db, user.id)
         if used + needed > plan["minutes_per_month"] * 60:
             raise QuotaExceeded()
+        if introductory(db, user):
+            meter.seconds = used + needed
         db.add(
             UsageEvent(
                 user_id=user.id,
@@ -117,6 +174,9 @@ def compensate_asr_seconds(db: Session, user_id: uuid.UUID, meeting_id: uuid.UUI
             ).scalar_one()
         )
         if net > 0:
+            meter = db.get(PlanMeter, user_id, populate_existing=True)
+            if meter and introductory(db, db.get(User, user_id)):
+                meter.seconds = max(0, float(meter.seconds) - net)
             db.add(
                 UsageEvent(
                     user_id=user_id,

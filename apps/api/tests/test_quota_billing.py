@@ -10,13 +10,14 @@ import uuid
 from sqlalchemy import select
 
 from app.db import SessionLocal
-from app.models import Meeting, UsageEvent, User
+from app.models import Meeting, PlanMeter, UsageEvent, User
 from app.services import quota
 from tests.conftest import upload_meeting
 
 
 def _seed_usage(user_id, seconds):
     with SessionLocal() as db:
+        db.get(PlanMeter, uuid.UUID(user_id)).seconds = seconds
         db.add(UsageEvent(user_id=uuid.UUID(user_id), kind="asr_seconds",
                           amount=seconds, cost_usd=0))
         db.commit()
@@ -42,6 +43,7 @@ def test_asks_per_day_quota_429(user_a):
     with SessionLocal() as db:
         from app.models import QaLog
 
+        db.get(PlanMeter, uuid.UUID(user["id"])).requests = 50
         for _ in range(50):
             db.add(QaLog(user_id=uuid.UUID(user["id"]), question="q", answer="a"))
         db.commit()

@@ -34,9 +34,11 @@ def create_checkout(
     db: Session = Depends(get_db),
 ):
     settings = get_settings()
-    if not settings.stripe_secret_key or not settings.stripe_price_plus:
+    if user.plan == "plus":
+        raise ApiError(409, "already_plus", "Paket Plus sudah aktif.")
+    if not settings.billing_ready:
         raise ApiError(
-            503, "billing_not_configured", "Billing sandbox belum dikonfigurasi."
+            503, "billing_not_configured", "Pembayaran belum tersedia."
         )
     origin = settings.allowed_origins[0] if settings.allowed_origins else ""
     form = {
@@ -47,6 +49,7 @@ def create_checkout(
         "cancel_url": f"{origin}/app/usage?checkout=cancelled",
         "client_reference_id": str(user.id),
         "metadata[user_id]": str(user.id),
+        "metadata[price_id]": settings.stripe_price_plus,
         "subscription_data[metadata][user_id]": str(user.id),
     }
     if user.stripe_customer_id:
@@ -128,10 +131,19 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
             select(User).where(User.stripe_customer_id == str(customer_id))
         ).scalar_one_or_none()
 
+    if bool(event.get("livemode")) != settings.billing_live:
+        raise ApiError(400, "wrong_mode", "Mode pembayaran tidak cocok.")
     if user is not None:
         if customer_id:
             user.stripe_customer_id = str(customer_id)
-        if event_type == "checkout.session.completed":
+        if event_type in (
+            "checkout.session.completed", "checkout.session.async_payment_succeeded"
+        ) and (
+            not settings.billing_live or (
+                obj.get("payment_status") == "paid" and obj.get("mode") == "subscription"
+                and metadata.get("price_id") == settings.stripe_price_plus
+            )
+        ):
             user.plan = "plus"
         elif event_type in (
             "customer.subscription.deleted",

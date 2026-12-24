@@ -22,7 +22,7 @@ from app.observability import (
     new_request_id,
     request_id_ctx,
 )
-from app.routers import ask, auth, billing, kb, meetings, settings, storage_local
+from app.routers import ask, auth, billing, kb, meetings, notes, settings, storage_local
 
 configure_logging()
 init_sentry()
@@ -114,6 +114,13 @@ async def observability_middleware(request: Request, call_next):
         exempt = request.url.path.startswith("/api/v1/storage/")
         has_body = int(request.headers.get("content-length") or 0) > 0
         media_type = content_type.split(";")[0].strip().lower()
+        if (request.method == "PUT" and request.url.path.startswith("/api/v1/device/notes/")
+                and media_type == "multipart/form-data" and origin in settings.allowed_origins):
+            exempt = True
+            if not has_body or int(request.headers["content-length"]) > 26_100_000:
+                request_id_ctx.reset(token)
+                return JSONResponse(status_code=413, content=_error_body(
+                    "note_size", "Batas satu rekaman 25 MB dan satu catatan 1 MB."))
         if has_body and not exempt and media_type != "application/json":
             request_id_ctx.reset(token)
             return JSONResponse(
@@ -152,6 +159,7 @@ app.include_router(auth.router)
 app.include_router(settings.router)
 app.include_router(meetings.router)
 app.include_router(ask.router)
+app.include_router(notes.router)
 app.include_router(kb.router)
 app.include_router(billing.router)
 app.include_router(storage_local.router)

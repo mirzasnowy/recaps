@@ -84,6 +84,36 @@ class User(Base):
     )
 
 
+class PlanMeter(Base):
+    """Existing accounts without a meter keep their monthly allowance."""
+
+    __tablename__ = "plan_meters"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    introductory: Mapped[bool] = mapped_column(Boolean, default=True)
+    seconds: Mapped[float] = mapped_column(Numeric, default=0)
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    daily: Mapped[int] = mapped_column(Integer, default=0)
+    day: Mapped[str] = mapped_column(String(10), default="")
+
+
+class CloudNote(Base):
+    __tablename__ = "cloud_notes"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text)
+    content: Mapped[dict] = mapped_column(JSONB_OR_JSON)
+    text_bytes: Mapped[int] = mapped_column(Integer)
+    audio_key: Mapped[str | None] = mapped_column(Text)
+    audio_type: Mapped[str | None] = mapped_column(Text)
+    audio_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SessionRow(Base):
     __tablename__ = "sessions"
 

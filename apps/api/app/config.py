@@ -78,6 +78,17 @@ class Settings(BaseSettings):
         return self.app_env in ("dev", "test", "local")
 
     @property
+    def billing_live(self) -> bool:
+        return self.stripe_secret_key.startswith(("sk_live_", "rk_live_"))
+
+    @property
+    def billing_ready(self) -> bool:
+        return bool(
+            self.stripe_secret_key and self.stripe_price_plus and self.stripe_webhook_secret
+            and (self.is_dev or self.billing_live)
+        )
+
+    @property
     def use_local_storage(self) -> bool:
         return not self.s3_endpoint or self.s3_endpoint == "local"
 

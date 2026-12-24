@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Meeting, TranscriptSegment, UsageEvent, User
+from app.models import Meeting, TranscriptSegment, User
 from app.observability import (
     configure_logging,
     get_logger,
@@ -91,6 +91,9 @@ async def ws_live(websocket: WebSocket):
         ).scalar_one_or_none()
         if user is None or meeting is None or meeting.source != "live":
             await websocket.close(code=4404)
+            return
+        if quota.needs_verification(user):
+            await websocket.close(code=4403)
             return
         plan = plan_for(user.plan)
         minutes_left = plan["minutes_per_month"] - quota.minutes_used(db, user_id)
@@ -184,27 +187,14 @@ async def ws_live(websocket: WebSocket):
                 meeting.status = "queued"
                 meeting.duration_sec = int(round(duration_sec)) or meeting.duration_sec
                 db.commit()
-            # Catat pemakaian ASR sesi ini (settle), idempotent per sesi finalize.
-            already = float(
-                db.execute(
-                    select(func.coalesce(func.sum(UsageEvent.amount), 0)).where(
-                        UsageEvent.user_id == user_id,
-                        UsageEvent.meeting_id == meeting_id,
-                        UsageEvent.kind == "asr_seconds",
+            if meeting is not None:
+                try:
+                    quota.reserve_asr_seconds(
+                        db, db.get(User, user_id), meeting_id,
+                        min(duration_sec, max_session_ms / 1000)
                     )
-                ).scalar_one()
-            )
-            if duration_sec > already:
-                from app.services import prices
-
-                db.add(
-                    UsageEvent(
-                        user_id=user_id, meeting_id=meeting_id, kind="asr_seconds",
-                        amount=duration_sec - already,
-                        cost_usd=prices.asr_cost_usd(duration_sec - already),
-                    )
-                )
-                db.commit()
+                except quota.QuotaExceeded:
+                    log.warning("live_quota_exhausted", meeting_id=str(meeting_id))
         enqueue("app.jobs.finalize_live.finalize_live_meeting", str(meeting_id))
         log.info("live_session_finalized", reason=reason, received_ms=received_ms)
 

@@ -4,15 +4,13 @@ import json
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import client_ip, get_current_user, get_owned_meeting, get_owned_qa
-from app.errors import quota_exceeded, rate_limited
-from app.models import QaLog, User
-from app.plans import plan_for
+from app.errors import rate_limited
+from app.models import User
 from app.schemas import AskIn, FeedbackIn
 from app.services import quota
 from app.services.qa import ask_stream
@@ -28,14 +26,7 @@ def _check_ask_quota(db: Session, user: User, request: Request) -> None:
         60,
     ):
         raise rate_limited()
-    asks_today = db.execute(
-        select(func.count(QaLog.id)).where(
-            QaLog.user_id == user.id,
-            QaLog.created_at >= quota.day_start_utc(),
-        )
-    ).scalar_one()
-    if asks_today >= plan_for(user.plan)["asks_per_day"]:
-        raise quota_exceeded("Kuota pertanyaan hari ini habis.")
+    quota.reserve_request(db, user)
 
 
 def _sse_response(events) -> StreamingResponse:
