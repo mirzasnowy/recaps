@@ -1,15 +1,19 @@
 'use client';
 import { Friend } from '@/components/Cast';
 import { RoomHeading } from '@/components/RoomHeading';
-import { FileAudio, Mic, PenLine } from 'lucide-react';
+import { FileAudio, Mic, PenLine, Settings } from 'lucide-react';
 
 import React from 'react';
 import Link from 'next/link';
-import { apiFetch, downloadBlob } from '@/lib/api';
-import { isUnauthorized, messageForError } from '@/lib/errors';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useDeviceAI } from '@/components/DeviceAI';
+import { destination, processText, transcribe } from '@/lib/device-ai';
+import { currentUser, downloadBlob } from '@/lib/api';
+import { messageForError } from '@/lib/errors';
 import { formatDate, formatMs, formatTimer } from '@/lib/format';
 import { Markdown } from '@/lib/markdown';
-import { streamPost } from '@/lib/sse';
+
 import {
   answerLocal,
   privateStore,
@@ -74,11 +78,20 @@ export default function PrivatePage() {
   const [manualText, setManualText] = React.useState('');
   const [summary, setSummary] = React.useState<LocalSummary | null>(null);
   const [question, setQuestion] = React.useState('');
-  const [answerMode, setAnswerMode] = React.useState<'local' | 'cloud'>('local');
+  const params = useSearchParams();
+  const router = useRouter();
+  const me = useQuery({ queryKey:['me'], queryFn: currentUser, retry:false, networkMode:'always' });
+  const qc=useQueryClient();
+  const ai=useDeviceAI();
+  const [pending,setPending]=React.useState<{task:'summary'|'ask'|'audio';target:string;context:string}|null>(null);
+  const started=React.useRef('');
+  const start=params.get('start');
+  const [method,setMethod]=React.useState<'record'|'file'|'text'>(start==='file'?'file':start==='text'?'text':'record');
+  const [saving,setSaving]=React.useState(false);
   const [localAnswer, setLocalAnswer] = React.useState<LocalAnswer | null>(null);
   const [cloudAnswer, setCloudAnswer] = React.useState('');
   const [cloudBusy, setCloudBusy] = React.useState(false);
-  const [cloudConfirm, setCloudConfirm] = React.useState<PrivateSegment[] | null>(null);
+
   const [notice, setNotice] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [confirmClear, setConfirmClear] = React.useState(false);
@@ -151,7 +164,7 @@ export default function PrivatePage() {
     setCurrent(s);
     setQuestion('');
     setManualText('');
-    setAnswerMode('local');
+    setPending(null);
     setTitle(s.title);
     segmentsRef.current = s.segments;
     setSummary(null);
@@ -160,8 +173,33 @@ export default function PrivatePage() {
     setAudioBlob(s.audio ?? null);
   }
 
+  React.useEffect(()=>{
+    const hash = window.location.hash;
+    if (hash === '#ai' || hash === '#sync')
+      router.replace('/app/settings?tab=' + (hash === '#sync' ? 'cloud' : 'ai'));
+  },[router]);
+  React.useEffect(()=>{
+    if(!sessions)return;
+    const route=window.location.search;
+    if(!route || started.current===route)return;
+    started.current=route;
+    const selected=sessions.find(s=>s.id===params.get('open'));
+    if(selected)openSession(selected);
+    else if(params.has('open'))setError('Catatan ini tidak ditemukan di browser ini. Coba buka di perangkat asal atau periksa salinan di cloud.');
+    else if(start==='text') {
+      openSession({id:crypto.randomUUID(),title:'Catatan '+new Date().toLocaleString('id-ID'),created_at:new Date().toISOString(),segments:[]});
+      requestAnimationFrame(()=>document.getElementById('manual-segment')?.focus());
+    }else if(start==='file'||start==='record'){
+      setMethod(start);
+      requestAnimationFrame(()=>document.getElementById('start-'+start)?.focus());
+    }
+  },[params,sessions,start]);
+
   async function persist(session: PrivateSession) {
-    await privateStore.save(session);
+    try {await privateStore.save(session);}catch{
+      throw new Error('Belum bisa menyimpan di browser ini. Periksa izin dan ruang penyimpanan, lalu coba lagi.');
+    }
+    void qc.invalidateQueries({queryKey:['device-library']});
     setCurrent(session);
     await refresh();
   }
@@ -217,12 +255,14 @@ export default function PrivatePage() {
           segments: segmentsRef.current,
         };
         setAudioBlob(blob);
+        setCurrent(saved);
+        setSaving(true);
         try {
           await persist(saved);
         } catch (err) {
-          setError(messageForError(err));
+          setError(messageForError(err)+' Unduh audio sekarang agar tidak hilang.');
           return;
-        }
+        }finally{setSaving(false);}
         setNotice('Rekaman tersimpan di browser ini.');
         setConsentChecked(false);
       };
@@ -326,7 +366,7 @@ export default function PrivatePage() {
     }
     const session: PrivateSession = {
       ...newSession(),
-      title: title.trim() || file.name.replace(/\.[^.]+$/, ''),
+      title: (!current && title.trim()) || file.name.replace(/\.[^.]+$/, ''),
       audio: file,
       audio_type: file.type,
       segments: [],
@@ -338,7 +378,7 @@ export default function PrivatePage() {
     setLocalAnswer(null);
     setCloudAnswer('');
     setNotice(
-      'File tersimpan di perangkat ini. Transkripsi otomatis hanya berjalan saat merekam langsung; untuk file upload, tulis atau tempel transkrip manual di bawah.',
+      'Rekaman tersimpan di perangkat ini. Pilih penyedia di Atur AI untuk membuat transkrip, atau tambahkan teks sendiri.',
     );
     if (fileRef.current) fileRef.current.value = '';
   }
@@ -346,7 +386,8 @@ export default function PrivatePage() {
   async function saveSegments(segments: PrivateSegment[]) {
     if (!current) return;
     segmentsRef.current = segments;
-    await persist({ ...current, title: title.trim() || current.title, segments });
+    await persist({ ...current, title: title.trim() || current.title, segments, summary:undefined });
+    setSummary(null);setCloudAnswer('');
   }
 
   async function addManualSegment() {
@@ -360,63 +401,41 @@ export default function PrivatePage() {
     setManualText('');
   }
 
-  function makeSummary() {
-    if (!current) return;
-    setSummary(summarizeLocal(current.segments));
-  }
-
-  async function ask() {
-    if (!current || !question.trim()) return;
+  function prepare(task:'ask'|'summary'|'audio'){
+    if(!current)return;
     setError(null);
-    setLocalAnswer(null);
-    setCloudAnswer('');
-    if (answerMode === 'local') {
-      setLocalAnswer(answerLocal(question, current.segments));
+    const profile=ai.profiles[task==='audio'?'audio':'text'];
+    if(task==='ask'){setLocalAnswer(null);setCloudAnswer('');}
+    if(profile.provider==='local'){
+      if(task==='ask')setLocalAnswer(answerLocal(question,current.segments));
+      if(task==='summary')setSummary(summarizeLocal(current.segments));
       return;
     }
-    // Jawab AI cloud: hanya potongan teks relevan, setelah konfirmasi eksplisit.
-    setCloudConfirm(relevantContext(question, current.segments));
+    if(profile.provider==='recaps'&&!me.data){setError('Masuk dulu untuk memakai AI Recaps, atau pilih kunci sendiri di Atur AI.');return;}
+    try {
+      const excerpts=task==='ask'?relevantContext(question,current.segments):current.segments;
+      setPending({task,target:destination(profile),context:task==='audio'?'':excerpts.map(s=>'['+formatMs(s.start_ms)+'] '+s.text).join('\n')});
+    }catch(err){setError(messageForError(err));}
   }
 
-  async function askCloud(context: PrivateSegment[]) {
-    setCloudConfirm(null);
-    setCloudBusy(true);
-    setCloudAnswer('');
-    try {
-      try {
-        await apiFetch('/me');
-      } catch (err) {
-        if (isUnauthorized(err)) {
-          setError(
-            'Jawab AI cloud butuh login. Masuk dulu, lalu kembali ke halaman ini — data privatmu tetap di perangkat ini.',
-          );
-          return;
-        }
-        throw err;
+  async function processSelection(){
+    if(!pending||!current||cloudBusy)return;
+    const {task,context}=pending;
+    setPending(null);setCloudBusy(true);
+    try{
+      if(task==='audio'&&audioBlob){
+        const text=await transcribe(ai.profiles.audio,audioBlob);
+        const duration=audioRef.current?.duration;
+        await saveSegments([...current.segments,{start_ms:0,end_ms:duration&&Number.isFinite(duration)?Math.round(duration*1000):0,text}]);
+        setNotice('Transkrip ditambahkan ke catatan di perangkat ini.');
+      }else{
+        const reply=await processText(ai.profiles.text,context,task==='ask'?question.trim():'');
+        if(task==='summary'){await persist({...current,summary:reply});setSummary(null);}
+        else setCloudAnswer(reply);
+        if(ai.profiles.text.provider==='recaps') void qc.invalidateQueries({queryKey:['usage']});
       }
-      const contextText = context.map((s) => `[${formatMs(s.start_ms)}] ${s.text}`).join('\n');
-      await streamPost(
-        '/ask',
-        {
-          question: `${question.trim()}\n\nKonteks terpilih dari rapat privat saya (hanya potongan ini yang saya kirim):\n${contextText}`,
-          use_kb: false,
-          mode: 'post',
-        },
-        (event, data) => {
-          if (event === 'token' && typeof data.t === 'string') {
-            setCloudAnswer((prev) => prev + (data.t as string));
-          } else if (event === 'error') {
-            setError(
-              `${String(data.message || 'Jawaban gagal dibuat.')}${data.code ? ` (kode: ${String(data.code)})` : ''}`,
-            );
-          }
-        },
-      );
-    } catch (err) {
-      setError(messageForError(err));
-    } finally {
-      setCloudBusy(false);
-    }
+    }catch(err){setError(messageForError(err));}
+    finally{setCloudBusy(false);}
   }
 
   function exportLocal() {
@@ -426,7 +445,7 @@ export default function PrivatePage() {
       created_at: current.created_at,
       mode: 'private',
       segments: current.segments,
-      summary: summary,
+      summary: current.summary || summary,
       note: 'Audio tidak ikut dalam ekspor JSON ini; audio tersimpan terpisah di IndexedDB browser.',
     };
     downloadBlob(
@@ -464,16 +483,31 @@ export default function PrivatePage() {
   }
 
   const segments = current?.segments || [];
+  const saved = sessions?.some(session => session.id === current?.id);
+  const settings = '/app/settings?tab=ai' + (saved && current ? '&open=' + encodeURIComponent(current.id) : '');
+  const settingsBusy = recording || starting || cloudBusy || saving;
+  if (!loadError && (start === 'text' || params.has('open')) && sessions === null)
+    return <Skeleton rows={3}/>;
+  if (!loadError && start === 'text' && !current && !started.current)
+    return <Skeleton rows={3}/>;
 
   return (
-    <div className="stack room">
-      <RoomHeading room="private" title="Mode Privat" description="Rekaman dan catatan tersimpan di browser ini. Menghapus data situs akan menghapus semua sesi lokal." />
+    <div className="stack room device-room">
+      <RoomHeading room="private" title="Mode Privat" description="Catatan tersimpan di browser ini. Ekspor dulu sebelum menghapus data situs."
+        action={settingsBusy ? <button className={btnSecondary} disabled><Settings size={16}/>Pengaturan Mode Privat</button> :
+          <Link className={btnSecondary} href={settings}><Settings size={16}/>Pengaturan Mode Privat</Link>} />
+      {cloudBusy&&<p role="status">Memproses dengan penyedia pilihanmu…</p>}
       {error && <Alert kind="error">{error}</Alert>}
       {notice && <Alert kind="info">{notice}</Alert>}
-      <div className="local-grid">
+      <fieldset className="local-grid min-w-0" disabled={cloudBusy||saving}>
         <div className="stack">
           <section className="panel stack">
-            <h2>Sesi baru</h2>
+            <h2>{recording?'Sedang merekam':'Mulai rapat'}</h2>
+            {!recording&&<div className="capture-choice" role="group" aria-label="Cara memulai">
+              <button type="button" aria-pressed={method==='record'} onClick={()=>setMethod('record')}><Mic size={16}/>Rekam</button>
+              <button type="button" aria-pressed={method==='file'} onClick={()=>setMethod('file')}><FileAudio size={16}/>File</button>
+              <button type="button" aria-pressed={method==='text'} onClick={()=>{setMethod('text'); if(!current)openSession(newSession());}}><PenLine size={16}/>Teks</button>
+            </div>}
             <Field id="private-title" label="Judul rapat">
               <input
                 id="private-title"
@@ -487,6 +521,7 @@ export default function PrivatePage() {
             </Field>
             {!recording ? (
               <div className="stack">
+                {method==='record'&&<>
                 {speechSupported ? (
                   <>
                     <label className="check">
@@ -495,11 +530,10 @@ export default function PrivatePage() {
                         checked={autoSpeech}
                         onChange={(e) => setAutoSpeech(e.target.checked)}
                       />
-                      Transkripsi suara otomatis
+                      Gunakan pengenalan suara browser
                     </label>
                     <p className="hint">
-                      Browser dapat mengirim audio ke layanan pengenalan suara eksternal. Biarkan opsi
-                      ini mati untuk mengetik transkrip secara lokal.
+                      Browser bisa mengirim suara ke layanan lain. Biarkan mati jika ingin merekam saja.
                     </p>
                   </>
                 ) : (
@@ -515,14 +549,16 @@ export default function PrivatePage() {
                 </label>
                 <button
                   className={btnPrimary}
-                  onClick={startRecording}
+                  id="start-record" onClick={startRecording}
                   disabled={!consentChecked || starting}
                 >
                   <Mic /> {starting ? 'Menyiapkan…' : 'Rekam mikrofon'}
                 </button>
-                <button className={btnSecondary} onClick={() => fileRef.current?.click()}>
-                  <FileAudio /> Buka file lokal
-                </button>
+                </>}
+                {method==='file'&&<><p className="hint">Pilih audio atau video. File disimpan di browser ini.</p>
+                <button id="start-file" className={btnPrimary} onClick={() => fileRef.current?.click()}>
+                  <FileAudio /> Pilih file dari perangkat
+                </button></>}
                 <input
                   id="private-file"
                   aria-label="Buka audio lokal"
@@ -536,8 +572,9 @@ export default function PrivatePage() {
                     if (f) uploadAudio(f).catch((err) => setError(messageForError(err)));
                   }}
                 />
-                <button className="text-action" onClick={() => openSession(newSession())}>
-                  <PenLine size={16} /> Mulai dengan teks
+                {method==='text'&&<p className="hint">Ketik atau tempel transkrip, lalu pilih Tambah segmen untuk menyimpannya.</p>}
+                <button className="text-action" onClick={() => {setMethod('text');openSession(newSession());requestAnimationFrame(()=>document.getElementById('manual-segment')?.focus());}}>
+                  <PenLine size={16} /> {current?'Buat catatan baru':'Mulai dengan teks'}
                 </button>
               </div>
             ) : (
@@ -555,7 +592,7 @@ export default function PrivatePage() {
             )}
           </section>
           <section className="panel">
-            <h3 className="font-medium">Tersimpan di perangkat ini</h3>
+            <h3 className="font-medium">Riwayat di perangkat ini</h3>
             {sessions === null && !loadError ? <Skeleton rows={2} /> : null}
             {loadError ? <ErrorState error={loadError} onRetry={refresh} /> : null}
             {sessions && sessions.length === 0 ? (
@@ -669,7 +706,7 @@ export default function PrivatePage() {
                 className="space-y-2"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  addManualSegment();
+                  void addManualSegment().catch(()=>setError('Catatan belum tersimpan. Periksa ruang penyimpanan browser.'));
                 }}
               >
                 <Field id="manual-segment" label="Tambah teks manual">
@@ -691,10 +728,10 @@ export default function PrivatePage() {
                 <button
                   type="button"
                   className={btnPrimary}
-                  onClick={makeSummary}
+                  onClick={()=>prepare('summary')}
                   disabled={!segments.length}
                 >
-                  Buat ringkasan lokal
+                  {ai.profiles.text.provider==='local'?'Buat ringkasan lokal':'Buat ringkasan'}
                 </button>
                 <button type="button" className={btnSecondary} onClick={exportLocal}>
                   Ekspor data lokal (JSON)
@@ -709,6 +746,7 @@ export default function PrivatePage() {
                 </button>
               </div>
 
+              {current.summary && !summary && <div className="stack"><h3>Ringkasan</h3><Markdown text={current.summary}/></div>}
               {summary ? (
                 <div className="space-y-3 rounded-xl bg-zinc-50 p-4 text-sm dark:bg-zinc-800/60">
                   <h3 className="font-semibold">Ringkasan lokal</h3>
@@ -770,56 +808,19 @@ export default function PrivatePage() {
                     </div>
                   ) : null}
                   <p className="text-xs text-zinc-500">
-                    Ringkasan lokal memilih kalimat terpenting apa adanya, tanpa model bahasa.
-                    Kualitasnya lebih rendah dari mode Cloud.
+                    Ringkasan ini mengambil kalimat penting langsung dari transkrip di perangkatmu.
                   </p>
                 </div>
               ) : null}
 
               <div className="space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
                 <h3 className="font-semibold">Tanya rapat ini</h3>
-                <fieldset>
-                  <legend className="text-sm font-medium">Cara menjawab</legend>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    <label
-                      className={`cursor-pointer rounded-xl border p-3 text-sm ${answerMode === 'local' ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/40' : 'border-zinc-200 dark:border-zinc-700'}`}
-                    >
-                      <input
-                        type="radio"
-                        name="answer-mode"
-                        checked={answerMode === 'local'}
-                        onChange={() => setAnswerMode('local')}
-                        className="mr-2 accent-teal-700"
-                      />
-                      <span className="font-medium">Jawab lokal</span>
-                      <span className="mt-1 block text-zinc-600 dark:text-zinc-300">
-                        Privat penuh. Jawaban ekstraktif dari transkrip di perangkat ini; kualitas lebih
-                        rendah.
-                      </span>
-                    </label>
-                    <label
-                      className={`cursor-pointer rounded-xl border p-3 text-sm ${answerMode === 'cloud' ? 'border-teal-700 bg-teal-50 dark:bg-teal-950/40' : 'border-zinc-200 dark:border-zinc-700'}`}
-                    >
-                      <input
-                        type="radio"
-                        name="answer-mode"
-                        checked={answerMode === 'cloud'}
-                        onChange={() => setAnswerMode('cloud')}
-                        className="mr-2 accent-teal-700"
-                      />
-                      <span className="font-medium">Jawab AI cloud</span>
-                      <span className="mt-1 block text-zinc-600 dark:text-zinc-300">
-                        Hanya potongan teks yang relevan dikirim, setelah konfirmasi. Butuh login. Audio
-                        dan sisa transkrip tetap di perangkat.
-                      </span>
-                    </label>
-                  </div>
-                </fieldset>
+                <p className="hint">{ai.profiles.text.provider==='local'?'Cari kutipan dari transkrip di browser ini.':'Kamu bisa memeriksa kutipan sebelum mengirimnya.'}</p>
                 <form
                   className="flex flex-col gap-2 sm:flex-row"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    ask();
+                    prepare('ask');
                   }}
                 >
                   <div className="flex-1">
@@ -835,7 +836,7 @@ export default function PrivatePage() {
                       autoComplete="off"
                     />
                   </div>
-                  <button type="submit" className={btnPrimary} disabled={!question.trim() || cloudBusy}>
+                  <button type="submit" className={btnPrimary} disabled={!question.trim() || cloudBusy || !segments.length}>
                     {cloudBusy ? 'Menjawab…' : 'Tanya'}
                   </button>
                 </form>
@@ -886,15 +887,15 @@ export default function PrivatePage() {
             </>
           )}
         </section>
-      </div>
-      <div className="row">
+      </fieldset>
+      {me.data && <div className="row">
         <Link href="/app/live" className="text-action">
           Rekam di Cloud
         </Link>
         <Link href="/app/new" className="text-action">
           Unggah ke Cloud
         </Link>
-      </div>
+      </div>}
       <ConfirmDialog
         open={!!deleting}
         title="Hapus sesi privat?"
@@ -911,26 +912,15 @@ export default function PrivatePage() {
         }
       />
       <ConfirmDialog
-        open={!!cloudConfirm}
-        title="Kirim potongan teks ini ke AI cloud?"
-        body={
-          <span>
-            Recaps mengirim pertanyaan dan potongan teks di bawah ini ke server. Jawaban juga dapat
-            memakai referensi dan profil akunmu. Audio dan bagian transkrip lainnya tetap di perangkat
-            ini.
-            <span className="mt-3 block max-h-40 overflow-y-auto rounded-lg bg-zinc-100 p-3 text-left dark:bg-zinc-800">
-              {(cloudConfirm || []).map((s, i) => (
-                <span key={i} className="block">
-                  [{formatMs(s.start_ms)}] {s.text}
-                </span>
-              ))}
-            </span>
-          </span>
-        }
-        confirmLabel="Ya, kirim potongan ini"
+        open={!!pending}
+        title={'Kirim ke '+pending?.target+'?'}
+        body={<span>{pending?.task==='audio'?'Rekaman lengkap akan dikirim. Hasil ditambahkan ke transkrip di perangkat ini.':pending?.task==='summary'?'Seluruh transkrip dikirim untuk membuat ringkasan.':'Pertanyaan dan kutipan berikut akan dikirim.'}{' '}
+          {pending?.target==='AI Recaps'?'Memakai 1 permintaan AI Recaps.':'Biaya mengikuti akun penyedia yang kamu pilih.'}
+          {pending?.context&&<span className="block max-h-40 overflow-auto mt-3 whitespace-pre-wrap">{pending.context}</span>}</span>}
+        confirmLabel="Kirim dan proses"
         busy={cloudBusy}
-        onCancel={() => setCloudConfirm(null)}
-        onConfirm={() => cloudConfirm && askCloud(cloudConfirm)}
+        onCancel={()=>setPending(null)}
+        onConfirm={processSelection}
       />
       <ConfirmDialog
         open={confirmClear}

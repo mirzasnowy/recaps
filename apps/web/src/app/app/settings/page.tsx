@@ -2,9 +2,9 @@
 import { RoomHeading } from '@/components/RoomHeading';
 
 import React from 'react';
-import { UserRound, HardDrive, Puzzle, Database, Smartphone } from 'lucide-react';
+import { UserRound, HardDrive, Puzzle, Database, Smartphone, Sparkles, Cloud, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { currentUser, apiFetch, apiFetchBlob, downloadBlob } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
@@ -25,18 +25,60 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { InstallPrompt } from '@/components/pwa';
+import { DeviceAI, useDeviceAI } from '@/components/DeviceAI';
+import { DeviceSync } from '@/components/DeviceSync';
 import { useOptions } from '@/components/Access';
 
 const AUTO_RECORD_KEY = 'recaps-auto-record';
 
 export default function SettingsPage() {
-  const options = useOptions();
-  const [pane, select] = React.useState('Akun');
+  const params = useSearchParams();
   const router = useRouter();
+  const ai = useDeviceAI();
+  const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
+  const panes = [
+    { id: 'account', name: 'Akun', icon: UserRound },
+    { id: 'storage', name: 'Penyimpanan', icon: HardDrive },
+    { id: 'ai', name: 'Atur AI', icon: Sparkles },
+    { id: 'cloud', name: 'Salinan di cloud', icon: Cloud },
+    { id: 'extension', name: 'Ekstensi', icon: Puzzle },
+    { id: 'data', name: 'Data saya', icon: Database },
+  ];
+  const active = panes.find(item => item.id === params.get('tab')) ?? panes[0];
+  const device = active.id === 'ai' || active.id === 'cloud';
+  const user = me.isError ? undefined : me.data;
+  const note = params.get('open');
+  function href(tab: string) {
+    const query = new URLSearchParams({ tab });
+    if (note) query.set('open', note);
+    return '/app/settings?' + query.toString();
+  }
+  return <div className="stack room">
+    <RoomHeading room="settings" title="Pengaturan" />
+    <div className="prefs">
+      <nav aria-label="Bagian pengaturan">
+        {panes.filter(item => user || !device || ['ai','cloud'].includes(item.id)).map(item => (
+          <button key={item.id} aria-pressed={active.id === item.id} onClick={() => router.push(href(item.id), {scroll:false})}>
+            <item.icon size={18}/>{item.name}
+          </button>))}
+      </nav>
+      <div className="stack min-w-0">
+        {device && <Link className="text-action self-start" href={'/app/private' + (note ? '?open=' + encodeURIComponent(note) : '')}><ArrowLeft size={16}/>Kembali ke Mode Privat</Link>}
+        {active.id === 'ai' ? <DeviceAI ai={ai} signedIn={!!user}/> : active.id === 'cloud' ?
+          <DeviceSync key={user?.id || 'guest'} user={user} loading={me.isPending} returnTo={href('cloud')}/> :
+          <AccountPanels key={active.id} pane={active.name}/>}
+      </div>
+    </div>
+  </div>;
+}
+
+function AccountPanels({pane}:{pane:string}) {
+  const options = useOptions();
   const qc = useQueryClient();
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser });
   const tokens = useQuery({
     queryKey: ['api-tokens'],
+    enabled: pane === 'Ekstensi',
     queryFn: async () => {
       const r = await apiFetch<{ items: ApiToken[] } | ApiToken[]>('/api-tokens');
       return (Array.isArray(r) ? r : r.items || []).filter((t) => !t.revoked_at);
@@ -140,7 +182,7 @@ export default function SettingsPage() {
     mutationFn: () => apiFetch('/me', { method: 'DELETE', body: confirmation }),
     onSuccess: () => {
       qc.clear();
-      router.replace('/');
+      window.location.replace('/');
     },
     onError: (err) => {
       setNotice(null);
@@ -206,28 +248,7 @@ export default function SettingsPage() {
     user.transcript_retention_days == null ? 'never' : String(user.transcript_retention_days);
 
   return (
-    <div className="stack room">
-      <RoomHeading room="settings" title="Pengaturan" />
-      <div className="prefs">
-        <nav aria-label="Bagian pengaturan">
-          {['Akun', 'Penyimpanan', 'Ekstensi', 'Data saya'].map((label, i) => (
-            <button
-              aria-pressed={pane === label}
-              key={label}
-              onClick={() => {
-                select(label);
-                setEditing(false);
-                setNewToken(null);
-                setError(null);
-                setNotice(null);
-              }}
-            >
-              {React.createElement([UserRound, HardDrive, Puzzle, Database][i], { size: 18 })}
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div className="stack">
+    <>
           {error && <Alert kind="error">{error}</Alert>}
           {notice && <Alert kind="success">{notice}</Alert>}
           {pane === 'Akun' && (
@@ -247,7 +268,7 @@ export default function SettingsPage() {
                       {user.email_verified ? 'Email terverifikasi' : 'Email belum terverifikasi'}
                     </Badge>
                   ) : null}
-                  <Badge>Paket {user.plan === 'plus' ? 'Plus (sandbox)' : 'Gratis'}</Badge>
+                  <Badge>Paket {user.plan === 'plus' ? 'Plus' : 'Gratis'}</Badge>
                 </p>
                 <div className="flex flex-wrap gap-3">
                   {user.has_password && (
@@ -543,8 +564,6 @@ export default function SettingsPage() {
               </section>
             </>
           )}
-        </div>
-      </div>
       <ConfirmDialog
         open={confirm === 'delete-data'}
         title="Hapus semua data?"
@@ -591,6 +610,6 @@ export default function SettingsPage() {
         onCancel={() => setRevokeId(null)}
         onConfirm={() => revokeId && revokeMut.mutate(revokeId)}
       />
-    </div>
+    </>
   );
 }

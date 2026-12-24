@@ -8,15 +8,15 @@
   max-width: 66ch;
   text-wrap: pretty;
 }
-.room-heading .pixel-scene {
+.room-heading > svg {
   grid-column: 2;
   grid-row: 1;
-  height: 36px;
+  height: 52px;
   width: auto;
 }
 @media (max-width: 640px) {
-  .room-heading .pixel-scene {
-    height: 30px;
+  .room-heading > svg {
+    height: 40px;
   }
   .room-heading p {
     grid-column: 1/-1;

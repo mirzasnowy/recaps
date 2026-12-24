@@ -53,16 +53,24 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(14px, 1.75cqi, 22px);
 }
+.plan-slot {
+  display: grid;
+}
 .plan-pass {
   --pad: clamp(15px, 2cqi, 24px);
   --pass: #c7e5ff;
   --print: #13273e;
+  position: relative;
   display: flex;
   flex-direction: column;
   font-family: var(--display);
   border-radius: 24px;
-  background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background:
+    linear-gradient(155deg, color-mix(in srgb, var(--pass) 9%, transparent), transparent 68%),
+    var(--paper);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 8px 24px -14px #23194130;
   overflow: clip;
   animation: arrive 0.5s var(--ease) backwards;
 }
@@ -72,16 +80,38 @@
   animation-delay: 0.09s;
 }
 .plan-pass[data-plan='enterprise'] {
-  --pass: #ffdfc8;
-  --print: #402336;
+  --print: #fff3da;
+  --secondary: #f0c77e;
+  --gold: #f6dca8;
+  --line: #9a7442;
+  color: #fff7ea;
+  background: #221b24;
+  box-shadow: 0 0 9px #eeb55b12;
   animation-delay: 0.18s;
+}
+.plan-pass[data-plan='enterprise']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 0.7px;
+  background: linear-gradient(145deg, #ebbe72b3, #8d5d4159 56%, #ebbe72b3);
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
 }
 .plan-pass header {
   position: relative;
   isolation: isolate;
   overflow: clip;
   padding: 22px var(--pad) 24px;
-  background: radial-gradient(ellipse at 85% 50%, #ffffff85, transparent 61%), var(--pass);
+  background:
+    radial-gradient(ellipse 90% 110% at 10% -45%, #fff9, #ffffff35 99%, transparent 100%),
+    linear-gradient(118deg, transparent 47%, #ffffff52 62%, transparent 73%),
+    radial-gradient(ellipse at 85% 50%, #ffffff80, transparent 60%),
+    var(--pass);
+  border-radius: 24px 24px 0 0;
+  box-shadow: inset 0 2px 2px #ffffff9c;
   color: var(--print);
   mask:
     radial-gradient(circle at 0 100%, transparent 10px, black 11px),
@@ -122,15 +152,6 @@
   align-items: center;
   justify-content: center;
 }
-.ticket-trail {
-  color: color-mix(in srgb, var(--pass) 75%, var(--print));
-  position: absolute;
-  inset: 0 0 2px auto;
-  height: calc(100% - 2px);
-  width: 132%;
-  max-width: none;
-  mask-image: linear-gradient(90deg, transparent, #000 65%);
-}
 .ticket-mascot {
   position: relative;
   width: 68%;
@@ -147,26 +168,94 @@
   width: 38%;
   margin: 24% -9% 0 0;
 }
+.plan-pass[data-plan='enterprise'] header {
+  padding-bottom: 23px;
+  background:
+    radial-gradient(circle at 0 100%, transparent 10px, #e5b969 10.5px 11px, transparent 11.5px),
+    radial-gradient(circle at 100% 100%, transparent 10px, #e5b969 10.5px 11px, transparent 11.5px),
+    radial-gradient(ellipse 35% 76% at 81% 51%, #ffca6957, transparent),
+    linear-gradient(135deg, #24102a, #471f40);
+  box-shadow: none;
+  letter-spacing: normal;
+}
+.plan-pass[data-plan='enterprise'] header::after {
+  inset-inline: 11px;
+  height: 1.2px;
+  border: none;
+  background: repeating-linear-gradient(to right, #b98f52 0 4px, transparent 4px 6px);
+}
+.plan-pass[data-plan='enterprise'] h2 {
+  color: var(--gold);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+.plan-pass[data-plan='enterprise'] header p {
+  margin: 10px 0 7px;
+}
+.plan-pass[data-plan='enterprise'] strong {
+  font-weight: 690;
+  letter-spacing: 0.022em;
+}
+.plan-pass[data-plan='enterprise'] header span {
+  display: block;
+  width: fit-content;
+  padding-inline: 11px;
+  line-height: 22px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gold);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 0.65px var(--line);
+}
+.plan-pass[data-plan='enterprise'] .ticket-art {
+  width: 41%;
+  top: 12%;
+}
+.plan-pass[data-plan='enterprise'] .ticket-mascot {
+  width: 70%;
+  max-width: 104px;
+}
+.plan-pass[data-plan='enterprise'] .ticket-art::before {
+  content: '';
+  position: absolute;
+  top: 72%;
+  width: 63%;
+  max-width: 93px;
+  aspect-ratio: 6.4;
+  border-radius: 50%;
+  background: #f3c47c40;
+}
 .ticket-crown {
   position: absolute;
-  width: 37%;
-  top: -8%;
-  left: 31.5%;
-  filter: drop-shadow(0 2px 0 #9b543316);
+  inset: 0;
+  width: 100%;
+  overflow: visible;
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* Keep the hit area stationary when the card moves up. */
+  .plan-slot[data-higher='true'] .plan-pass {
+    transition: transform 0.2s ease;
+  }
+  .plan-slot[data-higher='true']:hover
+    .plan-pass:has(footer :is(a[href], button:enabled):not([aria-disabled='true'])) {
+    transform: translateY(-6px);
+  }
+
   .ticket-mascot,
-  .ticket-crown,
+  .crown-jewel,
   .ticket-art > .friend {
     transition: transform 0.44s var(--spring);
   }
-  .plan-pass:is(:hover, :focus-within) .ticket-mascot {
+  .plan-slot:is(:hover, :focus-within) .ticket-mascot {
     transform: translateY(-6%);
   }
-  .plan-pass:is(:hover, :focus-within) .ticket-crown {
+  .crown-jewel {
+    transform-box: fill-box;
+  }
+  .plan-slot:is(:hover, :focus-within) .crown-jewel {
     transform: translateY(-16%);
   }
-  .plan-pass:is(:hover, :focus-within) .ticket-art > .friend {
+  .plan-slot:is(:hover, :focus-within) .ticket-art > .friend {
     transform: translate(-8%, -12%);
   }
 }
@@ -219,6 +308,17 @@
 }
 .plan-pass footer svg {
   width: 18px;
+}
+.plan-pass[data-plan='enterprise'] li {
+  letter-spacing: 0.004em;
+}
+.plan-pass[data-plan='enterprise'] li svg {
+  flex: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.plan-pass[data-plan='enterprise'] footer {
+  color: var(--gold);
 }
 @container (max-width: 813px) {
   .plan-grid {

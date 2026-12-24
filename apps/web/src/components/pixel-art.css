@@ -11,7 +11,7 @@
   transform-origin: center;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pixel-scene .pixel-item {
+  .pixel-item {
     animation: pixel-arrive 0.46s steps(6) backwards;
   }
   .pixel-bar {

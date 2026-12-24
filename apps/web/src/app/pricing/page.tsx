@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { PublicHeader, PublicFooter } from '@/components/chrome';
-import { PlanTickets } from '@/components/PlanTickets';
+import { PublicPlanTickets } from '@/components/PlanTickets';
 
 export const metadata: Metadata = {
   title: 'Paket dan harga',
@@ -16,12 +16,12 @@ export default function Pricing() {
       <main id="konten" tabIndex={-1}>
         <header>
           <h1>Paket dan harga</h1>
-          <p>Mulai gratis, bandingkan kuota Plus, atau lihat rencana fitur untuk tim.</p>
+          <p>Mulai tanpa akun di perangkat ini. Pakai kunci AI sendiri di semua paket atau pilih AI Recaps dengan akun.</p>
         </header>
-        <PlanTickets
+        <PublicPlanTickets
           freeAction={
             <Link className="button primary" href="/register">
-              Mulai gratis <ArrowRight />
+              Buat akun gratis <ArrowRight />
             </Link>
           }
           plusAction={
@@ -31,7 +31,7 @@ export default function Pricing() {
           }
         />
         <p className="pricing-note">
-          Plus masih dalam tahap uji coba. Harga bisa berubah dan tidak ada tagihan nyata.
+          Kredit Gratis diberikan satu kali. Plus diperbarui tiap bulan. Pemakaian kunci sendiri ditagih oleh penyedia. <Link href="/app">Mulai tanpa akun</Link>
         </p>
       </main>
       <PublicFooter />

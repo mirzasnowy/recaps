@@ -24,7 +24,7 @@ const MESSAGES: Record<string, string> = {
   weak_password: 'Kata sandi minimal 10 karakter.',
   validation_error: 'Ada isian yang belum benar. Periksa lagi formulirnya.',
   rate_limited: 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.',
-  quota_exceeded: 'Kuota bulan ini habis. Kuota direset tanggal 1. Lihat paket Plus.',
+  quota_exceeded: 'Kuota Recaps habis. Lanjutkan di perangkat, gunakan kunci sendiri, atau lihat paket Plus.',
   asks_quota_exceeded: 'Batas pertanyaan AI hari ini sudah habis. Coba lagi besok, atau lihat paket Plus.',
   file_too_large: 'File terlalu besar untuk paketmu. Coba file yang lebih kecil.',
   unsupported_format: 'Format file ini belum didukung. Pakai mp3, m4a, wav, mp4, atau webm.',
@@ -34,7 +34,8 @@ const MESSAGES: Record<string, string> = {
   llm_failed: 'Pembuatan ringkasan atau jawaban gagal. Coba lagi sebentar lagi.',
   llm_unavailable: 'Layanan AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.',
   internal_error: 'Ada yang salah di sisi kami. Sudah tercatat. Coba lagi sebentar lagi.',
-  not_found: 'Data yang kamu cari tidak ditemukan.',
+  not_found: 'Data ini sudah dihapus atau tidak tersedia di akunmu. Cek akun dan tautannya.',
+  forbidden: 'Akun ini belum punya akses. Coba masuk dengan akun pemilik.',
   conflict: 'Permintaan ini bertabrakan dengan keadaan data saat ini. Muat ulang halaman, lalu coba lagi.',
   server_busy: 'Server real-time sedang penuh. Coba lagi beberapa menit lagi.',
   server_overloaded: 'Server real-time sedang kelebihan beban. Sesi dihentikan dengan rapi; coba lagi nanti.',
@@ -42,7 +43,7 @@ const MESSAGES: Record<string, string> = {
   no_text_layer: 'PDF ini tidak punya lapisan teks (hasil pindai), jadi belum bisa diindeks.',
   document_too_large: 'Dokumen terlalu besar untuk paketmu.',
   kb_quota_exceeded: 'Knowledge base kamu sudah mencapai batas paket. Hapus dokumen lama atau lihat paket Plus.',
-  billing_unavailable: 'Pembayaran sandbox sedang tidak tersedia. Coba lagi nanti.',
+  billing_unavailable: 'Pembayaran sedang tidak tersedia. Coba lagi nanti.',
   network_error: 'Tidak bisa menghubungi server. Periksa koneksi internetmu, lalu coba lagi.',
 };
 
@@ -52,14 +53,11 @@ export function friendlyMessage(code?: string | null, fallback?: string): string
   return 'Ada yang salah. Coba lagi sebentar lagi.';
 }
 
-/** Pesan siap tampil, termasuk kode dan request_id agar mudah dilaporkan. */
+/** Kode dan request_id tetap tersedia di ApiError untuk pelaporan. */
 export function messageForError(err: unknown): string {
   if (err instanceof ApiError) {
     const base = friendlyMessage(err.code, err.message);
-    const parts: string[] = [];
-    if (err.code && err.code !== 'network_error') parts.push(`kode: ${err.code}`);
-    if (err.requestId) parts.push(`ID: ${err.requestId}`);
-    return parts.length ? `${base} (${parts.join(' · ')})` : base;
+    return base;
   }
   if (err instanceof Error && err.message) return err.message;
   return 'Ada yang salah. Coba lagi sebentar lagi.';

@@ -26,14 +26,14 @@ const SECTIONS: [string, string[]][] = [
     'Mode Privat',
     [
       'Recaps menyimpan audio dan transkrip di IndexedDB pada browser ini. Pengenalan suara browser dapat mengirim audio ke layanan eksternal. Untuk menghindarinya, pilih transkrip manual.',
-      'Jika kamu memilih “Jawab AI cloud” untuk satu pertanyaan, hanya potongan teks yang relevan yang dikirim, setelah konfirmasi eksplisit darimu.',
-      'Data mode Privat tidak tersinkron antar perangkat. Menghapus data situs di browser akan menghapusnya.',
+      'Setelah kamu setujui, Recaps mengirim audio untuk transkripsi, transkrip untuk ringkasan, atau pertanyaan dan kutipan untuk jawaban. Kunci sendiri digunakan langsung dari browser ke penyedia pilihanmu dan tidak disinkronkan.',
+      'Masuk tidak otomatis mengunggah arsip lokal. Salinan teks dan audio yang sengaja disimpan di cloud tetap ada sampai kamu menghapusnya. Menghapus data situs menghapus versi di browser saja.',
     ],
   ],
   [
     'Retensi dan penghapusan',
     [
-      'Audio dihapus otomatis setelah transkrip selesai, kecuali kamu mengubah pengaturannya (misalnya simpan 30 hari).',
+      'Audio rapat yang diproses di ruang Cloud dihapus otomatis setelah transkrip selesai, kecuali kamu mengubah pengaturannya (misalnya simpan 30 hari).',
       'Kamu bisa mengekspor semua datamu dan menghapus semua data atau akunmu kapan saja dari Pengaturan. Penghapusan juga membersihkan indeks pencarian; salinan cadangan dibersihkan dalam jangka waktu yang dinyatakan (maksimal 30 hari).',
       'Jika proyek ini dihentikan, kamu akan diberi pemberitahuan dan waktu untuk mengekspor data.',
     ],

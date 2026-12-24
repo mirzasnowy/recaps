@@ -18,7 +18,7 @@ export default function OnboardingPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser });
   const [step, setStep] = React.useState(1);
   const [habit, setHabit] = React.useState<string>('Rapat online');
-  const [mode, setMode] = React.useState<'cloud' | 'private'>('cloud');
+  const [mode, setMode] = React.useState<'cloud' | 'private'>('private');
   const [profile, setProfile] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -39,7 +39,7 @@ export default function OnboardingPage() {
         body: { default_mode: mode, profile_text: profileText },
       });
       await qc.invalidateQueries({ queryKey: ['me'] });
-      router.replace(mode === 'private' ? '/app/private' : '/app');
+      router.replace('/app');
     } catch (err) {
       setError(messageForError(err));
       setBusy(false);
@@ -78,7 +78,7 @@ export default function OnboardingPage() {
               </fieldset>
             ) : step === 2 ? (
               <fieldset className="stack">
-                <legend className="mb-5">Pilih mode awal</legend>
+                <legend className="mb-5">Di mana rapat baru disimpan?</legend>
                 <label className="choice">
                   <input
                     type="radio"

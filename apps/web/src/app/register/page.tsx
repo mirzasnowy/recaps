@@ -99,7 +99,7 @@ function RegisterForm() {
   return (
     <div className="step auth">
       <h1>Buat akun Recaps</h1>
-      <p className="auth-lead">Gratis 300 menit transkripsi setiap bulan.</p>
+      <p className="auth-lead">Verifikasi email untuk mendapat 300 menit transkripsi dan 50 permintaan AI satu kali.</p>
       {error ? (
         <div className="mt-4">
           <Alert kind="error">{error}</Alert>

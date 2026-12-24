@@ -5,16 +5,18 @@ import { Friend } from '@/components/Cast';
 import { RoomDemo } from '@/components/RoomDemo';
 import { Team } from '@/components/Team';
 import { Soundscape } from '@/components/LandingArt';
-import { HeroSources } from '@/components/HeroSources';
 import { HeroLaser } from '@/components/HeroLaser';
 import { LandingMotion } from '@/components/LandingMotion';
 import { StorageComparison } from '@/components/StorageComparison';
 import './landing.css';
 
 const faq = [
+  ['Bisa pakai kunci AI sendiri?', 'Bisa, di semua paket. Buka Pengaturan Mode Privat, pilih Atur AI, lalu pilih penyedia. Kunci aktif selama ruang kerja terbuka di tab ini. Pemakaian mengikuti biaya penyedia dan tidak memotong kuota Recaps.'],
+  ['Apakah rekaman saya langsung masuk cloud?', 'Di Mode Privat, catatan ada di browser ini. Untuk membuka salinan di perangkat lain, masuk dan pilih Simpan ke cloud. Audio perlu dipilih terpisah dengan Plus.'],
+
   [
     'Perlu kartu kredit untuk mencoba?',
-    'Cukup buat akun gratis. Kamu bisa melihat sisa menit transkripsi dan kuota pertanyaan di halaman Pemakaian.',
+    'Tidak. Kamu bisa mulai tanpa akun di Mode Privat. Rekaman dan catatan tersimpan di browser ini. Untuk memakai layanan cloud Recaps, buat akun gratis.',
   ],
   [
     'Bagaimana kalau rapatnya campur dua bahasa?',
@@ -30,7 +32,7 @@ const faq = [
   ],
   [
     'Aplikasi dan dokumen apa yang bisa dipakai?',
-    'Di browser desktop, bagikan audio tab Google Meet, Zoom, atau Microsoft Teams. Untuk rapat tatap muka, pakai mikrofon. Dokumen referensi bisa berupa PDF, DOCX, TXT, atau Markdown. Simpan PowerPoint dan Excel sebagai PDF dulu.',
+    'Di browser desktop, bagikan audio tab Google Meet, Zoom, atau Microsoft Teams. Untuk rapat tatap muka, pakai mikrofon. Kamu bisa mengunggah dokumen Microsoft Word (DOCX), PDF, TXT, atau Markdown. Simpan presentasi Microsoft PowerPoint dan lembar kerja Microsoft Excel sebagai PDF dulu.',
   ],
   [
     'Bisa merekam lewat HP?',
@@ -51,11 +53,10 @@ export default function Landing() {
                 <br />
                 <span>Recaps catat.</span>
               </h1>
-              <HeroSources />
               <p>Baca transkrip dan tanya AI soal dokumen tim. Setelah rapat, cek ringkasan dan tugasmu.</p>
               <div className="intro-actions">
-                <Link className="button ts-button primary" href="/register">
-                  Mulai gratis <ArrowRight />
+                <Link className="button ts-button primary" href="/app">
+                  Mulai tanpa akun <ArrowRight />
                 </Link>
                 <a className="button secondary" href="#demo">
                   <AudioLines /> Coba demo
@@ -78,21 +79,21 @@ export default function Landing() {
               <p>
                 <strong>300</strong> menit
               </p>
-              <p>Kuota transkripsi setiap bulan</p>
+              <p>Sekali setelah verifikasi email</p>
             </div>
             <div className="ticket-stub">
               <ul>
                 <li>
                   <Check />
-                  90 menit per rapat
+                  Kunci AI sendiri tanpa akun
                 </li>
                 <li>
                   <Check />
-                  20 dokumen referensi
+                  20 salinan teks dengan akun
                 </li>
                 <li>
                   <Check />
-                  50 pertanyaan AI per hari
+                  50 permintaan AI per akun Gratis
                 </li>
               </ul>
               <Link href="/register" className="button primary">
@@ -129,7 +130,7 @@ export default function Landing() {
             ))}
           </div>
           <h2>Ketemu di rapat.</h2>
-          <Link className="button primary" href="/register">
+          <Link className="button primary" href="/app">
             Mulai pakai Recaps <ArrowRight />
           </Link>
         </section>

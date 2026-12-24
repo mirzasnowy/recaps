@@ -53,8 +53,8 @@ export async function apiFetch<T>(path: string, opts: ApiOptions = {}): Promise<
       credentials: 'include',
       cache: 'no-store',
       signal: opts.signal,
-      headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      headers: opts.body !== undefined && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body instanceof FormData ? opts.body : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;

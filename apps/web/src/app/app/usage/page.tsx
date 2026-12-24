@@ -32,7 +32,7 @@ export default function UsagePage() {
       });
       if (r.checkout_url && new URL(r.checkout_url).origin === 'https://checkout.stripe.com')
         window.location.href = r.checkout_url;
-      else setError('Server tidak mengembalikan alamat pembayaran sandbox.');
+      else setError('Server tidak mengembalikan alamat pembayaran.');
     } catch (err) {
       setError(messageForError(err));
     } finally {
@@ -50,7 +50,7 @@ export default function UsagePage() {
 
   return (
     <div className="stack room usage-room">
-      <RoomHeading room="usage" title="Pemakaian &amp; paket" description="Kuota bulanan diperbarui setiap tanggal 1 pukul 00.00 UTC." />
+      <RoomHeading room="usage" title="Pemakaian &amp; paket" description={u?.introductory?'Kredit perkenalan diberikan sekali. Mode Privat dan kunci sendiri tetap bisa dipakai saat kredit habis.':'Menit diperbarui setiap tanggal 1 dan permintaan AI setiap hari pada 00.00 UTC.'} />
       {u ? <QuotaBanner usage={u} /> : null}
       {usage.isPending ? <Skeleton rows={4} /> : null}
       {usage.isError ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} /> : null}
@@ -59,7 +59,7 @@ export default function UsagePage() {
         <section className="panel meters" aria-label="Pemakaian saat ini">
           <h2 className="spread">
             {Math.max(0, Math.round(u.minutes_limit - u.minutes_used))} menit tersisa
-            <Badge tone="teal">{isPlus ? 'Plus (uji coba)' : 'Gratis'}</Badge>
+            <Badge tone="teal">{isPlus ? 'Plus' : 'Gratis'}</Badge>
           </h2>
           <ProgressBar
             pct={u.minutes_limit ? (u.minutes_used / u.minutes_limit) * 100 : 0}
@@ -67,7 +67,7 @@ export default function UsagePage() {
           />
           <ProgressBar
             pct={u.asks_limit ? (u.asks_today / u.asks_limit) * 100 : 0}
-            label={`Pertanyaan AI hari ini: ${u.asks_today} dari ${u.asks_limit}`}
+            label={`Permintaan AI${u.introductory ? "" : " hari ini"}: ${u.asks_today} dari ${u.asks_limit}`}
           />
           <ProgressBar
             pct={u.docs_limit ? (u.docs_count / u.docs_limit) * 100 : 0}
@@ -83,13 +83,14 @@ export default function UsagePage() {
       <section className="stack" aria-labelledby="plans-title">
         <h2 id="plans-title">Perbandingan paket</h2>
         <PlanTickets
+          activePlan={u?.plan ?? null}
           freeAction={u && !isPlus ? activePlan : <span>Tanpa biaya</span>}
           plusAction={
             isPlus ? (
               activePlan
             ) : !u || options.isPending ? null : options.data?.billing ? (
               <button type="button" className={btnPrimary} onClick={upgrade} disabled={busy}>
-                {busy ? 'Membuka pembayaran…' : 'Coba Plus (sandbox)'}
+                {busy ? 'Membuka pembayaran…' : options.data?.billing_live ? 'Langganan Plus' : 'Coba Plus (sandbox)'}
               </button>
             ) : options.isError ? (
               <button className="text-action" onClick={() => options.refetch()}>
@@ -102,7 +103,7 @@ export default function UsagePage() {
         />
         {error ? <Alert kind="error">{error}</Alert> : null}
         <p className="muted text-sm">
-          Plus masih dalam tahap uji coba. Harga bisa berubah dan tidak ada tagihan nyata.
+          {options.data?.billing_live?'Periksa harga akhir di halaman pembayaran sebelum berlangganan.':options.data?.billing?'Pembayaran uji coba tidak menagih uang asli.':'Pakai kunci sendiri di Mode Privat kapan saja.'}
         </p>
       </section>
     </div>

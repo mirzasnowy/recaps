@@ -80,6 +80,8 @@ export interface KbDocument {
 }
 
 export interface Usage {
+  introductory?: boolean;
+  verification_required?: boolean;
   plan: string;
   minutes_used: number;
   minutes_limit: number;

@@ -91,13 +91,13 @@ export function PublicHeader() {
         <Link href="/#paket">Paket</Link>
         <Link href="/#privasi">Privasi</Link>
         <Link href="/#faq">FAQ</Link>
-        <Link className="mobile-start" href="/register">
+        <Link className="mobile-start" href="/app">
           Mulai gratis
         </Link>
       </nav>
       <div className="public-actions">
         <ThemeToggle />
-        <Link className="button primary" href="/register">
+        <Link className="button primary" href="/app">
           Mulai gratis
         </Link>
         <Link href="/login" className="button secondary">

@@ -1,7 +1,7 @@
 .demo-window{--surface:#fff;--raised:#f1f1f1;--hover:#0001;position:relative;border:1px solid var(--rim);border-radius:23px;background:#f4f4f6;box-shadow:0 26px 70px -40px #12072e70,0 0 0 6px #a594c210;font-size:14px;letter-spacing:-.01em;font-family:'Inter Variable',sans-serif;overflow:clip}
 .dark .demo-window{--surface:#1b1a21;--raised:#292929;--hover:#fff1;--line:#37363f;background:#212027}
 .window-top{display:flex;align-items:center;gap:18px;padding:0 24px;min-height:60px;font-size:13px;color:var(--secondary)}
-.window-top span:first-child{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--lavender);font-weight:580}
+.window-top span:first-child{display:flex;align-items:center;gap:10px;font-size:15px;color:#fff;font-weight:580}
 .demo-window .window-top svg{width:22px;height:22px}
 .demo-name{font-weight:520;position:absolute;left:50%;transform:translateX(-50%);color:var(--ink)}
 .demo-task{margin-left:auto;color:var(--press);display:flex;align-items:center;gap:5px;min-height:42px}

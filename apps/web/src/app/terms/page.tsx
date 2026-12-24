@@ -30,9 +30,9 @@ const SECTIONS: [string, string[]][] = [
   [
     'Batas penggunaan dan AI',
     [
-      'Ada batas menit transkripsi, dokumen, dan pertanyaan AI per paket, serta rate limit per pengguna dan per IP. Kuota direset tanggal 1 (UTC).',
+      'Ada batas menit transkripsi, dokumen, dan pertanyaan AI per paket, serta rate limit per pengguna dan per IP. Akun Gratis baru mendapat kredit sekali setelah verifikasi. Menit Plus diperbarui tanggal 1 dan batas permintaan AI Plus setiap hari (UTC).',
       'Jawaban AI bisa keliru. Periksa sitasi dan transkrip asli untuk hal penting. Jika jawaban tidak ada di konteks, sistem harus menyatakannya, bukan mengarang.',
-      'Paket Plus saat ini berjalan dalam mode sandbox (latihan engineering) dan tidak menagih uang asli.',
+      'Harga dan periode Plus tampil sebelum kamu mengonfirmasi pembayaran. Pemakaian kunci API sendiri mengikuti tarif dan ketentuan penyedia yang kamu pilih.',
     ],
   ],
   [

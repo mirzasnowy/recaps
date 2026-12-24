@@ -156,7 +156,7 @@ function UploadForm() {
     e.preventDefault();
     if (!file || locked) return;
     if (quotaFull) {
-      setError('Kuota bulan ini habis. Kuota direset tanggal 1. Lihat paket Plus. (kode: quota_exceeded)');
+      setError('Kuota Recaps habis. Buka rekaman di Mode Privat atau lihat paket Plus.');
       return;
     }
     setError(null);
@@ -191,7 +191,7 @@ function UploadForm() {
       const code = errorCodeOf(err);
       setError(
         code === 'quota_exceeded'
-          ? 'Kuota bulan ini habis. Kuota direset tanggal 1. Lihat paket Plus. (kode: quota_exceeded)'
+          ? 'Kuota Recaps habis. Buka rekaman di Mode Privat atau lihat paket Plus.'
           : `Gagal memproses file ini. Coba lagi atau hubungi kami — ${messageForError(err)}`,
       );
     }
@@ -204,6 +204,7 @@ function UploadForm() {
     <div className="stack room setup">
       <RoomHeading
         room="upload"
+        uploading={phase === 'uploading'}
         title="Unggah rekaman"
         description="Buat transkrip dan ringkasan dari file audio atau video."
       />

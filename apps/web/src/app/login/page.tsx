@@ -19,6 +19,15 @@ function LoginForm() {
   const options = useOptions();
   const candidate = params.get('next') || '/app';
   const next = /^\/(app(?:\/[\w-]+)*|onboarding)(?:\?[^#]*)?$/.test(candidate) ? candidate : '/app';
+  const reasons: Record<string,string> = {
+    '/app/live':'Masuk untuk merekam dan membuat transkrip di cloud. Kamu juga bisa merekam tanpa akun di perangkat ini.',
+    '/app/new':'Masuk untuk mengunggah ke cloud. Tanpa akun, kamu bisa membuka file di perangkat.',
+    '/app/kb':'Masuk untuk membuka dokumen referensi milikmu.',
+    '/app/usage':'Masuk untuk melihat sisa kuota dan pilihan paket.',
+    '/app/settings':'Masuk untuk mengelola akun dan penyimpanan cloud.',
+    '/app/settings?tab=cloud':'Masuk untuk menyalin catatan pilihanmu ke akun ini.',
+    '/app/private':'Masuk untuk membuka salinan di cloud. Arsip lokal tetap di browser ini.',
+  };
   const [mode, setMode] = React.useState<'login' | 'forgot' | 'reset'>(
     resetToken ? 'reset' : 'login',
   );
@@ -80,7 +89,7 @@ function LoginForm() {
             : 'Sesi dan token ekstensi lama akan dicabut setelah kata sandi berubah.'}
         </p>
       )}
-      {mode === 'login' && <p className="auth-lead">Lanjutkan dari catatan rapat terakhirmu.</p>}
+      {mode === 'login' && <p className="auth-lead">{reasons[next.split('&')[0]] || reasons[next.split('?')[0]] || (next.startsWith('/app/m/') ? 'Masuk dengan akun pemilik untuk membuka rapat ini.' : 'Lanjutkan dari catatan rapat terakhirmu.')}</p>}
       {error ? (
         <div className="mt-4">
           <Alert kind="error">{error}</Alert>

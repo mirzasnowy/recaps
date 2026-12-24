@@ -1,7 +1,8 @@
 'use client';
+import { DeviceAIProvider } from '@/components/DeviceAI';
 import React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AudioLines,
@@ -47,12 +48,13 @@ function Workspace({ children }: { children: React.ReactNode }) {
     qc = useQueryClient();
   const options = useOptions();
   const [focus, setFocus] = React.useState(false);
-  const local = path === '/app/private';
+  const tab = useSearchParams().get('tab');
+  const local = path === '/app/private' || (path === '/app/settings' && (tab === 'ai' || tab === 'cloud')) || path === '/app';
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
   const usage = useQuery({
     queryKey: ['usage'],
     queryFn: () => apiFetch<Usage>('/usage'),
-    enabled: !!me.data && !local,
+    enabled: !!me.data && path !== '/app/private',
   });
   const [signing, setSigning] = React.useState(false);
   const [error, setError] = React.useState('');
@@ -70,7 +72,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
     try {
       await apiFetch('/auth/logout', { method: 'POST', body: {} });
       qc.clear();
-      router.replace('/');
+      window.location.replace('/');
     } catch (e) {
       setError(messageForError(e));
       setSigning(false);
@@ -93,9 +95,16 @@ function Workspace({ children }: { children: React.ReactNode }) {
         </Link>
       </div>
     );
-  const user = me.data,
+  const user = me.isError ? undefined : me.data,
     u = usage.data;
   const isSample = options.data?.preview && user?.email.endsWith('@recaps.invalid');
+  const links = user ? navigation : [
+    navigation[0],
+    { ...navigation[1], href: '/app/private?start=record' },
+    { ...navigation[2], href: '/app/private?start=file', name: 'Buka rekaman', short: 'Buka' },
+    navigation[4],
+    { href: '/app/settings?tab=ai', name: 'Atur AI', short: 'Atur AI', icon: Settings },
+  ];
   const sidebar = (
     <>
       <div className="spread">
@@ -109,7 +118,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
         </button>
       </div>
       <nav aria-label="Ruang kerja">
-        {navigation.map(({ href, name, icon: Icon }) => (
+        {links.map(({ href, name, icon: Icon }) => (
           <Link
             key={href}
             href={href}
@@ -147,7 +156,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
             </button>
           </div>
         ) : (
-          <Link href="/login?next=/app/private" className="button secondary">
+          <Link href="/login?next=/app" className="button secondary">
             Masuk
           </Link>
         )}
@@ -192,32 +201,25 @@ function Workspace({ children }: { children: React.ReactNode }) {
             )}
           </span>
           <div className="row">
-            <Link href="/app/settings" className="icon-button mobile-only" aria-label="Pengaturan">
+            <Link href={user ? '/app/settings' : '/app/settings?tab=ai'} className="icon-button mobile-only" aria-label={user ? 'Pengaturan' : 'Atur AI'}>
               <Settings />
             </Link>
             <WorkspaceControls
-              items={navigation}
+              items={links}
               focus={focus}
               toggle={() => setFocus((v) => !v)}
-              local={local}
+              local={!user || path === '/app/private'}
             />
             <ThemeToggle />
           </div>
         </div>
-        <main key={path} id="konten" tabIndex={-1} className="desk">
+        <DeviceAIProvider key={user?.id || 'guest'}><main key={path} id="konten" tabIndex={-1} className="desk">
           {error && <Alert kind="error">{error}</Alert>}
-          {options.data?.preview && !local && (
-            <div className="preview-note no-print">
-              <span>{isSample ? 'Ruang contoh' : 'Server lokal'}</span>{' '}
-              {options.data.sample_audio ? 'Transkripsi simulasi' : 'Whisper lokal'} ·{' '}
-              {options.data.extractive ? 'Jawaban dari kutipan' : 'AI aktif'}
-            </div>
-          )}
           {user && !user.email_verified && options.data?.mail && (
             <Alert kind="warn">Verifikasi emailmu melalui tautan yang kami kirim ke kotak masuk.</Alert>
           )}
           {children}
-        </main>
+        </main></DeviceAIProvider>
         <footer className="app-footer row no-print">
           <Link href="/privacy">Privasi</Link>
           <Link href="/terms">Syarat layanan</Link>
@@ -225,7 +227,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
         </footer>
       </div>
       <nav className="bottom no-print" aria-label="Navigasi bawah">
-        {navigation
+        {links
           .filter((n) => n.short)
           .map(({ icon: Icon, short, href }) => (
             <Link

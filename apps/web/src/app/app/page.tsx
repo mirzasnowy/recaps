@@ -3,7 +3,7 @@ import { Friend } from '@/components/Cast';
 
 import React from 'react';
 
-import { Mic, FileAudio, Upload, Search, Trash2, ArrowUpRight, AudioLines } from 'lucide-react';
+import { FileAudio, Search, Trash2, ArrowUpRight, AudioLines } from 'lucide-react';
 import Link from 'next/link';
 import {
   keepPreviousData,
@@ -12,8 +12,11 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { apiFetch } from '@/lib/api';
-import { messageForError } from '@/lib/errors';
+import { RoomIllustration } from '@/components/RoomIllustration';
+import { privateStore } from '@/lib/private';
+import './dashboard.css';
+import { currentUser, apiFetch } from '@/lib/api';
+import { isUnauthorized, messageForError } from '@/lib/errors';
 import { formatDate, formatDuration, statusLabel } from '@/lib/format';
 import type { Meeting, Usage } from '@/lib/types';
 import QuotaBanner from '@/components/QuotaBanner';
@@ -30,6 +33,11 @@ import {
 import { InstallPrompt } from '@/components/pwa';
 
 export default function DashboardPage() {
+  const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
+  const [scope, setScope] = React.useState<'private' | 'cloud'>();
+  const cloud = !me.isError && !!me.data && (scope ?? me.data.default_mode) !== 'private';
+  const device = useQuery({ queryKey: ['device-library'], queryFn: privateStore.list,
+    networkMode: 'always', enabled: !cloud, staleTime: 0, gcTime: 0, retry: false });
   const qc = useQueryClient();
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
@@ -43,7 +51,8 @@ export default function DashboardPage() {
     return () => clearTimeout(timer);
   }, [search]);
   const meetings = useInfiniteQuery({
-    queryKey: ['meetings', term, statusFilter, modeFilter],
+    enabled: cloud,
+    queryKey: ['meetings', me.data?.id, term, statusFilter, modeFilter],
     placeholderData: keepPreviousData,
     queryFn: ({ pageParam }) =>
       apiFetch<{ items: Meeting[]; next_cursor: string | null }>(
@@ -56,7 +65,7 @@ export default function DashboardPage() {
       return items.some((m) => !['done', 'failed'].includes(m.status)) ? 3000 : false;
     },
   });
-  const usage = useQuery({ queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
+  const usage = useQuery({ enabled: cloud, queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
 
   const deleteMut = useMutation({
     mutationFn: (id: string) => apiFetch(`/meetings/${id}`, { method: 'DELETE' }),
@@ -80,53 +89,43 @@ export default function DashboardPage() {
   });
 
   const filtering = !!search.trim() || statusFilter !== 'all' || modeFilter !== 'all';
-  const latest = all.find((m) => m.status === 'done');
+  const notes = device.data?.filter(s => s.title.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   return (
-    <div className="stack room">
-      <header className="welcome">
-        <div>
-          <h1>Rapat saya</h1>
-          <p>Mulai rekaman baru atau lanjutkan dari catatan sebelumnya.</p>
-          <div className="row">
-            <Link className="button primary" href="/app/live">
-              <Mic />
-              Rekam langsung
-            </Link>
-            <Link className="button secondary" href="/app/new">
-              <Upload />
-              Unggah
-            </Link>
-          </div>
-        </div>
-        {latest ? (
-          <Link href={'/app/m/' + latest.id} className="recent-note">
-            <Friend index={3} size={85} />
-            <span>
-              <small>Catatan terakhir</small>
-              <strong>{latest.title || 'Rapat tanpa judul'}</strong>
-              <small>{formatDuration(latest.duration_sec)}</small>
-            </span>
-            <ArrowUpRight size={20} />
-          </Link>
-        ) : (
-          <Link className="recent-note starter" href="/app/kb">
-            <Friend index={1} size={85} />
-            <span>
-              <small>Referensi tim</small>
-              <strong>Tanya dokumen</strong>
-              <small>PDF, DOCX, TXT, atau catatan</small>
-            </span>
-            <ArrowUpRight size={20} />
-          </Link>
-        )}
-      </header>
-      {usage.data && <QuotaBanner usage={usage.data} />}
-      <section className="panel library">
+    <div className="stack room dashboard">
+      <header className="dashboard-intro">
+        <h1>Rapat saya</h1>
         <div className="spread">
-          <h2>Riwayat rapat</h2>
-          <Link href="/app/private" className="text-action">
-            Rekaman privat <ArrowUpRight />
-          </Link>
+          <p className="muted">{cloud ? 'Rapat baru diproses dan disimpan di akun Recaps.' : 'Rekaman dan catatan baru tersimpan di browser ini.'}</p>
+          {me.data && !me.isError ? (
+            <div className="storage-choice" role="group" aria-label="Tempat menyimpan rapat">
+              <button type="button" aria-pressed={!cloud} onClick={() => setScope('private')}>Perangkat ini</button>
+              <button type="button" aria-pressed={cloud} onClick={() => setScope('cloud')}>Cloud Recaps</button>
+            </div>
+          ) : <Link className="text-action" href="/login?next=/app">Masuk untuk simpan di cloud <ArrowUpRight size={16}/></Link>}
+        </div>
+      </header>
+      {me.isError && !isUnauthorized(me.error) && <Alert kind="info">Cloud sedang tidak terhubung. Kamu tetap bisa bekerja di perangkat ini. <button className="text-action" onClick={()=>me.refetch()}>Coba sambungkan lagi</button></Alert>}
+      <div className="meeting-actions">
+        {([
+          ['upload', cloud ? '/app/new' : '/app/private?start=file', cloud ? 'Unggah rekaman' : 'Buka rekaman', 'Pilih file audio atau video'],
+          ['live', cloud ? '/app/live' : '/app/private?start=record', 'Rekam langsung', cloud ? 'Mikrofon atau audio tab' : 'Gunakan mikrofon perangkat'],
+          ['private', '/app/private', 'Mode Privat', 'Kelola catatan di browser ini'],
+        ] as const).map(([item, href, label, hint]) =>
+          <Link href={href} key={item} className="meeting-action">
+            <RoomIllustration item={item} />
+            <span><strong>{label}</strong><small>{hint}</small></span>
+            <ArrowUpRight className="action-arrow" size={18} />
+          </Link>)}
+      </div>
+      <div className="spread dashboard-tools">
+        <Link className="text-action" href="/app/private?start=text">Mulai dengan teks <ArrowUpRight size={16}/></Link>
+        <Link className="text-action" href="/app/settings?tab=ai">Atur AI <ArrowUpRight size={16}/></Link>
+      </div>
+      {cloud && usage.data && <QuotaBanner usage={usage.data} />}
+      {cloud ? <section className="panel library">
+        <div className="spread">
+          <h2>Rapat di cloud</h2>
+          <Link href="/app/settings?tab=cloud" className="text-action">Salinan di cloud <ArrowUpRight /></Link>
         </div>
         <div className="filters">
           <label className="search">
@@ -235,7 +234,25 @@ export default function DashboardPage() {
             {meetings.isFetchingNextPage ? 'Memuat…' : 'Muat lebih banyak'}
           </button>
         )}
-      </section>
+      </section> : <section className="panel library">
+        <div className="spread">
+          <h2>Di perangkat ini</h2>
+          {me.data && <Link className="text-action" href="/app/settings?tab=cloud">Salinan di cloud <ArrowUpRight size={16}/></Link>}
+        </div>
+        {!!device.data?.length && <label className="search mt-4"><Search />
+          <input type="search" className={inputCls} aria-label="Cari rapat" placeholder="Cari judul rapat" value={search} onChange={e => setSearch(e.target.value)}/>
+        </label>}
+        {device.isPending ? <Skeleton /> : device.isError ? <ErrorState error={device.error} onRetry={()=>device.refetch()} /> :
+          notes.length ? <ul className="records">{notes.map(s=><li key={s.id}>
+            <Link href={'/app/private?open=' + encodeURIComponent(s.id)}><span className="record-symbol"><FileAudio/></span>
+              <span><strong>{s.title}</strong><small>{formatDate(s.created_at)} · {s.audio ? 'Rekaman' : 'Catatan'} · {s.segments.length} segmen</small></span>
+            </Link>
+          </li>)}</ul> : <div className="first-use">
+            <Friend index={3} size={85}/>
+            <h2>{search ? 'Tidak ada rapat yang cocok' : 'Belum ada catatan rapat'}</h2>
+            <p>{search ? 'Coba kata lain.' : 'Pilih salah satu cara di atas untuk membuat catatan pertamamu.'}</p>
+          </div>}
+      </section>}
       <InstallPrompt />
       <ConfirmDialog
         open={!!toDelete}

@@ -148,7 +148,7 @@ export function RoomDemo() {
     <section ref={frame} className="demo-window" data-awake={awake} aria-label="Demo interaktif Recaps">
       <div className="window-top">
         <span>
-          <AudioLines /> Demo interaktif
+          <AudioLines className="demo-audio-white" /> Demo interaktif
         </span>
         <span className="demo-name">{example.title}</span>
         <button

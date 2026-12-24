@@ -1,0 +1,32 @@
+.dashboard-intro h1 { margin-bottom: 10px; }
+.dashboard-intro .spread, .dashboard-tools { flex-wrap: wrap; gap: 12px; }
+.storage-choice { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 4px; }
+.storage-choice button { font-size: 14px; padding: 8px 14px; border-radius: 20px; }
+.storage-choice button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.meeting-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.meeting-action { position: relative; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; gap:12px; padding:26px 12px; background:var(--surface); border-radius:22px; border:1px solid var(--line); }
+.meeting-action strong, .meeting-action small {display:block;}
+.meeting-action strong {font-size:18px; font-weight:620; letter-spacing:-.025em;}
+.meeting-action small {font-size:14px; color:var(--secondary); margin-top:4px;}
+.meeting-action .room-illustration {width:min(100%,186px); height:94px;}
+.action-arrow {position:absolute; right:18px; top:18px; color:var(--secondary);}
+.dashboard-tools {margin-top:-12px; font-size:14px;}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .meeting-action { transition: transform .2s ease, border-color .2s ease; }
+  .meeting-action:hover {transform:translateY(-3px);border-color:var(--rim);}
+  .meeting-action:hover :is(.pixel-bar,.cloud-arrow,.private-hat,.private-glasses,.lens-glint) {animation-iteration-count:infinite;}
+}
+@media(max-width:760px) {
+  .meeting-actions {grid-template-columns:1fr;gap:10px;}
+  .meeting-action {padding:14px 10px;flex-direction:row;justify-content:flex-start;text-align:left;gap:6px;border-radius:17px;}
+  .meeting-action .room-illustration {width:28%;height:auto;flex:none;}
+  .meeting-action strong {font-size:16px;}
+  .meeting-action small {font-size:13px;margin-top:1px;}
+  .action-arrow {position:static;margin-left:auto;flex:none;}
+  .storage-choice button {font-size:13px;padding:8px 10px;}
+  .dashboard-tools {gap:4px;}
+}
+.dashboard .first-use {min-height:220px;padding-block:18px;}
+.meeting-action {background:radial-gradient(ellipse at 50% 31%,#af88ff0d,transparent 75%),var(--surface);}
+.dashboard-tools .text-action {display:inline-flex;align-items:center;gap:6px;}
+@media (max-width:760px) {.dashboard .dashboard-tools {gap:10px;flex-direction:row;align-items:center;}.dashboard .dashboard-tools .text-action{width:auto;}.dashboard .first-use{min-height:155px;}}

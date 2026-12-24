@@ -12,6 +12,7 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
         <button className="button primary" onClick={reset}>
           Coba lagi
         </button>
+        <Link href="/app/private" className="button secondary">Buka catatan lokal</Link>
         <Link href="/status" className="button secondary">
           Status sistem
         </Link>

@@ -1,0 +1,29 @@
+.device-tools {scroll-margin-top:85px;min-width:0;}
+.provider-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:22px;}
+.provider-editor {min-width:0;display:grid;align-content:start;gap:12px;}
+.provider-editor legend {font-weight:570;margin-bottom:10px;}
+.provider-editor label {display:grid;gap:6px;font-size:14px;}
+.device-tools .hint {font-size:14px;color:var(--secondary);line-height:1.55;overflow-wrap:anywhere;}
+.device-tools .row {flex-wrap:wrap;}
+.device-tools .field {width:100%;min-width:0;}
+.sync-item {padding-block:12px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:12px;align-items:center;}
+.sync-item > div {flex:1;min-width:120px;overflow-wrap:anywhere;}
+.sync-item small {display:block;color:var(--secondary);}
+.sync-item button {font-size:14px;}
+.device-room .local-grid > * {min-width:0;overflow-wrap:anywhere;}
+.device-room audio {max-width:100%;}
+.capture-choice {display:flex;align-items:center;background:var(--bg);padding:4px;border-radius:14px;gap:3px;border:1px solid var(--line);}
+.capture-choice button {display:flex;flex:1;align-items:center;justify-content:center;min-height:40px;border-radius:10px;gap:6px;font-size:14px;}
+.capture-choice [aria-pressed=true] {background:var(--surface);box-shadow:0 1px 5px #0002;color:var(--accent);font-weight:620;}
+
+.transfer-list,.transfer-review {max-height:22rem;overflow:auto;}
+.transfer-item {padding:12px 2px;border-block-end:1px solid var(--line);}
+.transfer-item label {display:flex;align-items:center;gap:12px;cursor:pointer;}
+.transfer-item input {width:17px;height:17px;flex:none;accent-color:var(--accent);}
+.transfer-item strong,.transfer-item small {display:block;overflow-wrap:anywhere;}
+.transfer-item small {color:var(--secondary);}
+.transfer-item .transfer-audio,.transfer-item p {margin:8px 0 0 29px;font-size:14px;}
+.transfer-review {margin-top:12px;list-style:disc;padding-inline-start:20px;overflow-wrap:anywhere;}
+.device-room .room-heading > div {grid-column:1/-1;}
+@media(max-width:760px){.device-room .local-grid{grid-template-columns:minmax(0,1fr);}}
+@media(max-width:380px){.capture-choice button{font-size:13px;gap:4px}}
