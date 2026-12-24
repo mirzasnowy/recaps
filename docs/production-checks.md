@@ -19,4 +19,3 @@ CI must pass before images are published. The production migration checks settin
 ## Acceptance
 
 Test guest capture, reopening a local file without a connection, BYOK consent and key removal on reload. Test account verification, recording, cloud upload, transfers between two browser profiles, conflicts, export, deletion and logout with disposable data. Check mobile keyboard navigation and desktop screen reader announcements. Check a denied microphone, an unavailable provider and a full storage quota. Never infer successful delivery of live mail, billing or a production deployment from mocks.
-

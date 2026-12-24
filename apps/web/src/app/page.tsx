@@ -11,8 +11,8 @@ import { StorageComparison } from '@/components/StorageComparison';
 import './landing.css';
 
 const faq = [
-  ['Bisa pakai kunci AI sendiri?', 'Bisa, di semua paket. Buka Pengaturan Mode Privat, pilih Atur AI, lalu pilih penyedia. Kunci aktif selama ruang kerja terbuka di tab ini. Pemakaian mengikuti biaya penyedia dan tidak memotong kuota Recaps.'],
-  ['Apakah rekaman saya langsung masuk cloud?', 'Di Mode Privat, catatan ada di browser ini. Untuk membuka salinan di perangkat lain, masuk dan pilih Simpan ke cloud. Audio perlu dipilih terpisah dengan Plus.'],
+  ['Bisa pakai kunci AI sendiri?', 'Bisa, di semua paket. Buka Pengaturan → Atur AI. Pilih penyedia untuk transkripsi atau untuk ringkasan dan tanya jawab. Kunci aktif selama ruang kerja terbuka di tab ini. Pemakaian mengikuti biaya penyedia dan tidak memotong kuota Recaps.'],
+  ['Apakah rekaman saya langsung masuk cloud?', 'Di Mode Privat, catatan ada di browser ini. Untuk membuka salinan di perangkat lain, masuk dan buka Pengaturan → Salinan di cloud. Audio perlu dipilih terpisah dengan Plus.'],
 
   [
     'Perlu kartu kredit untuk mencoba?',

@@ -3,7 +3,16 @@ import { test, expect } from '@playwright/test';
 test.use({
   baseURL: process.env.WEB_ORIGIN || 'http://127.0.0.1:3210',
   serviceWorkers: 'block',
-  launchOptions: { channel: process.env.BROWSER_CHANNEL || undefined },
+  launchOptions: {
+    channel: process.env.BROWSER_CHANNEL || undefined,
+    args: process.env.RECAPS_SAMPLE_WAV
+      ? [
+          '--use-fake-device-for-media-stream',
+          '--use-fake-ui-for-media-stream',
+          '--use-file-for-fake-audio-capture=' + process.env.RECAPS_SAMPLE_WAV,
+        ]
+      : [],
+  },
 });
 test.setTimeout(100000);
 
@@ -181,6 +190,17 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.getByText(/Transkripsi dibatalkan/)).toBeVisible();
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i)).toBeVisible({ timeout: 90000 });
+    // Use the same fixture as a browser microphone, then process the completed WebM offline.
+    await page.getByRole('button', { name: 'Rekam', exact: true }).click();
+    await page.locator('#private-title').fill('Rekam offline');
+    await page.getByLabel(/Semua peserta/).check();
+    await page.locator('#start-record').click();
+    await expect(page.getByText('Merekam', { exact: true })).toBeVisible();
+    await expect(page.locator('.capture-bar time')).toContainText(/0:0[89]|0:1[0-9]/, { timeout: 21000 });
+    await page.getByRole('button', { name: 'Selesai', exact: true }).click();
+    await expect(page.getByText(/proposal.*Friday/i)).toHaveCount(0);
+    await run.click();
+    await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
     expect(uploads).toEqual([]);
     await context.setOffline(false);
     await page.getByRole('link', { name: 'AI & salinan', exact: true }).click();

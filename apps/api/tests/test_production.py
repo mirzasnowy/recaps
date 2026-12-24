@@ -70,4 +70,3 @@ def test_redis_outage_does_not_create_process_local_production_state(monkeypatch
     with pytest.raises(ApiError):
         state.create_ws_ticket("a", "b")
     assert state.live_acquire("test", 1, 1) == "server_busy"
-

@@ -69,7 +69,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (request.method !== 'GET') return;
-  if (url.pathname.startsWith('/whisper-core/')) return;
+  if (url.pathname.startsWith('/whisper-core/') || url.pathname === '/whisper-worker.mjs') return;
   if (url.pathname.startsWith('/api/')) return; // data pribadi: selalu jaringan
   if (url.searchParams.has('token') || url.searchParams.has('reset_token') ||
       url.searchParams.has('verify_token')) return;

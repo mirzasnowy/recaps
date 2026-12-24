@@ -339,7 +339,7 @@ export function RoomDemo() {
               <h3>Catatan privat</h3>
               <p>
                 Rekaman dan transkrip disimpan di browser ini. Cari kutipan dan buat ringkasan lokal.
-                Pengenalan suara otomatis bersifat opsional dan dapat memakai layanan eksternal.
+                Unduh Whisper di Atur AI untuk membuat transkrip tanpa mengunggah audio.
               </p>
               <Link className="demo-text" href="/app/private">
                 Buka ruang privat <ArrowUpRight />

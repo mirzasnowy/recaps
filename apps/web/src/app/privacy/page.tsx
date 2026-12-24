@@ -25,8 +25,10 @@ const SECTIONS: [string, string[]][] = [
   [
     'Mode Privat',
     [
-      'Recaps menyimpan audio dan transkrip di IndexedDB pada browser ini. Pengenalan suara browser dapat mengirim audio ke layanan eksternal. Untuk menghindarinya, pilih transkrip manual.',
-      'Setelah kamu setujui, Recaps mengirim audio untuk transkripsi, transkrip untuk ringkasan, atau pertanyaan dan kutipan untuk jawaban. Kunci sendiri digunakan langsung dari browser ke penyedia pilihanmu dan tidak disinkronkan.',
+      'Audio dan transkrip privat tersimpan di IndexedDB. Orang lain yang menggunakan profil browser yang sama bisa membukanya.',
+      'Jika kamu memilih Whisper di perangkat, browser mengunduh model dari Hugging Face dan menyimpannya di cache. Transkripsi berlangsung di perangkat tanpa mengunggah audio. Kamu bisa menghapus model lewat Pengaturan → Atur AI.',
+      'Fitur teks langsung dari browser dapat mengirim audio ke layanan pengenalan suara lain. Biarkan nonaktif untuk merekam tanpa layanan itu.',
+      'Jika kamu memilih layanan eksternal dan menyetujui pengiriman, browser mengirim audio untuk transkripsi, transkrip untuk ringkasan, atau pertanyaan dan kutipan untuk jawaban. Kunci sendiri digunakan langsung dari browser ke penyedia pilihanmu dan tidak disinkronkan.',
       'Masuk tidak otomatis mengunggah arsip lokal. Salinan teks dan audio yang sengaja disimpan di cloud tetap ada sampai kamu menghapusnya. Menghapus data situs menghapus versi di browser saja.',
     ],
   ],

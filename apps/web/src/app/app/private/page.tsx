@@ -372,7 +372,7 @@ export default function PrivatePage() {
 
   function setWarningSpeech() {
     setNotice(
-      'Transkripsi otomatis di browser berhenti. Rekaman audio tetap berjalan; kamu bisa menulis atau mengedit transkrip manual setelah selesai.',
+      'Teks langsung dari browser berhenti. Rekaman tetap berjalan. Kamu bisa menyunting transkrip setelah selesai.',
     );
   }
 
@@ -694,14 +694,19 @@ export default function PrivatePage() {
                             checked={autoSpeech}
                             onChange={(e) => setAutoSpeech(e.target.checked)}
                           />
-                          Transkripsi otomatis di browser
+                          Teks langsung dari browser
                         </label>
-                        <p className="hint">Browser bisa mengirim audio ke layanan pengenalan suara.</p>
+                        <p className="hint">
+                          {ai.profiles.audio.provider === 'whisper'
+                            ? 'Biarkan nonaktif untuk memakai Whisper offline setelah merekam. Teks langsung bisa mengirim suara ke layanan lain.'
+                            : 'Browser bisa mengirim audio ke layanan pengenalan suara.'}
+                        </p>
                       </div>
                     </>
                   ) : (
                     <p className="hint">
-                      Browser ini hanya bisa merekam. Tambahkan transkrip sendiri setelah rapat.
+                      Teks langsung tidak tersedia. Setelah merekam, gunakan Whisper atau tambahkan teks
+                      sendiri.
                     </p>
                   )}
                   <label className="check">
