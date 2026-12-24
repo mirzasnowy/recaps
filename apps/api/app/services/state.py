@@ -12,6 +12,7 @@ import threading
 import time
 
 from app.config import get_settings
+from app.errors import ApiError
 from app.observability import get_logger
 
 log = get_logger("recaps.state")
@@ -28,7 +29,6 @@ def get_redis():
     global _redis_client, _redis_checked
     if _redis_checked:
         return _redis_client
-    _redis_checked = True
     url = get_settings().redis_url
     if not url:
         return None
@@ -40,10 +40,25 @@ def get_redis():
         )
         client.ping()
         _redis_client = client
+        _redis_checked = True
     except Exception:
-        log.warning("redis_unavailable_fallback_memory")
-        _redis_client = None
+        log.warning("redis_unavailable")
+        # A temporary startup outage must not disable shared state until restart.
+        return None
     return _redis_client
+
+
+def _require_dev_fallback() -> None:
+    if not get_settings().is_dev:
+        raise ApiError(503, "server_busy", "Layanan belum terhubung. Coba lagi sebentar.")
+
+
+def redis_ready() -> bool:
+    try:
+        client = get_redis()
+        return client is not None and bool(client.ping())
+    except Exception:
+        return False
 
 
 def reset_state_for_tests() -> None:
@@ -64,7 +79,8 @@ def hit_rate_limit(key: str, limit: int, window_sec: int) -> bool:
                 client.expire(key, window_sec)
             return value <= limit
         except Exception:
-            log.warning("redis_rate_limit_failed_fallback")
+            log.warning("redis_rate_limit_failed")
+    _require_dev_fallback()
     now = time.time()
     with _lock:
         value, expires = _counters.get(key, (0, now + window_sec))
@@ -82,6 +98,7 @@ def peek_rate_limit(key: str) -> int:
             return int(client.get(key) or 0)
         except Exception:
             pass
+    _require_dev_fallback()
     with _lock:
         value, expires = _counters.get(key, (0, 0))
         return value if expires > time.time() else 0
@@ -108,6 +125,7 @@ def create_ws_ticket(user_id: str, meeting_id: str, ttl_sec: int = 30) -> str:
     if client is not None:
         client.setex(f"ws:ticket:{digest}", ttl_sec, payload)
     else:
+        _require_dev_fallback()
         with _lock:
             _tickets[digest] = (payload, time.time() + ttl_sec)
     return raw
@@ -148,7 +166,9 @@ def live_acquire(user_id: str, per_user_limit: int, global_limit: int) -> str | 
                 return "server_busy"
             return None
         except Exception:
-            log.warning("redis_live_count_failed_fallback")
+            log.warning("redis_live_count_failed")
+    if not get_settings().is_dev:
+        return "server_busy"
     with _lock:
         total = sum(_live_counts.values())
         mine = _live_counts.get(user_id, 0)

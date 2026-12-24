@@ -180,10 +180,10 @@ def readyz():
         checks["database"] = True
     except Exception:
         checks["database"] = False
-    from app.services.state import get_redis
+    from app.services.state import redis_ready
 
     if settings.redis_url:
-        checks["redis"] = get_redis() is not None
+        checks["redis"] = redis_ready()
     else:
         checks["redis"] = True  # fallback in-memory, dicatat di bawah
     from app.services import storage
@@ -202,7 +202,8 @@ def readyz():
         "llm_model_qa": llm_model_name("qa"),
         "asr_engine": settings.asr_engine,
         "storage_mode": "local" if settings.use_local_storage else "s3",
-        "redis_mode": "redis" if get_redis() is not None else "in-memory-fallback",
+        "redis_mode": ("redis" if checks["redis"] else "unavailable")
+        if settings.redis_url else "in-memory-fallback",
     }
     return JSONResponse(status_code=200 if ready else 503, content=body)
 

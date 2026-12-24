@@ -10,6 +10,7 @@ PRICES_PATH, RELEASE.
 """
 
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -77,6 +78,43 @@ class Settings(BaseSettings):
     def is_dev(self) -> bool:
         return self.app_env in ("dev", "test", "local")
 
+    def validate_production(self) -> None:
+        """Reject accidental preview settings without logging configuration values."""
+        if self.is_dev:
+            return
+
+        def secure_origin(value: str) -> bool:
+            try:
+                url = urlsplit(value)
+                return bool(
+                    url.scheme == "https" and url.hostname and "*" not in url.hostname
+                    and not url.username and not url.password and not url.path
+                    and not url.query and not url.fragment
+                )
+            except ValueError:
+                return False
+
+        invalid = {
+            "PUBLIC_WEB_ORIGIN": not all(
+                secure_origin(value.strip()) for value in self.public_web_origin.split(",")
+            ),
+            "PUBLIC_WS_URL": bool(self.public_ws_url and not self.public_ws_url.startswith("wss://")),
+            "EXPOSE_DEV_TOKENS": self.expose_dev_tokens,
+            "ASR_ENGINE": self.asr_engine not in ("faster_whisper", "sherpa"),
+            "QUEUE_MODE": self.queue_mode not in ("rq", "auto"),
+            "REDIS_URL": not self.redis_url,
+            "DATABASE_URL": not self.database_url.startswith(("postgresql:", "postgresql+"))
+            or "recaps_dev@" in self.database_url,
+            "S3_ENDPOINT": not self.s3_endpoint.startswith("https://"),
+            "S3_SECRET_KEY": self.s3_secret_key == "minio_dev_password",
+            "LLM_BASE_URL": bool(self.llm_api_key and not self.llm_base_url.startswith("https://")),
+            "SMTP_HOST": not self.smtp_host,
+            "SMTP_FROM": "@localhost" in self.smtp_from or ".example>" in self.smtp_from,
+        }
+        errors = [name for name, invalid_value in invalid.items() if invalid_value]
+        if errors:
+            raise RuntimeError("Konfigurasi produksi belum siap: " + ", ".join(errors))
+
     @property
     def billing_live(self) -> bool:
         return self.stripe_secret_key.startswith(("sk_live_", "rk_live_"))
@@ -110,4 +148,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    settings = Settings()
+    settings.validate_production()
+    return settings
