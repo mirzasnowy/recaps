@@ -116,18 +116,22 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
+          test -n "$DEPLOY_KNOWN_HOSTS" || { echo "::error::Set DEPLOY_KNOWN_HOSTS using the verified VPS host key."; exit 1; }
+          umask 077
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
       - name: Deploy (pull, migrasi, up, smoke)
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
         run: |
-          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
+          [[ "${DEPLOY_PATH:-/opt/recaps}" =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 1
+          ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
             "TAG='$TAG' DEPLOY_PATH='${DEPLOY_PATH:-/opt/recaps}' bash -s" <<'REMOTE'
           set -euo pipefail
           cd "$DEPLOY_PATH"
@@ -139,21 +143,22 @@ jobs:
           docker compose run --rm migrate
           docker compose up -d --remove-orphans
           docker compose ps
-          # Smoke: /healthz lewat Caddy lokal (Host header domain publik
-          # dibaca dari .env bila ada).
           DOMAIN="$(grep -E '^RECAPS_DOMAIN=' .env | cut -d= -f2 || true)"
-          DOMAIN="${DOMAIN:-recaps.example}"
-          for i in $(seq 1 20); do
-            if curl -fsSk --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz"; then
-              echo ""
-              echo "healthz OK"
+          test -n "$DOMAIN"
+          for i in $(seq 1 30); do
+            check() {
+              curl -fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/$1" -o /dev/null
+            }
+            if check readyz && check app && check login &&
+              docker compose exec -T stream curl -fsS --max-time 5 http://localhost:8001/healthz -o /dev/null &&
+              docker compose ps --status running --services | grep -qx worker; then
+              echo "Web, API, stream and worker are running"
               exit 0
             fi
-            echo "menunggu healthz ($i/20)..."
+            echo "Menunggu layanan ($i/30)..."
             sleep 5
           done
-          echo "healthz tidak kunjung OK; log terakhir:" >&2
-          docker compose logs --tail=100 api stream web caddy >&2
+          docker compose ps
           exit 1
           REMOTE
       - name: Ringkasan deploy + rollback

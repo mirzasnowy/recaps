@@ -4,6 +4,10 @@
 # Image ditarik dari GHCR; TAG diisi CD (sha commit / tag rilis).
 # Di dalam jaringan Compose host DB = postgres, host Redis = redis
 # (bukan localhost) — sesuaikan DATABASE_URL/REDIS_URL di .env server.
+x-production: &production
+  APP_ENV: prod
+  QUEUE_MODE: rq
+
 services:
   caddy:
     image: caddy:2
@@ -20,16 +24,20 @@ services:
   migrate:
     # Sekali jalan: alembic upgrade head sebelum api/stream/worker start.
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: alembic upgrade head
+    command: ["sh", "-ec", 'python -c "from app.config import get_settings; get_settings()" && exec alembic upgrade head']
+    healthcheck:
+      disable: true
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
     restart: 'no'
   api:
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+    command: uvicorn app.main:app --no-access-log --host 0.0.0.0 --port 8000 --workers 2
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,8 +55,9 @@ services:
       start_period: 20s
   stream:
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: uvicorn app.stream:app --host 0.0.0.0 --port 8001
+    command: uvicorn app.stream:app --no-access-log --host 0.0.0.0 --port 8001
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,8 +75,14 @@ services:
       start_period: 20s
   worker:
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: rq worker default --url redis://redis:6379/0 --with-scheduler
+    command: ["sh", "-ec", 'exec rq worker default --url "$${REDIS_URL}" --with-scheduler']
+    healthcheck:
+      test: ['CMD', 'python', '-c', "from app.services.state import redis_ready; raise SystemExit(not redis_ready())"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
