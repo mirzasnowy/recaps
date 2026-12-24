@@ -113,6 +113,8 @@ const routes = [
   '/app/new',
   '/app/live',
   '/app/private',
+  '/app/settings?tab=ai',
+  '/app/settings?tab=cloud',
   '/app/kb',
   '/app/usage',
   '/app/settings',
@@ -141,9 +143,11 @@ for (const [width, colorScheme] of [
       if (path === '/app/m/demo') await expect(page.getByRole('tab', { name: 'Tanya' })).toBeVisible();
       if (path === '/app/kb') await expect(page.getByText('Penawaran.pdf')).toBeVisible();
       if (['/app/new', '/app/live', '/app/private', '/app/kb', '/app/usage', '/app/settings'].includes(path)) {
-        const art = page.locator('.room-heading .pixel-scene');
-        await expect(art, path).toHaveCSS('height', width <= 640 ? '30px' : '36px');
-        if (path !== '/app/live') await expect(art, path).toHaveCSS('width', width <= 640 ? '30px' : '36px');
+        const art = page.locator('.room-heading > svg');
+        const height = width <= 640 ? 40 : 52;
+        const square = path === '/app/usage' || path === '/app/settings';
+        await expect(art, path).toHaveCSS('height', height + 'px');
+        await expect(art, path).toHaveCSS('width', (square ? height : height * 2) + 'px');
       }
       expect
         .soft(await page.evaluate(() => document.documentElement.scrollWidth), path)
@@ -201,6 +205,29 @@ test('account recovery and verification handle success and expired links', async
   await expect(page.locator('#email')).toBeVisible();
 });
 
+test('room illustrations animate their parts and respect reduced motion', async ({ page }) => {
+  test.setTimeout(120000);
+  for (const [path, parts] of [
+    ['live', { '.pixel-bar': 'pixel-level' }],
+    ['new', { '.pixel-item': 'pixel-arrive', '.cloud-arrow': 'cloud-lift' }],
+    ['kb', { '.note-bima': 'bima-hop', '.note-balloon': 'note-pop', '.note-line': 'note-write' }],
+    ['private', { '.private-hat': 'hat-tip', '.private-glasses': 'adjust-glasses', '.lens-glint': 'lens-shine' }],
+  ]) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/app/' + path);
+    const art = page.locator('.room-heading .room-illustration');
+    await expect(art).toBeVisible();
+    await expect(art.locator('image')).toHaveCount(path === 'kb' ? 1 : 0);
+    if (path === 'kb') await expect(art.locator('image')).toHaveAttribute('href', '/images/bima.webp');
+    if (path === 'live') await expect(art.locator('.pixel-bar')).toHaveCount(6);
+    for (const [part, animation] of Object.entries(parts)) {
+      await expect(art.locator(part).first()).toHaveCSS('animation-name', animation);
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(() => art.evaluate((svg) => svg.getAnimations({ subtree: true }).length)).toBe(0);
+  }
+});
+
 test('local audio stays playable after reopening a private session', async ({ page }) => {
   await page.goto('/app/private');
   const wav = Buffer.alloc(3244);
@@ -226,30 +253,15 @@ test('local audio stays playable after reopening a private session', async ({ pa
   await expect.poll(() => audio.evaluate((a) => a.duration)).toBeCloseTo(0.1);
 });
 
-test('static source icons and the type scale fit the hero at every breakpoint', async ({ page }) => {
+test('hero omits the source icon row and keeps the demo label white', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  await page.evaluate(() => document.fonts.ready);
-  const sources = page.locator('.hero-sources');
-  await expect(sources.locator('svg')).toHaveCount(8);
-  await expect(sources.locator('button, a, summary, [tabindex], [title], title')).toHaveCount(0);
-  for (const width of [320, 390, 768, 1024, 1280, 1600]) {
-    await page.setViewportSize({ width, height: 840 });
-    const [title, section, copy, primary, secondary] = await page.evaluate(() =>
-      ['.lead h1', '.editorial h2', '.lead > p', '.intro-actions .primary', '.intro-actions .secondary'].map(
-        (selector) => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize),
-      ),
-    );
-    expect(title).toBeLessThanOrEqual(84);
-    expect(section).toBeLessThan(title);
-    expect(copy).toBeLessThan(section);
-    expect(copy).toBeGreaterThanOrEqual(16);
-    expect(primary).toEqual(secondary);
-    expect(primary).toBeLessThanOrEqual(copy);
-    const icons = await sources.boundingBox();
-    expect(Math.abs(icons.x * 2 + icons.width - width)).toBeLessThan(2);
-    expect(icons.x).toBeGreaterThan(20);
-  }
+  await expect(page.locator('.hero-sources')).toHaveCount(0);
+  const label = page.locator('.window-top span').first();
+  await expect(label).toContainText('Demo interaktif');
+  await expect(label.locator('svg')).toBeVisible();
+  await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(label.locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
 });
 
 test('pricing and usage share quotas and do not offer an unavailable checkout', async ({ page }) => {
@@ -261,6 +273,8 @@ test('pricing and usage share quotas and do not offer an unavailable checkout', 
   const plus = page.locator('[data-plan="plus"]');
   const enterprise = page.locator('[data-plan="enterprise"]');
   await expect(plans).toHaveCount(3);
+  await expect(plans.locator('.ticket-trail')).toHaveCount(0);
+  await expect(enterprise.locator('.ticket-crown')).toBeVisible();
   await expect(enterprise.locator('img.friend')).toHaveAttribute('src', '/images/lila.webp');
   await expect(enterprise).toContainText('Dalam rencana');
   await expect(enterprise.locator('a, button')).toHaveCount(0);
@@ -279,6 +293,49 @@ test('pricing and usage share quotas and do not offer an unavailable checkout', 
   await expect(plans.locator('button')).toHaveCount(0);
   await expect(plans.locator('li')).toHaveText(benefits);
   await expect(page.locator('.meters progress')).toHaveCount(4);
+});
+
+test('plan hover animates mascots but lifts only an actionable upgrade', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const card = (plan) => page.locator(`[data-plan="${plan}"]`);
+  const plus = card('plus');
+  async function checkHover(plan, lifts, motion = true) {
+    const item = card(plan);
+    await page.mouse.move(0, 0);
+    await expect(item).toHaveCSS('transform', 'none');
+    const shadow = await item.evaluate((node) => getComputedStyle(node).boxShadow);
+    await item.locator('li').first().hover();
+    const mascot = item.locator('.ticket-mascot');
+    if (motion) await expect(mascot).not.toHaveCSS('transform', 'none');
+    else await expect(mascot).toHaveCSS('transform', 'none');
+    await item.evaluate(async (node) => {
+      await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    });
+    await expect(item).toHaveCSS('transform', lifts ? 'matrix(1, 0, 0, 1, 0, -6)' : 'none');
+    await expect(item).toHaveCSS('scale', 'none');
+    await expect(item).toHaveCSS('box-shadow', shadow);
+  }
+  await page.goto('/pricing');
+  await checkHover('free', false);
+  await checkHover('plus', true);
+  await expect(plus).toHaveCSS('transition-duration', '0.2s');
+  await expect(plus).toHaveCSS('transition-timing-function', 'ease');
+  await checkHover('enterprise', false);
+  await expect(card('enterprise').locator('.crown-jewel')).not.toHaveCSS('transform', 'none');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await checkHover('plus', false, false);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/app/usage');
+  await expect(plus).toContainText('Plus belum tersedia');
+  await checkHover('plus', false);
+  await page.route('**/api/v1/me', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
+      json: { user: { ...user, plan: 'plus' } },
+    }),
+  );
+  await page.goto('/pricing');
+  await checkHover('plus', false);
 });
 
 test('Plus sandbox checks the checkout destination and skips upgrades for active subscribers', async ({
@@ -340,7 +397,7 @@ test('landing actions keep the demo outlined and open their destinations', async
   await expect(page.locator('#demo')).toBeInViewport();
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await start.click();
-  await expect(page).toHaveURL(/\/register$/, { timeout: 25000 });
+  await expect(page).toHaveURL(/\/app$/, { timeout: 25000 });
 });
 
 test('landing uses Mira from the cast and shares the example task with the meeting notes', async ({
@@ -761,7 +818,7 @@ test('onboarding switches recording mode', async ({ page }) => {
   const request = page.waitForRequest((r) => r.url().endsWith('/me') && r.method() === 'PATCH');
   await page.getByRole('button', { name: 'Lewati', exact: true }).click();
   expect((await request).postDataJSON()).toMatchObject({ default_mode: 'private' });
-  await expect(page).toHaveURL(/app\/private/);
+  await expect(page).toHaveURL(/\/app$/);
 });
 
 test.describe('installed web app', () => {

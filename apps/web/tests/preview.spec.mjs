@@ -27,10 +27,75 @@ test.beforeEach(async ({ request, page }) => {
   page.setDefaultTimeout(24000);
 });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+
+test('local session syncs only on request and opens from a second browser', async ({ page, browser }) => {
+  const api = 'http://127.0.0.1:8000/api/v1';
+  const email = 'sync-' + randomUUID() + '@example.com';
+  const password = randomUUID();
+  const headers = { Origin: baseURL };
+  const created = await page.request.post(api + '/auth/register', {
+    headers, data: { email, password, accept_terms: true },
+  });
+  expect(created.status()).toBe(201);
+  const other = await browser.newContext({ baseURL, serviceWorkers: 'block' });
+  try {
+    await page.goto('/app/private?start=text', { waitUntil:'domcontentloaded', timeout:60000 });
+    await page.locator('#manual-segment').waitFor();
+    await page.locator('#private-title').fill('Tetap pribadi');
+    await page.locator('#manual-segment').fill('Catatan ini hanya untuk perangkat.');
+    await button(page, 'Tambah segmen').click();
+    await expect(page.getByText(/1 segmen/).first()).toBeVisible();
+    await page.goto('/app/private?start=text');
+    await page.locator('#manual-segment').waitFor();
+    await page.locator('#private-title').fill('Proposal');
+    await page.locator('#manual-segment').fill('Proposal siap ditinjau.');
+    await button(page, 'Tambah segmen').click();
+    await expect(page.getByText(/1 segmen/).first()).toBeVisible();
+    await page.getByRole('link', { name: 'Pengaturan Mode Privat', exact:true }).click();
+    await page.getByRole('button', { name:'Salinan di cloud', exact:true }).click();
+    const inventory = async () => (await (await page.request.get(api + '/device/notes')).json()).items;
+    await expect(button(page,'Transfer ke cloud')).toBeDisabled();
+    await page.getByRole('checkbox',{name:/Proposal/}).check();
+    await button(page,'Transfer 1 catatan').click();
+    await button(page,'Batal').click();
+    expect(await inventory()).toEqual([]);
+    await button(page,'Transfer 1 catatan').click();
+    await page.getByRole('dialog').getByText('Proposal',{exact:true}).waitFor();
+    await button(page,'Kirim ke cloud').click();
+    await expect(page.getByText('1 dari 1 catatan tersalin ke cloud.')).toBeVisible();
+    expect((await inventory()).map(note=>note.title)).toEqual(['Proposal']);
+    await page.getByRole('checkbox',{name:/Proposal/}).check();
+    await page.getByRole('checkbox',{name:/Tetap pribadi/}).check();
+    await button(page,'Transfer 2 catatan').click();
+    await button(page,'Kirim ke cloud').click();
+    await expect(page.getByText('2 dari 2 catatan tersalin ke cloud.')).toBeVisible();
+    expect((await inventory()).find(note=>note.title==='Proposal').revision).toBe(2);
+    const second = await other.newPage();
+    const login = await second.request.post(api + '/auth/login', { headers, data: { email, password } });
+    expect(login.ok()).toBeTruthy();
+    await second.goto('/app/settings?tab=cloud');
+    await second.locator('.sync-item').filter({hasText:'Proposal'}).getByRole('button',{name:'Salin ke perangkat'}).click();
+    await second.getByRole('dialog').getByRole('button',{name:'Salin ke perangkat'}).click();
+    await expect(second.getByRole('link',{name:'Buka catatan'})).toBeVisible();
+    await second.getByRole('button',{name:'Hapus salinan Proposal'}).click();
+    await second.getByRole('dialog').getByRole('button',{name:'Hapus salinan'}).click();
+    await expect(second.getByText(/Salinan di cloud sudah dihapus/)).toBeVisible();
+    await second.getByRole('link',{name:'Kembali ke Mode Privat'}).click();
+    await second.getByRole('button',{name:/Proposal/}).first().click();
+    await expect(second.getByText('Proposal siap ditinjau.')).toBeVisible();
+  } finally {
+    await other.close();
+    await page.request.delete(api + '/me', { headers, data: { password } });
+  }
+});
 const tab = (page, name) => page.getByRole('tab', { name });
 async function enter(page) {
-  await page.goto('/login');
-  await page.locator('.sample-entry').click();
+  const response = await page.request.post('http://127.0.0.1:8000/api/v1/preview/session', {
+    headers: { Origin: baseURL },
+    data: {},
+  });
+  expect(response.ok()).toBeTruthy();
+  await page.goto('/app');
   await expect(page.locator('.records a')).toHaveCount(3);
 }
 
@@ -54,9 +119,9 @@ test('new local account, session cookie, password change, login and confirmed de
   await button(page, 'Lewati').click();
   await expect(page.getByText('Belum ada catatan rapat')).toBeVisible();
   await page.goto('/login');
-  await expect(page.locator('.sample-entry')).toContainText('Buka ruang saya');
-  await expect(button(page, 'Keluar dan coba ruang contoh')).toBeVisible();
-  await page.locator('.sample-entry').click();
+  await page.getByRole('link', { name: /Lanjutkan tanpa akun/ }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  await page.goto('/app');
   await expect(page.getByText('Belum ada catatan rapat')).toBeVisible();
   await page.goto('/app/settings');
   await button(page, 'Ganti kata sandi').click();
@@ -84,11 +149,7 @@ test('returning to the preview resumes the same sample without resetting its dat
 }) => {
   await enter(page);
   const id = await page.locator('.records a').first().getAttribute('href');
-  await page.goto('/login');
-  const resume = page.locator('.sample-entry');
-  await expect(resume).toContainText('Lanjutkan ruang contoh');
-  await resume.click();
-  await expect(page.locator('.records a')).toHaveCount(3);
+  await enter(page);
   await expect(page.locator('.records a').first()).toHaveAttribute('href', id);
   await page.goto('/app/settings');
   await expect(page.getByText('Contoh lokal')).toBeVisible();
