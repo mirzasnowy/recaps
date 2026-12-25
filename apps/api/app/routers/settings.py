@@ -10,12 +10,10 @@ from app.config import get_settings
 from app.db import get_db
 from app.deps import (
     client_ip,
-    document_out,
     get_current_user,
     get_owned_meeting,
     get_owned_token,
     iso,
-    meeting_out,
     user_out,
 )
 from app.errors import ApiError, rate_limited
@@ -23,18 +21,17 @@ from app.models import (
     ApiToken,
     CloudNote,
     Consent,
-    DocChunk,
     Document,
     Meeting,
     QaLog,
-    Summary,
-    TranscriptSegment,
     UsageEvent,
     User,
 )
 from app.plans import plan_for
 from app.schemas import ApiTokenCreateIn, ConsentIn, DeleteMeIn, MePatchIn, WsTicketIn
 from app.services import quota, storage
+from app.services.account_export import export_json
+from app.services.http_streams import LimitedStream, stream_slot
 from app.services.security import new_token, token_digest, verify_password
 from app.services.state import hit_rate_limit, live_active_count
 
@@ -128,102 +125,14 @@ def delete_me(
     return {"ok": True}
 
 
-@router.get("/me/export")
+@router.get("/me/export", dependencies=[Depends(stream_slot)])
 def export_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    meetings = db.execute(
-        select(Meeting).where(Meeting.user_id == user.id).order_by(Meeting.created_at)
-    ).scalars().all()
-    meeting_items = []
-    for meeting in meetings:
-        segments = db.execute(
-            select(TranscriptSegment)
-            .where(TranscriptSegment.meeting_id == meeting.id)
-            .order_by(TranscriptSegment.idx)
-        ).scalars().all()
-        summary = db.get(Summary, meeting.id)
-        meeting_items.append(
-            {
-                **meeting_out(meeting),
-                "segments": [
-                    {
-                        "idx": s.idx, "start_ms": s.start_ms, "end_ms": s.end_ms,
-                        "speaker": s.speaker, "text": s.text, "edited": s.edited,
-                    }
-                    for s in segments
-                ],
-                "summary": (
-                    {
-                        "summary_md": summary.summary_md,
-                        "action_items": summary.action_items,
-                        "model": summary.model,
-                    }
-                    if summary
-                    else None
-                ),
-            }
-        )
-    documents = db.execute(
-        select(Document).where(Document.user_id == user.id).order_by(Document.created_at)
-    ).scalars().all()
-    document_items = []
-    for document in documents:
-        chunks = db.execute(
-            select(DocChunk)
-            .where(DocChunk.document_id == document.id)
-            .order_by(DocChunk.chunk_index)
-        ).scalars().all()
-        document_items.append(
-            {
-                **document_out(document),
-                "chunks": [
-                    {"chunk_index": c.chunk_index, "page": c.page, "text": c.text}
-                    for c in chunks
-                ],
-            }
-        )
-    qa_logs = db.execute(
-        select(QaLog).where(QaLog.user_id == user.id).order_by(QaLog.created_at)
-    ).scalars().all()
-    usage = db.execute(
-        select(UsageEvent).where(UsageEvent.user_id == user.id).order_by(UsageEvent.id)
-    ).scalars().all()
-    consents = db.execute(
-        select(Consent).where(Consent.user_id == user.id).order_by(Consent.id)
-    ).scalars().all()
-    return {
-        "exported_at": iso(datetime.now(UTC)),
-        "user": user_out(user),
-        "meetings": meeting_items,
-        "saved_notes": [
-            {"id": str(note.id), "title": note.title, **note.content,
-             "audio_bytes": note.audio_bytes}
-            for note in db.scalars(select(CloudNote).where(CloudNote.user_id == user.id))
-        ],
-        "documents": document_items,
-        "qa_logs": [
-            {
-                "id": q.id,
-                "meeting_id": str(q.meeting_id) if q.meeting_id else None,
-                "question": q.question,
-                "answer": q.answer,
-                "citations": q.citations,
-                "feedback": q.feedback,
-                "created_at": iso(q.created_at),
-            }
-            for q in qa_logs
-        ],
-        "usage_events": [
-            {
-                "kind": u.kind, "amount": float(u.amount),
-                "cost_usd": float(u.cost_usd), "created_at": iso(u.created_at),
-            }
-            for u in usage
-        ],
-        "consents": [
-            {"kind": c.kind, "version": c.version, "accepted_at": iso(c.accepted_at)}
-            for c in consents
-        ],
-    }
+    if not hit_rate_limit(f"rl:export:{user.id}", 3, 300):
+        raise rate_limited()
+    return LimitedStream(
+        export_json(db, user), media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="recaps.json"'},
+    )
 
 
 # --- Token extension ---

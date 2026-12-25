@@ -1,12 +1,14 @@
 """Rapat: CRUD, upload presigned, transkrip, ringkasan, events SSE."""
 
+import asyncio
 import contextlib
 import json
+import random
 import time
 import uuid
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
@@ -24,6 +26,7 @@ from app.jobs.common import rebuild_chunks_from_segments
 from app.models import Meeting, Summary, TranscriptSegment, User
 from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
 from app.services import quota, storage, uploads
+from app.services.http_streams import LimitedStream, stream_slot
 from app.services.queue import enqueue
 
 router = APIRouter(prefix="/api/v1/meetings", tags=["meetings"])
@@ -295,7 +298,7 @@ def complete_task(
     return items[index]
 
 
-@router.get("/{meeting_id}/events")
+@router.get("/{meeting_id}/events", dependencies=[Depends(stream_slot)])
 def meeting_events(
     meeting_id: str,
     user: User = Depends(get_current_user),
@@ -304,30 +307,39 @@ def meeting_events(
     meeting = get_owned_meeting(db, user.id, meeting_id)
     mid, uid = meeting.id, user.id
 
-    def generate():
+    db.close()
+
+    def read_status():
+        with SessionLocal() as session:
+            return session.execute(
+                select(Meeting.status, Meeting.error_code)
+                .where(Meeting.id == mid, Meeting.user_id == uid)
+            ).one_or_none()
+
+    async def generate():
         last_status = None
-        deadline = time.time() + 120
-        while time.time() < deadline:
-            with SessionLocal() as session:
-                row = session.execute(
-                    select(Meeting).where(Meeting.id == mid, Meeting.user_id == uid)
-                ).scalar_one_or_none()
-                if row is None:
-                    yield 'event: error\ndata: {"code": "not_found"}\n\n'
-                    return
-                status, error_code = row.status, row.error_code
+        deadline = time.monotonic() + 120
+        delay = 0.5
+        while time.monotonic() < deadline:
+            row = await run_in_threadpool(read_status)
+            if row is None:
+                yield 'event: error\ndata: {"code": "not_found"}\n\n'
+                return
+            status, error_code = row
             if status != last_status:
                 last_status = status
-                payload = {"status": status, "error_code": error_code}
-                yield f"event: status\ndata: {json.dumps(payload)}\n\n"
-            if status in ("done", "failed"):
-                payload = {"status": status, "error_code": error_code}
-                yield f"event: done\ndata: {json.dumps(payload)}\n\n"
-                return
-            time.sleep(0.5)
+                delay = 0.5
+                payload = json.dumps({"status": status, "error_code": error_code})
+                yield f"event: status\ndata: {payload}\n\n"
+                if status in ("done", "failed"):
+                    yield f"event: done\ndata: {payload}\n\n"
+                    return
+            interval = delay * random.uniform(0.9, 1.1)
+            await asyncio.sleep(min(interval, max(0, deadline - time.monotonic())))
+            delay = min(5.0, delay * 2)
         yield 'event: error\ndata: {"code": "timeout"}\n\n'
 
-    return StreamingResponse(
+    return LimitedStream(
         generate(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

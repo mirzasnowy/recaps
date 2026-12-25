@@ -13,6 +13,7 @@ from app.errors import rate_limited
 from app.models import User
 from app.schemas import AskIn, FeedbackIn
 from app.services import quota
+from app.services.http_streams import LimitedStream, stream_slot
 from app.services.qa import ask_stream
 from app.services.state import hit_rate_limit
 
@@ -21,10 +22,10 @@ router = APIRouter(prefix="/api/v1", tags=["ask"])
 
 def _check_ask_quota(db: Session, user: User, request: Request) -> None:
     if not hit_rate_limit(
-        f"rl:ask:{user.id}:{client_ip(request)}",
+        f"rl:ask:{user.id}",
         get_settings().ask_rate_per_minute,
         60,
-    ):
+    ) or not hit_rate_limit(f"rl:ask:ip:{client_ip(request)}", 120, 60):
         raise rate_limited()
     quota.reserve_request(db, user)
 
@@ -34,14 +35,14 @@ def _sse_response(events) -> StreamingResponse:
         for event, data in events:
             yield f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(
+    return LimitedStream(
         generate(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
-@router.post("/meetings/{meeting_id}/ask")
+@router.post("/meetings/{meeting_id}/ask", dependencies=[Depends(stream_slot)])
 def ask_meeting(
     meeting_id: str,
     payload: AskIn,
@@ -57,7 +58,7 @@ def ask_meeting(
     )
 
 
-@router.post("/ask")
+@router.post("/ask", dependencies=[Depends(stream_slot)])
 def ask_kb(
     payload: AskIn,
     request: Request,
