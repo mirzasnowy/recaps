@@ -12,6 +12,7 @@ import httpx
 from app.config import get_settings
 from app.observability import get_logger
 from app.services.llm.base import LlmResult, LlmUnavailable
+from app.services.llm.budget import reserve
 
 log = get_logger("recaps.llm")
 
@@ -39,6 +40,7 @@ class OpenAiCompatibleClient:
         }
         last_error: Exception | None = None
         for attempt in range(3):  # 1 coba + maks 2 retry
+            hold = reserve(messages, max_tokens)
             try:
                 with httpx.Client(timeout=httpx.Timeout(60.0, connect=5.0)) as client:
                     resp = client.post(
@@ -56,6 +58,7 @@ class OpenAiCompatibleClient:
                     raise LlmUnavailable(f"provider {resp.status_code}")
                 data = resp.json()
                 usage = data.get("usage") or {}
+                hold.settle(usage)
                 return LlmResult(
                     text=data["choices"][0]["message"]["content"] or "",
                     input_tokens=int(usage.get("prompt_tokens", 0)),
@@ -84,6 +87,8 @@ class OpenAiCompatibleClient:
         last_error: Exception | None = None
         for attempt in range(3):
             produced = False
+            final_usage = None
+            hold = reserve(messages, max_tokens)
             try:
                 with (
                     httpx.Client(timeout=httpx.Timeout(60.0, connect=5.0)) as client,
@@ -113,6 +118,7 @@ class OpenAiCompatibleClient:
                         chunk = json.loads(data)
                         usage = chunk.get("usage")
                         if usage:
+                            final_usage = usage
                             self.last_usage = (
                                 int(usage.get("prompt_tokens", 0)),
                                 int(usage.get("completion_tokens", 0)),
@@ -124,6 +130,7 @@ class OpenAiCompatibleClient:
                             if text:
                                 produced = True
                                 yield text
+                hold.settle(final_usage)
                 return
             except httpx.HTTPError as exc:
                 if produced:

@@ -9,6 +9,7 @@ WS_HEARTBEAT_TIMEOUT_SEC, SHERPA_MODEL_DIR, SILERO_VAD_MODEL,
 PRICES_PATH, RELEASE.
 """
 
+from decimal import Decimal
 from functools import lru_cache
 from urllib.parse import urlsplit
 
@@ -33,6 +34,9 @@ class Settings(BaseSettings):
     llm_provider: str = ""  # kosong = openai-compatible bila ada API key, else extractive
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = ""
+    llm_monthly_usd: Decimal = Field(default=Decimal(0), ge=0, le=1_000_000)
+    llm_input_per_million: Decimal = Field(default=Decimal(0), ge=0)
+    llm_output_per_million: Decimal = Field(default=Decimal(0), ge=0)
     llm_model_summary: str = ""
     llm_model_qa: str = ""
 
@@ -96,7 +100,11 @@ class Settings(BaseSettings):
             except ValueError:
                 return False
 
+        paid = bool(self.llm_api_key and self.llm_provider.lower() != "extractive")
         invalid = {
+            "LLM_MONTHLY_USD": paid and self.llm_monthly_usd <= 0,
+            "LLM_INPUT_PER_MILLION": paid and self.llm_input_per_million <= 0,
+            "LLM_OUTPUT_PER_MILLION": paid and self.llm_output_per_million <= 0,
             "PUBLIC_WEB_ORIGIN": not all(
                 secure_origin(value.strip()) for value in self.public_web_origin.split(",")
             ),

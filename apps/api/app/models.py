@@ -379,3 +379,13 @@ class StripeEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+
+
+class AiSpend(Base):
+    """Aggregate independent of account deletion. All amounts in micro-USD."""
+
+    __tablename__ = "ai_spend"
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    committed: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reported: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    attempts: Mapped[int] = mapped_column(BigInteger, nullable=False)
