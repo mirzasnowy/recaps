@@ -8,6 +8,11 @@ x-small: &small
   HF_HOME: /app/models/huggingface
 
 services:
+  caddy:
+    # cloudflared runs on the host. Keep the shared relay ports untouched.
+    ports: !override ["127.0.0.1:19081:8088"]
+    environment:
+      RECAPS_DOMAIN: ":8088"
   api:
     command: uvicorn app.main:app --no-access-log --host 0.0.0.0 --port 8000 --workers 1
     environment: *small

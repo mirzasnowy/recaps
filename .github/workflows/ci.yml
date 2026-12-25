@@ -175,7 +175,10 @@ jobs:
           cp .env.web.example .env.web
           cp .env.db.example .env.db
           docker compose config -q
-          docker compose -f docker-compose.yml -f docker-compose.small.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.small.yml config --format json |
+            python3 scripts/check-origin.py
+          docker compose -f eval/load/compose.qa.yml config -q
+          docker run --rm -e RECAPS_DOMAIN=:8088 -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
           docker compose -f docker-compose.dev.yml config -q
       - name: Validasi Caddyfile
         run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile

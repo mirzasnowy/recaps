@@ -136,22 +136,27 @@ jobs:
           set -euo pipefail
           cd "$DEPLOY_PATH"
           export TAG
+          export COMPOSE_PROJECT_NAME=recaps
+          export COMPOSE_FILE=docker-compose.yml:docker-compose.small.yml
+          test -f scripts/check-origin.py
+          docker compose config --format json | python3 scripts/check-origin.py
           echo "Deploy TAG=$TAG di $(pwd)"
           docker compose pull
           # Service migrate (alembic upgrade head) jalan sebagai dependensi
           # api/stream/worker; jalankan eksplisit dulu agar gagalnya jelas.
           docker compose run --rm migrate
-          docker compose up -d --remove-orphans
+          docker compose up -d
           docker compose ps
           DOMAIN="$(grep -E '^RECAPS_DOMAIN=' .env | cut -d= -f2 || true)"
           test -n "$DOMAIN"
           for i in $(seq 1 30); do
             check() {
-              curl -fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/$1" -o /dev/null
+              curl -fsS --max-time 10 -H "Host: $DOMAIN" "http://127.0.0.1:19081/$1" -o /dev/null
             }
             if check readyz && check app && check login &&
               docker compose exec -T stream curl -fsS --max-time 5 http://localhost:8001/healthz -o /dev/null &&
-              docker compose ps --status running --services | grep -qx worker; then
+              docker compose ps --status running --services | grep -qx worker &&
+              curl -fsS --max-time 12 "https://$DOMAIN/readyz" | python3 -c 'import sys,json; sys.exit(json.load(sys.stdin).get("status")!="ok")'; then
               echo "Web, API, stream and worker are running"
               exit 0
             fi
@@ -170,6 +175,7 @@ jobs:
             echo "Rollback bila bermasalah (di VPS):"
             echo '```bash'
             echo "cd /opt/recaps   # atau DEPLOY_PATH"
+            echo "export COMPOSE_PROJECT_NAME=recaps COMPOSE_FILE=docker-compose.yml:docker-compose.small.yml"
             echo "TAG=<tag-sebelumnya> docker compose pull"
             echo "TAG=<tag-sebelumnya> docker compose up -d"
             echo '```'
