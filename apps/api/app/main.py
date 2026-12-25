@@ -11,6 +11,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.body_limits import RequestBodyLimitMiddleware
 from app.config import get_settings
 from app.db import SessionLocal
 from app.deps import client_ip
@@ -35,6 +36,7 @@ log = get_logger("recaps.api")
 app = FastAPI(title="Recaps API", version="0.1.0")
 
 _settings = get_settings()
+app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_settings.allowed_origins,
@@ -116,15 +118,13 @@ async def observability_middleware(request: Request, call_next):
             )
         content_type = request.headers.get("content-type", "")
         exempt = request.url.path.startswith("/api/v1/storage/")
-        has_body = int(request.headers.get("content-length") or 0) > 0
+        has_body = bool(request.headers.get("transfer-encoding")) or request.headers.get(
+            "content-length", "0",
+        ).strip() not in ("", "0")
         media_type = content_type.split(";")[0].strip().lower()
         if (request.method == "PUT" and request.url.path.startswith("/api/v1/device/notes/")
                 and media_type == "multipart/form-data" and origin in settings.allowed_origins):
             exempt = True
-            if not has_body or int(request.headers["content-length"]) > 26_100_000:
-                request_id_ctx.reset(token)
-                return JSONResponse(status_code=413, content=_error_body(
-                    "note_size", "Batas satu rekaman 25 MB dan satu catatan 1 MB."))
         if has_body and not exempt and media_type != "application/json":
             request_id_ctx.reset(token)
             return JSONResponse(

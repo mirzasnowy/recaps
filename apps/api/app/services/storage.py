@@ -10,6 +10,7 @@ import os
 import shutil
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote
 
@@ -180,18 +181,16 @@ def put_bytes(key: str, data: bytes, content_type: str = "application/octet-stre
     _s3().put_object(Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type)
 
 
-def write_local_stream(key: str, data: bytes) -> None:
+@contextmanager
+def stage_local_upload(key: str):
     path = _local_path(key)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-        tmp = Path(output.name)
-        try:
-            output.write(data)
-            output.close()
-            os.link(tmp, path)
-        finally:
-            output.close()
-            tmp.unlink(missing_ok=True)
+    if path.exists():
+        raise FileExistsError()
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".upload-") as folder:
+        tmp = Path(folder) / "body"
+        yield tmp
+        os.link(tmp, path)
 
 
 def local_file_path(key: str) -> Path:
