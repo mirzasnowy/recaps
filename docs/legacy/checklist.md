@@ -11,7 +11,8 @@
 - [x] B10 memeriksa sumber sebelum menampilkan kutipan. Regresi sintetis Q&A, ringkasan, WER dan evaluator RAG lulus lokal pada `40a4d48`.
 - [ ] B01–B03 uji batas ARM, RAM, disk, upload S3 kondisional, CORS, retensi, orphan, kegagalan antara commit dan enqueue, ekspor besar dan putus koneksi.
 - [ ] B04–B06 buktikan billing tertutup, pembatasan melalui Caddy, isolasi akun, expiry dan revoke saat ekstensi aktif.
-- [ ] B07 perbarui CD, uji sinkronisasi SHA, backup sebelum migrasi, rollback image kompatibel dan penghentian aman jika skema berbeda.
+- [x] B07 nonaktifkan deploy SSH lama dan wajibkan persetujuan publikasi image lewat konfigurasi repository.
+- [ ] B07 uji sinkronisasi SHA, backup sebelum migrasi, rollback image kompatibel dan penghentian aman jika skema berbeda.
 - [ ] B08–B12 uji gangguan Redis, restart worker, lease kedaluwarsa, cache lintas profil, kebocoran data, integrasi nyata, ketepatan kutipan dan log sintetis.
 - [ ] B13 buktikan image API dan web amd64/arm64 serta runtime ML native di ARM.
 - [ ] Periksa CI dan CodeQL pada SHA kandidat, migrasi, dependensi, kebocoran rahasia dan lampiran. Merge memerlukan izin.

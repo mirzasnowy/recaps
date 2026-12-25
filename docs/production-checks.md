@@ -1,6 +1,6 @@
 # Recaps production checks
 
-Use these checks with [the deployment guide](deployment.md). The Compose file on the VPS must match the release. The deployment workflow pulls images and uses the files already on the host.
+Track [beta release evidence](legacy/checklist.md) and use the [current runbook](legacy/runbook.md). The original single-host deployment guide is historical.
 
 ## Before migration
 
@@ -10,11 +10,11 @@ Use these checks with [the deployment guide](deployment.md). The Compose file on
 - If enabled, verify the configured LLM, OAuth callback, Stripe price, webhook delivery, subscription cancellation and payment confirmation in staging before enabling paid access. Only use production keys in production.
 - Back up the database and verify a restore before migration. Confirm object storage retention independently. Never commit secrets or real recordings.
 
-## Automated deployment
+## Release boundary
 
-Configure `DEPLOY_HOST`, `DEPLOY_USER`, and `DEPLOY_SSH_KEY` in GitHub Actions. Set **`DEPLOY_KNOWN_HOSTS`** to the OpenSSH known_hosts entry matching the deploy host, verified against the VPS provider console. An optional `DEPLOY_PATH` must be an absolute Unix path without spaces. Missing SSH connection settings skip deployment. A missing or mismatched host key stops deployment.
+The PR runs CI. On main or a version tag, publishing multi-platform images requires successful verification and an explicit RECAPS_PUBLISH_IMAGES repository variable set to true. Keep it disabled until approval. The release workflow does not access an origin over SSH. Never use the old small-host overlay for the Oracle origin.
 
-CI must pass before images are published. The production migration checks settings before upgrading. After Compose starts, CD checks certificate validity, `/readyz`, `/app`, `/login`, stream health and the running worker. Inspect the deployment job separately from the PR checks.
+Before enabling deployment, verify the same SHA for configuration and images, lock the deployment, validate an encrypted off-host backup before migration, and exercise recovery in staging. Test readiness, TLS, web, API, stream and a real worker job. See [B07 and B13](legacy/blockers.md).
 
 ## Acceptance
 

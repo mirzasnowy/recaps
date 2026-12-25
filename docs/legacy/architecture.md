@@ -23,7 +23,7 @@ flowchart TD
     Q --> L
 ```
 
-[Compose](../../docker-compose.yml), [Caddy](../../Caddyfile) dan [opsi runtime](../../apps/api/app/config.py) adalah sumber nama dan port. Caddy meneruskan `/api/*`, `/readyz`, `/healthz` ke API, `/ws/*` ke stream dan sisanya ke web; endpoint metrik internal. Worker tidak melayani HTTP. Service `migrate` menjalankan Alembic sekali. Postgres menyimpan relasi pemilik, Redis untuk antrean, limit, kehadiran dan tiket. S3 menyimpan audio/dokumen cloud privat. Implementasi CD saat snapshot memakai `127.0.0.1:19081` via [overlay kecil](../../docker-compose.small.yml), khusus rencana Tencent. Origin Oracle target memakai Caddy 80/443.
+[Compose](../../docker-compose.yml), [Caddy](../../Caddyfile) dan [opsi runtime](../../apps/api/app/config.py) adalah sumber nama dan port. Caddy meneruskan `/api/*`, `/readyz`, `/healthz` ke API, `/ws/*` ke stream dan sisanya ke web; endpoint metrik internal. Worker tidak melayani HTTP. Service `migrate` menjalankan Alembic sekali. Postgres menyimpan relasi pemilik, Redis untuk antrean, limit, kehadiran dan tiket. S3 menyimpan audio/dokumen cloud privat. [Overlay kecil](../../docker-compose.small.yml) yang memakai `127.0.0.1:19081` hanya untuk QA historis. CD tidak lagi terhubung ke Tencent. Origin Oracle target memakai Caddy 80/443.
 
 | Alur | Implementasi dan kegagalan penting |
 |---|---|

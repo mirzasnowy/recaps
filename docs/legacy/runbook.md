@@ -96,12 +96,15 @@ Staging Oracle masih perlu artefak ARM64, DNS staging yang disetujui, env privat
 
 ```bash
 export COMPOSE_PROJECT_NAME=recaps-staging
-export TAG=sha-<commit-pendek>
+export TAG="sha-${RELEASE_SHA:?set full approved commit SHA}"
 docker compose config -q
 docker compose pull
 docker compose --profile backup run --rm --no-deps backup
-docker compose run --rm migrate
-docker compose up -d --wait
+# Pastikan sebelumnya DB dan Redis sehat. Hentikan di sini sampai bukti backup
+# terenkripsi di luar host dan hasil restore drill kandidat diperiksa.
+test "${VERIFIED_BACKUP_SHA:-}" = "$RELEASE_SHA" || exit 1
+docker compose run --rm --no-deps migrate
+docker compose up -d --wait --no-deps api stream worker web caddy
 docker compose ps
 docker compose logs --since 15m --tail 200 api stream worker
 docker compose exec -T stream curl -fsS http://localhost:8001/healthz
@@ -115,7 +118,7 @@ openssl s_client -connect <host-staging>:443 -servername <host-staging> </dev/nu
 
 Ganti placeholder sebelum menjalankan. `app.ops` hanya tersedia jika draft monitoring ikut dirilis. Output normal: JSON status ok, Postgres menerima koneksi, worker aktif, antrean terkendali, sertifikat masih berlaku. `docker compose stop`, `docker compose start` dan `docker compose restart api stream worker` mengontrol service dalam project aktif. Hindari `down -v`. Overlay Tencent mengganti port origin dengan loopback 19081. Oracle tidak memakai overlay itu.
 
-Produksi memakai SHA yang sama dengan staging lulus, backup sebelum migrasi yang sudah bisa dipulihkan, job GitHub Environment production setelah persetujuan. CD saat ini masih mengasumsikan overlay Tencent serta file remote sudah terpasang. Selesaikan B07 sebelum memakai CD untuk Oracle. Rollback ke tag sebelumnya hanya jika skema kompatibel: set `TAG`, `docker compose pull`, `docker compose up -d --wait`, ulang smoke. Jika tidak kompatibel, hentikan penulisan, ambil snapshot kondisi rusak dan jalankan dari salinan restore terpisah setelah persetujuan.
+Produksi memakai SHA yang sama dengan staging lulus, backup sebelum migrasi yang sudah bisa dipulihkan, job GitHub Environment production setelah persetujuan. CD tidak melakukan SSH. Biarkan `RECAPS_PUBLISH_IMAGES` nonaktif sampai ada izin publikasi. Gunakan SHA lengkap dan jangan menjalankan contoh migrasi sebelum memverifikasi backup untuk SHA tersebut. Selesaikan B07 sebelum memakai CD untuk Oracle. Rollback ke tag sebelumnya hanya jika skema kompatibel: set `TAG`, `docker compose pull`, `docker compose up -d --wait --no-deps api stream worker web caddy`, ulang smoke tanpa menjalankan ulang migrasi. Jika tidak kompatibel, hentikan penulisan, ambil snapshot kondisi rusak dan jalankan dari salinan restore terpisah setelah persetujuan.
 
 ## Backup dan pemulihan
 

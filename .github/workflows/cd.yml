@@ -1,8 +1,6 @@
 name: CD
 
-# Push ke main / tag v*: build + push image ke GHCR, lalu deploy ke VPS
-# lewat SSH HANYA bila secrets DEPLOY_* terisi. Tanpa secrets, job deploy
-# dilewati dengan notice (bukan gagal) — repo tetap hijau sebelum VPS ada.
+# Publish only after CI and explicit repository opt-in. No SSH or VPS deployment.
 on:
   push:
     branches: [main]
@@ -10,10 +8,9 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
-  group: cd-${{ github.ref }}
+  group: recaps-publish
   cancel-in-progress: false
 
 env:
@@ -28,15 +25,20 @@ jobs:
 
   build-push:
     needs: verify
+    if: vars.RECAPS_PUBLISH_IMAGES == 'true'
+    permissions:
+      contents: read
+      packages: write
     name: Build & push image (GHCR)
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - name: Tentukan tag image (sha pendek; latest hanya dari main)
+      - name: Tentukan tag image (SHA penuh, latest hanya dari main)
         id: meta
-        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: echo "tag=sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Login GHCR
         uses: docker/login-action@v3
@@ -48,6 +50,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: apps/api
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ env.IMAGE_API }}:${{ steps.meta.outputs.tag }}
@@ -59,6 +62,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: apps/web
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ env.IMAGE_WEB }}:${{ steps.meta.outputs.tag }}
@@ -73,7 +77,7 @@ jobs:
             echo "- \`$IMAGE_API:${{ steps.meta.outputs.tag }}\`"
             echo "- \`$IMAGE_WEB:${{ steps.meta.outputs.tag }}\`"
             echo ""
-            echo "Rollback: deploy ulang TAG sebelumnya (lihat docs/deployment.md)."
+            echo "Image siap untuk verifikasi. Deployment memerlukan persetujuan terpisah."
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
@@ -82,102 +86,3 @@ jobs:
     uses: ./.github/workflows/release.yml
     permissions:
       contents: write
-
-  check-deploy-secrets:
-    name: Cek secrets deploy
-    runs-on: ubuntu-latest
-    outputs:
-      configured: ${{ steps.check.outputs.configured }}
-    steps:
-      - id: check
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        run: |
-          if [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] && [ -n "$DEPLOY_SSH_KEY" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Secrets DEPLOY_HOST/DEPLOY_USER/DEPLOY_SSH_KEY belum diisi — deploy VPS dilewati. Lihat docs/deployment.md."
-          fi
-
-  deploy:
-    name: Deploy ke VPS (SSH + compose)
-    needs: [build-push, check-deploy-secrets]
-    if: needs.check-deploy-secrets.outputs.configured == 'true'
-    runs-on: ubuntu-latest
-    environment: production
-    env:
-      TAG: ${{ needs.build-push.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Siapkan SSH
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          test -n "$DEPLOY_KNOWN_HOSTS" || { echo "::error::Set DEPLOY_KNOWN_HOSTS using the verified VPS host key."; exit 1; }
-          umask 077
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Deploy (pull, migrasi, up, smoke)
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-        run: |
-          [[ "${DEPLOY_PATH:-/opt/recaps}" =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 1
-          ssh -o StrictHostKeyChecking=yes -o BatchMode=yes -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" \
-            "TAG='$TAG' DEPLOY_PATH='${DEPLOY_PATH:-/opt/recaps}' bash -s" <<'REMOTE'
-          set -euo pipefail
-          cd "$DEPLOY_PATH"
-          export TAG
-          export COMPOSE_PROJECT_NAME=recaps
-          export COMPOSE_FILE=docker-compose.yml:docker-compose.small.yml
-          test -f scripts/check-origin.py
-          docker compose config --format json | python3 scripts/check-origin.py
-          echo "Deploy TAG=$TAG di $(pwd)"
-          docker compose pull
-          # Service migrate (alembic upgrade head) jalan sebagai dependensi
-          # api/stream/worker; jalankan eksplisit dulu agar gagalnya jelas.
-          docker compose run --rm migrate
-          docker compose up -d
-          docker compose ps
-          DOMAIN="$(grep -E '^RECAPS_DOMAIN=' .env | cut -d= -f2 || true)"
-          test -n "$DOMAIN"
-          for i in $(seq 1 30); do
-            check() {
-              curl -fsS --max-time 10 -H "Host: $DOMAIN" "http://127.0.0.1:19081/$1" -o /dev/null
-            }
-            if check readyz && check app && check login &&
-              docker compose exec -T stream curl -fsS --max-time 5 http://localhost:8001/healthz -o /dev/null &&
-              docker compose ps --status running --services | grep -qx worker &&
-              curl -fsS --max-time 12 "https://$DOMAIN/readyz" | python3 -c 'import sys,json; sys.exit(json.load(sys.stdin).get("status")!="ok")'; then
-              echo "Web, API, stream and worker are running"
-              exit 0
-            fi
-            echo "Menunggu layanan ($i/30)..."
-            sleep 5
-          done
-          docker compose ps
-          exit 1
-          REMOTE
-      - name: Ringkasan deploy + rollback
-        if: always()
-        run: |
-          {
-            echo "### Deploy TAG \`$TAG\`"
-            echo ""
-            echo "Rollback bila bermasalah (di VPS):"
-            echo '```bash'
-            echo "cd /opt/recaps   # atau DEPLOY_PATH"
-            echo "export COMPOSE_PROJECT_NAME=recaps COMPOSE_FILE=docker-compose.yml:docker-compose.small.yml"
-            echo "TAG=<tag-sebelumnya> docker compose pull"
-            echo "TAG=<tag-sebelumnya> docker compose up -d"
-            echo '```'
-            echo "Migrasi tidak di-rollback otomatis; aturan migrasi aman di docs/deployment.md."
-          } >> "$GITHUB_STEP_SUMMARY"
