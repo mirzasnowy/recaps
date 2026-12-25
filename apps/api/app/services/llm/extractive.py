@@ -46,14 +46,14 @@ def _parse_blocks(context: str) -> list[tuple[str, str]]:
 _ACTION_HINTS = (
     "akan ", "harus ", "perlu ", "tolong ", "deadline", "tenggat",
     "paling lambat", "sebelum hari", "action item", "tindak lanjut",
-    "mengirim", "menyiapkan", "menyelesaikan", "follow up",
+    "mengirim", "menyiapkan", "menyelesaikan", "follow up", "will send ", "will prepare ",
 )
 _DUE_RE = re.compile(
     r"(tanggal\s+\d{1,2}(?:\s+\w+)?|hari\s+(?:senin|selasa|rabu|kamis|jumat|sabtu|minggu)"
     r"|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)",
     re.IGNORECASE,
 )
-_OWNER_RE = re.compile(r"^([A-Z][a-z]+)\s+(?:akan|harus|perlu)\b")
+_OWNER_RE = re.compile(r"^([A-Z][a-z]+)\s+(?:akan|harus|perlu|will)\b")
 
 
 def split_sentences(text: str) -> list[str]:
@@ -86,6 +86,11 @@ def extract_action_items(text: str) -> list[dict]:
     seen: set[str] = set()
     for sentence in split_sentences(text):
         low = sentence.lower()
+        if re.search(
+            r"\b(?:menolak|dibatalkan|tidak jadi|tidak akan|tidak perlu|belum sepakat|"
+            r"cancelled|canceled|rejected|will not|do not|won't)\b", low
+        ):
+            continue
         if not any(hint in low for hint in _ACTION_HINTS):
             continue
         task = sentence.strip()
