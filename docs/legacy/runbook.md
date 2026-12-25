@@ -40,6 +40,18 @@ Produksi memakai SHA yang sama dengan staging lulus, backup sebelum migrasi yang
 
 ## Backup dan pemulihan
 
+Jadwalkan [cleanup unggahan](../../ops/recaps-uploads.timer) sebelum membuka
+unggahan cloud. Pada host staging yang sudah disetujui, sesuaikan nama proyek dan
+`COMPOSE_FILE` dalam `/etc/recaps/cleanup.env` dan WorkingDirectory unit, kemudian
+pasang kedua unit dari `ops/` ke `/etc/systemd/system/`. Setelah
+`systemctl daemon-reload`, jalankan `systemctl enable --now recaps-uploads.timer`
+dan verifikasi `systemctl list-timers recaps-uploads.timer` serta
+`journalctl -u recaps-uploads.service -n 30`. Log sehat berisi
+`uploads_cleanup_done`. Set CORS bucket agar origin staging boleh mengirim
+`Content-Type` dan `If-None-Match`. Uji PUT pertama sukses, PUT kedua ke objek
+yang sama ditolak dan PUT dengan panjang berbeda ditolak. Minta persetujuan
+sebelum perubahan bucket produksi atau DNS.
+
 `docker compose --profile backup run --rm --no-deps backup` menghasilkan dump di `./backups`, validasi katalog sebelum retensi. Draft timer `ops/recaps-backup.timer` ada di workspace dan belum menjadi bagian rilis. Pasang penjadwalan hanya setelah unit cocok dengan project dan direktori deployment. Salin dump terenkripsi ke bucket privat dan salinan kedua ke Tencent melalui kredensial sempit. Gunakan checksum dan uji dekripsi. Konfirmasi keberhasilan file terbaru di luar host. `bash scripts/restore.sh /path/to/verified.dump recaps_restore_test` memulihkan ke database terpisah. Periksa versi Alembic, jumlah, kepemilikan, isi dan smoke. Untuk data object storage yang memang dipertahankan, pulihkan ke prefix/bucket terisolasi dan verifikasi GET, metadata, checksum dan pemilik sebelum menghubungkan aplikasi. Audio kedaluwarsa tunduk [ADR](../adr/005-audio-tidak-dibackup.md).
 
 | Insiden | Tindakan |

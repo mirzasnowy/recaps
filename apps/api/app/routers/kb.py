@@ -20,7 +20,7 @@ from app.errors import ApiError, quota_exceeded
 from app.models import Document, User
 from app.plans import plan_for
 from app.schemas import NoteIn, UploadUrlIn
-from app.services import storage
+from app.services import storage, uploads
 from app.services.queue import enqueue
 
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
@@ -59,27 +59,22 @@ def document_upload_url(
         raise ApiError(400, "unsupported_format", "Format dokumen tidak didukung.")
     if payload.size_bytes > get_settings().max_document_bytes:
         raise ApiError(413, "file_too_large", "Dokumen terlalu besar.")
-    _check_kb_quota(db, user, payload.size_bytes)
-    document = Document(
-        user_id=user.id,
-        filename=payload.filename,
-        status="queued",
-        bytes=payload.size_bytes,
-    )
-    db.add(document)
-    db.commit()
-    db.refresh(document)
-    key = f"u/{user.id}/d/{document.id}/original"
-    document.file_key = key
-    db.commit()
-    url = storage.presigned_put_url(key, payload.content_type, payload.size_bytes)
-    return {
-        "id": str(document.id),
-        "url": url,
-        "headers": {"Content-Type": payload.content_type},
-        "expires_in": 900,
-        "key": key,
-    }
+    with uploads.write_lock(db):
+        _check_kb_quota(db, user, payload.size_bytes)
+        doc_id = uuid.uuid4()
+        key = f"u/{user.id}/d/{doc_id}/original"
+        uploads.reserve(db, user.id, doc_id, "document", key, payload.size_bytes)
+        result = uploads.signed_upload(key, payload.content_type, payload.size_bytes)
+        db.add(Document(
+            id=doc_id,
+            user_id=user.id,
+            filename=payload.filename,
+            status="queued",
+            bytes=payload.size_bytes,
+            file_key=key,
+        ))
+        db.commit()
+        return {"id": str(doc_id), **result}
 
 
 @router.post("/note", status_code=201)
@@ -89,14 +84,15 @@ def create_note(
     db: Session = Depends(get_db),
 ):
     data = payload.text.encode("utf-8")
-    _check_kb_quota(db, user, len(data))
-    filename = payload.title if payload.title.lower().endswith(".md") else f"{payload.title}.md"
-    document = Document(
-        user_id=user.id, filename=filename, status="queued", bytes=len(data)
-    )
-    db.add(document)
-    db.commit()
-    db.refresh(document)
+    with uploads.write_lock(db):
+        _check_kb_quota(db, user, len(data))
+        filename = payload.title if payload.title.lower().endswith(".md") else f"{payload.title}.md"
+        document = Document(
+            user_id=user.id, filename=filename, status="queued", bytes=len(data)
+        )
+        db.add(document)
+        db.commit()
+        db.refresh(document)
     key = f"u/{user.id}/d/{document.id}/original"
     storage.put_bytes(key, data, "text/markdown")
     document.file_key = key
@@ -112,20 +108,27 @@ def document_complete_upload(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    document = get_owned_document(db, user.id, document_id)
-    if document.status != "queued" or not document.file_key:
-        raise ApiError(409, "invalid_state", "Dokumen tidak menunggu upload.")
-    actual = storage.head_size(document.file_key)
-    if actual is None:
-        raise ApiError(400, "upload_missing", "File belum terunggah.")
-    if actual != document.bytes or actual > get_settings().max_document_bytes:
-        storage.delete_object(document.file_key)
-        document.file_key = None
-        document.status = "failed"
-        document.error_code = "unsupported_format"
+    with uploads.confirm_lock(db):
+        document = get_owned_document(db, user.id, document_id)
+        if document.status == "indexed":
+            return {"id": str(document.id), "status": document.status}
+        reservation = uploads.get(db, document.file_key, user.id, document.id, "document")
+        db.refresh(document, with_for_update=True)
+        if reservation.confirmed:
+            return {"id": str(document.id), "status": document.status}
+        if document.status != "queued":
+            raise ApiError(409, "invalid_state", "Dokumen tidak menunggu upload.")
+        actual = storage.head_size(reservation.key)
+        if actual is None:
+            raise ApiError(400, "upload_missing", "File belum terunggah.")
+        if actual != reservation.size_bytes or actual > get_settings().max_document_bytes:
+            document.file_key = None
+            document.status = "failed"
+            document.error_code = "unsupported_format"
+            db.commit()
+            raise ApiError(413, "file_too_large", "Ukuran dokumen tidak sesuai.")
+        reservation.confirmed = True
         db.commit()
-        raise ApiError(413, "file_too_large", "Ukuran dokumen tidak sesuai.")
-    db.commit()
     enqueue("app.jobs.index_document.index_document", str(document.id))
     db.refresh(document)
     return {"id": str(document.id), "status": document.status}

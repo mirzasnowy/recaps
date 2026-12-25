@@ -381,6 +381,24 @@ class StripeEvent(Base):
     )
 
 
+class UploadReservation(Base):
+    """Tracks writable object keys even if their owner deletes the source record."""
+
+    __tablename__ = "upload_reservations"
+    __table_args__ = (
+        Index("uploads_expiry", "expires_at"),
+        Index("uploads_owner", "user_id"),
+    )
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    resource_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
 class AiSpend(Base):
     """Aggregate independent of account deletion. All amounts in micro-USD."""
 

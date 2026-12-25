@@ -20,8 +20,14 @@ regresi khusus. Bagian audio kini memakai probe terbatas dan decode satu thread.
 Ruff dan 76 tes API lokal lulus setelah perubahan. Jalankan
 `uv run pytest -q -p no:cacheprovider tests/test_audio_limits.py` untuk WAV/WebM,
 batas unduhan dan input yang ditolak. Batas proses Linux serta beban media nyata
-masih perlu dibuktikan pada image ARM. Lanjutkan B02–B13. Inventaris dan plan OCI
-belum dijalankan.
+masih perlu dibuktikan pada image ARM. B02 menambah migrasi `0004_upload_reservations`,
+batas kapasitas, konfirmasi idempotent dan [timer cleanup](../../ops/recaps-uploads.timer).
+Regresi lokal ada di [tes reservasi](../../apps/api/tests/test_upload_reservations.py).
+Buktikan S3 dengan PUT kondisional dan signed length, cleanup, atomisitas Postgres
+serta gangguan antrean di staging. URL yang terbit sebelum migrasi tidak punya
+reservasi dan harus kedaluwarsa sebelum cutover. Inventaris lama secara baca-saja
+sebelum cleanup manual. Lanjutkan B03–B13, termasuk sisa B02 sebagaimana dicatat
+di [blockers](blockers.md). Inventaris dan plan OCI belum dijalankan.
 
 1. Tencent Jakarta 2 vCPU/2 GB sudah menjalankan Caddy dan NATS relay. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.
 2. Akun OCI dan login CLI dilaporkan bekerja. Home region yang direncanakan `ap-singapore-1`. Belum ada bukti inventaris VM/VCN/bucket/workspace Recaps atau tanggal trial yang persis. Domain dimiliki hingga 25 Desember 2027 menurut pemilik.

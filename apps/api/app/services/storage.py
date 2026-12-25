@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -77,7 +78,10 @@ def verify_local_signature(method: str, key: str, expires: int, sig: str) -> boo
     return hmac.compare_digest(_sign(method, key, expires), sig or "")
 
 
-def presigned_put_url(key: str, content_type: str, size_bytes: int, expires_in: int = 900) -> str:
+def presigned_put_url(
+    key: str, content_type: str, size_bytes: int, expires_in: int = 900,
+    *, create_only: bool = False,
+) -> str:
     s = get_settings()
     if s.use_local_storage:
         expires = int(time.time()) + expires_in
@@ -90,6 +94,7 @@ def presigned_put_url(key: str, content_type: str, size_bytes: int, expires_in: 
             "Key": key,
             "ContentType": content_type,
             "ContentLength": size_bytes,
+            **({"IfNoneMatch": "*"} if create_only else {}),
         },
         ExpiresIn=expires_in,
     )
@@ -178,26 +183,34 @@ def put_bytes(key: str, data: bytes, content_type: str = "application/octet-stre
 def write_local_stream(key: str, data: bytes) -> None:
     path = _local_path(key)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".part")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+        tmp = Path(output.name)
+        try:
+            output.write(data)
+            output.close()
+            os.link(tmp, path)
+        finally:
+            output.close()
+            tmp.unlink(missing_ok=True)
 
 
 def local_file_path(key: str) -> Path:
     return _local_path(key)
 
 
-def delete_object(key: str | None) -> None:
+def delete_object(key: str | None) -> bool:
     if not key:
-        return
+        return True
     s = get_settings()
     try:
         if s.use_local_storage:
             _local_path(key).unlink(missing_ok=True)
         else:
             _s3().delete_object(Bucket=s.s3_bucket, Key=key)
+        return True
     except Exception:
         log.warning("storage_delete_failed")
+        return False
 
 
 def check_storage() -> bool:

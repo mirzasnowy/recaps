@@ -1,0 +1,86 @@
+"""Admission, expiry and confirmation for direct-to-storage uploads."""
+
+import threading
+from contextlib import contextmanager, nullcontext
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.errors import ApiError
+from app.models import UploadReservation
+from app.services import storage
+
+URL_SECONDS = 900
+# Allow for a transfer started before its signed URL expired.
+CLEANUP_GRACE = timedelta(hours=1)
+_local_lock = threading.RLock()
+
+
+def confirm_lock(db: Session):
+    return nullcontext() if db.get_bind().dialect.name == "postgresql" else _local_lock
+
+
+def signed_upload(key: str, content_type: str, size_bytes: int) -> dict:
+    remote = not get_settings().use_local_storage
+    return {
+        "url": storage.presigned_put_url(
+            key, content_type, size_bytes, URL_SECONDS, create_only=remote,
+        ),
+        "headers": {"Content-Type": content_type, **({"If-None-Match": "*"} if remote else {})},
+        "expires_in": URL_SECONDS,
+        "key": key,
+    }
+
+
+@contextmanager
+def write_lock(db: Session):
+    """Serialize baseline quota changes across API workers and confirmers."""
+    if db.get_bind().dialect.name == "postgresql":
+        # Transaction lock, released when the caller commits or rolls back.
+        db.execute(text("SELECT pg_advisory_xact_lock(470182345091321)"))
+        yield
+    else:
+        with _local_lock:
+            yield
+
+
+def reserve(db: Session, user_id, resource_id, kind: str, key: str, size_bytes: int):
+    settings = get_settings()
+    now = datetime.now(UTC)
+    user_active = db.scalar(
+        select(func.count()).select_from(UploadReservation).where(
+            UploadReservation.user_id == user_id,
+            UploadReservation.expires_at > now,
+            UploadReservation.confirmed.is_(False),
+        )
+    )
+    if user_active >= settings.max_active_uploads_per_user:
+        raise ApiError(
+            429, "upload_limit", "Terlalu banyak unggahan aktif. Selesaikan salah satunya.",
+        )
+    outstanding, reserved = db.execute(select(
+        func.count(UploadReservation.key), func.coalesce(func.sum(UploadReservation.size_bytes), 0),
+    )).one()
+    if (outstanding >= settings.max_outstanding_upload_urls
+            or reserved + size_bytes > settings.max_upload_reservation_bytes):
+        raise ApiError(429, "upload_limit", "Antrean unggahan penuh. Coba lagi nanti.")
+    row = UploadReservation(
+        key=key, user_id=user_id, resource_id=resource_id, kind=kind, size_bytes=size_bytes,
+        expires_at=now + timedelta(seconds=URL_SECONDS),
+    )
+    db.add(row)
+    return row
+
+
+def get(db: Session, key: str | None, user_id, resource_id, kind: str) -> UploadReservation:
+    row = db.get(UploadReservation, key, with_for_update=True) if key else None
+    if row is None or (row.user_id, row.resource_id, row.kind) != (user_id, resource_id, kind):
+        raise ApiError(409, "upload_expired", "Tautan unggah sudah berakhir. Mulai unggahan baru.")
+    expires = row.expires_at
+    if expires.tzinfo is None:
+        expires = expires.replace(tzinfo=UTC)
+    if not row.confirmed and expires <= datetime.now(UTC):
+        raise ApiError(409, "upload_expired", "Tautan unggah sudah berakhir. Mulai unggahan baru.")
+    return row

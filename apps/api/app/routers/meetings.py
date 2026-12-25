@@ -23,7 +23,7 @@ from app.errors import ApiError, not_found
 from app.jobs.common import rebuild_chunks_from_segments
 from app.models import Meeting, Summary, TranscriptSegment, User
 from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
-from app.services import quota, storage
+from app.services import quota, storage, uploads
 from app.services.queue import enqueue
 
 router = APIRouter(prefix="/api/v1/meetings", tags=["meetings"])
@@ -137,27 +137,25 @@ def meeting_upload_url(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    meeting = get_owned_meeting(db, user.id, meeting_id)
-    if meeting.source != "upload":
-        raise ApiError(409, "invalid_state", "Rapat live tidak memakai upload file.")
-    if meeting.status != "created":
-        raise ApiError(409, "invalid_state", "Rapat sudah melewati tahap upload.")
-    if payload.content_type not in AUDIO_CONTENT_TYPES:
-        raise ApiError(400, "unsupported_format", "Format file tidak didukung.")
-    if payload.size_bytes > get_settings().max_upload_bytes:
-        raise ApiError(413, "file_too_large", "File terlalu besar.")
-    key = f"u/{user.id}/m/{meeting.id}/original"
-    meeting.audio_key = key
-    meeting.audio_bytes = payload.size_bytes
-    meeting.status = "uploading"
-    db.commit()
-    url = storage.presigned_put_url(key, payload.content_type, payload.size_bytes)
-    return {
-        "url": url,
-        "headers": {"Content-Type": payload.content_type},
-        "expires_in": 900,
-        "key": key,
-    }
+    with uploads.write_lock(db):
+        meeting = get_owned_meeting(db, user.id, meeting_id)
+        if meeting.mode == "private":
+            raise ApiError(409, "private_mode", "Rekaman Mode Privat tetap di perangkat.")
+        if meeting.source != "upload" or meeting.status != "created":
+            raise ApiError(409, "invalid_state", "Rapat tidak sedang menunggu unggahan.")
+        if payload.content_type not in AUDIO_CONTENT_TYPES:
+            raise ApiError(400, "unsupported_format", "Format file tidak didukung.")
+        if payload.size_bytes > get_settings().max_upload_bytes:
+            raise ApiError(413, "file_too_large", "File terlalu besar.")
+        quota.verify_ai(user)
+        key = f"u/{user.id}/m/{meeting.id}/original"
+        uploads.reserve(db, user.id, meeting.id, "meeting", key, payload.size_bytes)
+        result = uploads.signed_upload(key, payload.content_type, payload.size_bytes)
+        meeting.audio_key = key
+        meeting.audio_bytes = payload.size_bytes
+        meeting.status = "uploading"
+        db.commit()
+        return result
 
 
 @router.post("/{meeting_id}/complete-upload", status_code=202)
@@ -166,22 +164,31 @@ def meeting_complete_upload(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    meeting = get_owned_meeting(db, user.id, meeting_id)
-    if meeting.status != "uploading" or not meeting.audio_key:
-        raise ApiError(409, "invalid_state", "Upload belum dimulai.")
-    actual = storage.head_size(meeting.audio_key)
-    if actual is None:
-        raise ApiError(400, "upload_missing", "File belum terunggah.")
-    if actual != meeting.audio_bytes or actual > get_settings().max_upload_bytes:
-        storage.delete_object(meeting.audio_key)
-        meeting.audio_key = None
-        meeting.status = "failed"
-        meeting.error_code = "unsupported_format"
+    with uploads.confirm_lock(db):
+        meeting = get_owned_meeting(db, user.id, meeting_id)
+        if meeting.mode == "private":
+            raise ApiError(409, "private_mode", "Rekaman Mode Privat tetap di perangkat.")
+        if meeting.source == "upload" and meeting.status in ("queued", "processing", "done"):
+            return {"id": str(meeting.id), "status": meeting.status}
+        reservation = uploads.get(db, meeting.audio_key, user.id, meeting.id, "meeting")
+        db.refresh(meeting, with_for_update=True)
+        if reservation.confirmed:
+            return {"id": str(meeting.id), "status": meeting.status}
+        if meeting.status != "uploading":
+            raise ApiError(409, "invalid_state", "Upload belum dimulai.")
+        actual = storage.head_size(reservation.key)
+        if actual is None:
+            raise ApiError(400, "upload_missing", "File belum terunggah.")
+        if actual != reservation.size_bytes or actual > get_settings().max_upload_bytes:
+            meeting.audio_key = None
+            meeting.status = "failed"
+            meeting.error_code = "unsupported_format"
+            db.commit()
+            raise ApiError(413, "file_too_large", "Ukuran file tidak sesuai.")
+        reservation.confirmed = True
+        meeting.status = "queued"
+        meeting.error_code = None
         db.commit()
-        raise ApiError(413, "file_too_large", "Ukuran file tidak sesuai.")
-    meeting.status = "queued"
-    meeting.error_code = None
-    db.commit()
     enqueue("app.jobs.process_meeting.process_meeting", str(meeting.id))
     db.refresh(meeting)
     return {"id": str(meeting.id), "status": meeting.status}

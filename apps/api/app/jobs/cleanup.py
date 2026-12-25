@@ -10,16 +10,18 @@ from sqlalchemy import delete, select
 
 from app.db import SessionLocal
 from app.models import (
+    Document,
     EmailToken,
     Meeting,
     SessionRow,
     Summary,
     TranscriptChunk,
     TranscriptSegment,
+    UploadReservation,
     User,
 )
 from app.observability import get_logger
-from app.services import quota, storage
+from app.services import quota, storage, uploads
 
 log = get_logger("recaps.job.cleanup")
 
@@ -102,6 +104,43 @@ def cleanup_retention() -> dict:
     return result
 
 
+def cleanup_uploads(limit: int = 40) -> int:
+    """Release expired reservations. Keep records when object deletion needs retry."""
+    cutoff = datetime.now(UTC) - uploads.CLEANUP_GRACE
+    with SessionLocal() as db:
+        keys = db.scalars(select(UploadReservation.key)
+                         .where(UploadReservation.expires_at <= cutoff)
+                         .order_by(UploadReservation.expires_at).limit(limit)).all()
+    cleaned = 0
+    for key in keys:
+        with SessionLocal() as db, uploads.confirm_lock(db), db.begin():
+            row = db.get(UploadReservation, key, with_for_update=True)
+            if row is None:
+                continue
+            model = Meeting if row.kind == "meeting" else Document
+            owner = db.get(model, row.resource_id, with_for_update=True)
+            object_key = getattr(owner, "audio_key" if model is Meeting else "file_key", None)
+            referenced = owner is not None and owner.user_id == row.user_id and object_key == key
+            if row.confirmed and referenced:
+                # Processing or retained content belongs to the source record now.
+                db.delete(row)
+            else:
+                if not storage.delete_object(key):
+                    continue
+                if referenced and model is Meeting and owner.status == "uploading":
+                    owner.audio_key = None
+                    owner.audio_bytes = None
+                    owner.status = "failed"
+                    owner.error_code = "upload_expired"
+                elif referenced and model is Document and owner.status == "queued":
+                    db.delete(owner)
+                db.delete(row)
+            cleaned += 1
+    log.info("uploads_cleanup_done", count=cleaned)
+    return cleaned
+
+
 if __name__ == "__main__":
+    cleanup_uploads()
     watchdog()
     cleanup_retention()

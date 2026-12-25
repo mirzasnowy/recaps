@@ -26,7 +26,10 @@ async def put_object(key: str, request: Request, expires: int = 0, sig: str = ""
     data = await request.body()
     if len(data) > get_settings().max_upload_bytes:
         raise ApiError(413, "file_too_large", "File terlalu besar.")
-    storage.write_local_stream(key, data)
+    try:
+        storage.write_local_stream(key, data)
+    except FileExistsError as exc:
+        raise ApiError(412, "upload_already_written", "File sudah diunggah.") from exc
     return {"ok": True, "bytes": len(data)}
 
 

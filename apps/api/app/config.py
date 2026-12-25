@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     local_storage_dir: str = "./data/storage"
     storage_signing_secret: str = "dev-only-change-me"
     max_upload_bytes: int = 500_000_000
+    max_active_uploads_per_user: int = Field(default=3, ge=1)
+    max_outstanding_upload_urls: int = Field(default=128, ge=1)
+    max_upload_reservation_bytes: int = Field(default=2_000_000_000, ge=1)
     max_document_bytes: int = 50_000_000
     max_live_sessions: int = Field(default=8, ge=1)
     google_client_id: str = ""
