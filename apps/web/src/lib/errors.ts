@@ -44,7 +44,7 @@ const MESSAGES: Record<string, string> = {
   upload_limit: 'Batas unggahan aktif tercapai. Selesaikan unggahan yang masih berjalan atau coba lagi nanti.',
   upload_expired: 'Tautan unggah sudah berakhir. Mulai unggahan baru.',
   private_mode: 'Rekaman Mode Privat tetap di perangkat.',
-  document_limits: 'Dokumen melebihi batas pemrosesan. Coba pecah menjadi beberapa file.',
+  document_limits: 'Dokumen melebihi batas pemrosesan. Pisahkan dokumen menjadi beberapa file, lalu unggah satu per satu.',
   document_too_large: 'Dokumen terlalu besar untuk paketmu.',
   kb_quota_exceeded: 'Knowledge base kamu sudah mencapai batas paket. Hapus dokumen lama atau lihat paket Plus.',
   billing_unavailable: 'Pembayaran sedang tidak tersedia. Coba lagi nanti.',

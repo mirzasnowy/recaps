@@ -6,7 +6,7 @@ import { Files, Upload, Trash2 } from 'lucide-react';
 import React from 'react';
 import { useMutation, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { currentUser, apiFetch, putFileWithProgress } from '@/lib/api';
-import { messageForError } from '@/lib/errors';
+import { friendlyMessage, messageForError } from '@/lib/errors';
 import { docStatusLabel, formatBytes, formatDate } from '@/lib/format';
 import type { KbDocument } from '@/lib/types';
 import AskBox from '@/components/AskBox';
@@ -54,7 +54,7 @@ export default function KbPage() {
   const [noteTitle, setNoteTitle] = React.useState('');
   const [noteText, setNoteText] = React.useState('');
   const [profile, setProfile] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | { documentId: string } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [toDelete, setToDelete] = React.useState<KbDocument | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -85,7 +85,7 @@ export default function KbPage() {
       );
       await putFileWithProgress(up.url, file, up.headers, setUploadPct);
       await apiFetch(`/documents/${up.id}/complete-upload`, { method: 'POST', body: {} });
-      setNotice(`“${file.name}” terunggah dan sedang diindeks.`);
+      setNotice({ documentId: up.id });
       invalidate();
     } catch (err) {
       setError(messageForError(err));
@@ -128,11 +128,19 @@ export default function KbPage() {
 
   const [selection, setSelection] = React.useState('File');
   const items = docs.data?.pages.flatMap((p) => p.items) || [];
+  const uploaded = notice && typeof notice !== 'string'
+    ? items.find((doc) => doc.id === notice.documentId)
+    : null;
 
   return (
     <div className="stack room">
       <RoomHeading room="references" title="Referensi" description="Tambahkan dokumen, catatan, atau profil sebagai sumber jawaban AI." />
-      {notice && <Alert kind="success">{notice}</Alert>}
+      {typeof notice === 'string' && <Alert kind="success">{notice}</Alert>}
+      {uploaded && uploaded.status !== 'failed' && (
+        <Alert kind="success">
+          “{uploaded.filename}” {uploaded.status === 'indexed' ? 'siap digunakan.' : 'sedang diindeks.'}
+        </Alert>
+      )}
       {error && !toDelete && <Alert kind="error">{error}</Alert>}
       <div className="twins reference-room">
         <div className="stack">
@@ -289,8 +297,15 @@ export default function KbPage() {
                   <span className="flex-1">
                     <strong>{d.filename}</strong>
                     <small>
-                      {formatBytes(d.bytes ?? d.size_bytes)} · {formatDate(d.created_at)} {d.error_code}
+                      {formatBytes(d.bytes ?? d.size_bytes)} · {formatDate(d.created_at)}
                     </small>
+                    {d.status === 'failed' && (
+                      <small>
+                        {d.error_code === 'unsupported_format'
+                          ? 'Periksa format dokumen. Gunakan PDF, DOCX, TXT, atau MD.'
+                          : friendlyMessage(d.error_code, 'Dokumen gagal diproses. Coba unggah ulang.')}
+                      </small>
+                    )}
                   </span>
                   <Badge
                     tone={d.status === 'indexed' ? 'teal' : d.status === 'failed' ? 'red' : 'amber'}

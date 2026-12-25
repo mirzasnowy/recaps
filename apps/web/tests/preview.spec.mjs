@@ -194,6 +194,21 @@ test('shared sample, keyboard search, real document citations and saved tasks', 
   await expect(page.getByText(sample.filename).first()).toBeVisible();
 });
 
+test('a document over the text limit shows recovery instructions instead of indexing success', async ({ page }) => {
+  await enter(page);
+  await page.goto('/app/kb');
+  await page.getByLabel('Pilih dokumen', { exact: true }).setInputFiles({
+    name: 'batas-teks.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.alloc(500_001, 97),
+  });
+  const row = page.locator('.records li').filter({ hasText: 'batas-teks.txt' });
+  await expect(row).toContainText('Gagal', { timeout: 30000 });
+  await expect(row).toContainText('Pisahkan dokumen');
+  await expect(row).not.toContainText('document_limits');
+  await expect(page.getByText(/sedang diindeks/)).toHaveCount(0);
+});
+
 test('rename, correct, export and delete a sample meeting', async ({ page }) => {
   await enter(page);
   await page.locator('.records a').filter({ hasText: sample.title }).click();
