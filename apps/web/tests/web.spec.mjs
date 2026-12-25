@@ -54,6 +54,8 @@ test.use({
   },
 });
 test.beforeEach(async ({ page }) => {
+  const documents = [{ id: 'f', filename: 'Penawaran.pdf', status: 'indexed', bytes: 4400, created_at: date }];
+  let pendingDocument;
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname.slice('/api/v1'.length);
@@ -66,6 +68,14 @@ test.beforeEach(async ({ page }) => {
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (path.endsWith('/ask'))
       return route.fulfill({ headers, contentType: 'text/event-stream', body: answers });
+    if (path === '/documents/upload-url') {
+      const { filename, size_bytes } = req.postDataJSON();
+      pendingDocument = { id: 'uploaded', filename, status: 'indexed', bytes: size_bytes, created_at: date };
+    }
+    if (path === '/documents/uploaded/complete-upload' && pendingDocument) {
+      documents.unshift(pendingDocument);
+      pendingDocument = undefined;
+    }
     const resources = {
       '/me': { user },
       '/auth/login': { user },
@@ -84,13 +94,11 @@ test.beforeEach(async ({ page }) => {
         summary_md: '## Keputusan\nKirim proposal hari Jumat.',
         action_items: [{ task: 'Kirim proposal', owner: 'Dina', ref_start_ms: 1000 }],
       },
-      '/documents': {
-        items: [{ id: 'f', filename: 'Penawaran.pdf', status: 'indexed', bytes: 4400, created_at: date }],
-      },
+      '/documents': { items: documents },
       '/api-tokens': { items: [] },
       '/live/ws-ticket': { ticket: 'mock', ws_url: 'ws://127.0.0.1:3210/ws/live?ticket=mock' },
       '/meetings/demo/upload-url': { url: origin + '/api/v1/fake-put' },
-      '/documents/upload-url': { id: 'f', url: origin + '/api/v1/fake-put' },
+      '/documents/upload-url': { id: 'uploaded', url: origin + '/api/v1/fake-put' },
     };
     await route.fulfill({ headers, json: resources[path] ?? { ok: true } });
   });
@@ -851,7 +859,8 @@ test('reference note, Markdown and context', async ({ page }) => {
     buffer: Buffer.from('# Info'),
   });
   expect((await upload).postDataJSON()).toMatchObject({ content_type: 'text/markdown' });
-  await expect(page.getByText(/terunggah dan sedang/)).toBeVisible();
+  await expect(page.getByText('“Info.md” siap digunakan.')).toBeVisible();
+  await expect(page.locator('.records li').filter({ hasText: 'Info.md' })).toContainText('Diindeks');
   await page.getByRole('button', { name: 'Catatan', exact: true }).click();
   await page.getByLabel('Judul catatan').fill('Alur');
   await page.getByLabel('Isi catatan').fill('Bahas anggaran pada hari Senin');
