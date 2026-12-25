@@ -33,7 +33,10 @@ Awalnya tanpa kondisi operasi, GetTopic mengembalikan 200 dengan metadata cocok.
 |---|---|
 | GetTopic, ListTopics, GetSubscription, ListSubscriptions | 404 NotAuthorizedOrNotFound |
 | UpdateTopic dan DeleteTopic bersyarat | 404 NotAuthorizedOrNotFound. If-Match sengaja berbeda dari ETag aktual. Operator mengonfirmasi ETag tidak berubah, topik dan langganan tetap ACTIVE. |
-| ListInstances dan ListPolicies, masing-masing di root dan beta | 404 NotAuthorizedOrNotFound |
+| ListInstances, ListPolicies, ListBootVolumes dan ListVCNs di root dan beta | 404 NotAuthorizedOrNotFound |
+| ListBuckets di root dan beta | 404 NamespaceNotFound |
+| GetCompartment beta | 404 NotAuthorizedOrNotFound |
+| ListCompartments dari root | HTTP 200. Default, ACCESSIBLE dan ANY masing-masing menampilkan satu entri beta tanpa halaman lanjutan. Metadata nama compartment terlihat. |
 | GetBucket dan ListObjects untuk state root dan backup beta yang sudah diverifikasi ada | 404 BucketNotFound |
 
 Audit kredensial dari laptop dan Tencent mencocokkan identitas dan fingerprint khusus. Operator termasuk anggota Administrators dan publisher tidak. Pada 20 file yang diperiksa, tidak ada penanda admin, satu kunci cocok dan nol kunci tak dikenal. Cakupan meliputi unit Recaps, direktori monitor, signer, state probe, konfigurasi probe dan lokasi OCI standar root, ubuntu dan sistem. Tidak ditemukan profil default OCI. Ini bukan pemeriksaan seluruh layanan lain atau cadangan lama VPS.
