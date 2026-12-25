@@ -297,6 +297,44 @@ test('pricing and usage share quotas and do not offer an unavailable checkout', 
   await expect(page.locator('.meters progress')).toHaveCount(4);
 });
 
+test('sidebar match loads only when visible, rests after two passes and respects motion changes', async ({ page }) => {
+  const sheets = [];
+  const warnings = [];
+  page.on('request', (req) => {
+    if (req.url().endsWith('/images/rail-match.webp')) sheets.push(req.url());
+  });
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && /hydrat|react error #(418|425)/i.test(msg.text())) warnings.push(msg.text());
+  });
+  await page.setViewportSize({ width: 1360, height: 865 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/app/private');
+  const scene = page.locator('aside .rail-play');
+  await expect(page.locator('aside .balance')).toBeVisible();
+  await expect(scene).toHaveCSS('background-image', /rail-rest\.webp/);
+  await scene.hover();
+  expect(sheets).toHaveLength(0);
+  await page.setViewportSize({ width: 1360, height: 660 });
+  await expect(scene).toBeHidden();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(sheets).toHaveLength(0);
+  await page.setViewportSize({ width: 1360, height: 865 });
+  await expect(scene).toHaveClass(/playing/, { timeout: 15000 });
+  await expect(page.locator('.rail-play.playing')).toHaveCount(1);
+  const snapshot = () => scene.evaluate((canvas) => canvas.toDataURL());
+  const first = await snapshot();
+  await expect.poll(async () => (await snapshot()) !== first).toBe(true);
+  await expect(scene).not.toHaveClass(/playing/, { timeout: 9000 });
+  await page.mouse.move(0, 0);
+  await scene.hover();
+  await expect(scene).toHaveClass(/playing/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(scene).not.toHaveClass(/playing/);
+  expect(sheets).toHaveLength(1);
+  expect(warnings).toEqual([]);
+});
+
 test('plan hover animates mascots but lifts only an actionable upgrade', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const card = (plan) => page.locator(`[data-plan="${plan}"]`);

@@ -144,7 +144,9 @@ export function RailMatch() {
       raf = requestAnimationFrame(tick);
     }
     function play() {
-      if (!visible || document.hidden || !motion.matches) return stop();
+      // A motion preference change can arrive before the observer reports
+      // that the sidebar was hidden by a viewport resize.
+      if (!visible || document.hidden || !motion.matches || !canvas.getClientRects().length) return stop();
       if (raf) return;
       if (!poses.src) {
         poses.src = '/images/rail-match.webp';
