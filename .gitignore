@@ -1,4 +1,7 @@
 # Secret & environment
+nero_id_ed25519
+*.pem
+*.key
 .env
 .env.*
 !.env.example

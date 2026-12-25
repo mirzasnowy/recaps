@@ -1,0 +1,27 @@
+# Opt in for a small staging host. Exercise both transcription paths before public use.
+x-small: &small
+  ASR_MODEL: tiny
+  ASR_CPU_THREADS: "1"
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  MAX_LIVE_SESSIONS: "1"
+  HF_HOME: /app/models/huggingface
+
+services:
+  api:
+    command: uvicorn app.main:app --no-access-log --host 0.0.0.0 --port 8000 --workers 1
+    environment: *small
+  stream:
+    environment: *small
+    volumes: ['speech_cache:/app/models']
+    cpus: 0.85
+  worker:
+    environment: *small
+    volumes: ['speech_cache:/app/models']
+    cpus: 0.65
+  postgres:
+    command: ['postgres', '-c', 'shared_buffers=64MB', '-c', 'work_mem=2MB']
+  redis:
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory', '96mb', '--maxmemory-policy', 'noeviction']
+volumes:
+  speech_cache:

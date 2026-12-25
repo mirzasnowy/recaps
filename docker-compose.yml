@@ -4,12 +4,19 @@
 # Image ditarik dari GHCR; TAG diisi CD (sha commit / tag rilis).
 # Di dalam jaringan Compose host DB = postgres, host Redis = redis
 # (bukan localhost) — sesuaikan DATABASE_URL/REDIS_URL di .env server.
+x-log: &bounded-log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-production: &production
   APP_ENV: prod
   QUEUE_MODE: rq
 
 services:
   caddy:
+    logging: *bounded-log
     image: caddy:2
     ports: ['80:80', '443:443']
     volumes:
@@ -22,6 +29,7 @@ services:
     depends_on: [api, stream, web]
     restart: unless-stopped
   migrate:
+    logging: *bounded-log
     # Sekali jalan: alembic upgrade head sebelum api/stream/worker start.
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
     command: ["sh", "-ec", 'python -c "from app.config import get_settings; get_settings()" && exec alembic upgrade head']
@@ -34,6 +42,7 @@ services:
         condition: service_healthy
     restart: 'no'
   api:
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
     command: uvicorn app.main:app --no-access-log --host 0.0.0.0 --port 8000 --workers 2
     env_file: .env
@@ -54,6 +63,7 @@ services:
       retries: 5
       start_period: 20s
   stream:
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
     command: uvicorn app.stream:app --no-access-log --host 0.0.0.0 --port 8001
     env_file: .env
@@ -74,6 +84,7 @@ services:
       retries: 5
       start_period: 20s
   worker:
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
     command: ["sh", "-ec", 'exec rq worker default --url "$${REDIS_URL}" --with-scheduler']
     healthcheck:
@@ -93,12 +104,14 @@ services:
     restart: unless-stopped
     mem_limit: 3g
   web:
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-web:${TAG:-latest}
     env_file: .env.web
     depends_on: [api]
     restart: unless-stopped
     mem_limit: 512m
   postgres:
+    logging: *bounded-log
     image: pgvector/pgvector:pg16
     env_file: .env.db
     volumes: ['pgdata:/var/lib/postgresql/data']
@@ -108,6 +121,7 @@ services:
       retries: 5
     restart: unless-stopped
   redis:
+    logging: *bounded-log
     image: redis:7
     command: redis-server --appendonly yes
     volumes: ['redisdata:/data']
@@ -118,13 +132,14 @@ services:
       retries: 5
     restart: unless-stopped
   backup:
+    logging: *bounded-log
     # Opsional: docker compose --profile backup run --rm backup
     # (jadwal harian tetap lewat cron host, lihat scripts/backup.sh).
     profiles: ['backup']
     image: pgvector/pgvector:pg16
     env_file: .env.db
     environment:
-      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      PGHOST: postgres
     volumes:
       - ./backups:/backups
       - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro

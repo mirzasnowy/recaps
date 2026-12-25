@@ -12,6 +12,7 @@ PRICES_PATH, RELEASE.
 from functools import lru_cache
 from urllib.parse import urlsplit
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -37,6 +38,7 @@ class Settings(BaseSettings):
 
     asr_engine: str = "faster_whisper"  # faster_whisper | sherpa | fake
     asr_model: str = "small"
+    asr_cpu_threads: int = Field(default=0, ge=0, le=64)
     sherpa_model_dir: str = ""
     silero_vad_model: str = ""
     embed_model_dir: str = ""
@@ -55,7 +57,7 @@ class Settings(BaseSettings):
     storage_signing_secret: str = "dev-only-change-me"
     max_upload_bytes: int = 500_000_000
     max_document_bytes: int = 50_000_000
-    max_live_sessions: int = 8
+    max_live_sessions: int = Field(default=8, ge=1)
     google_client_id: str = ""
     google_client_secret: str = ""
     google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"

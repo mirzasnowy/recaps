@@ -45,7 +45,8 @@ def _get_fw_model():
         from faster_whisper import WhisperModel
 
         _fw_model = WhisperModel(
-            get_settings().asr_model, device="cpu", compute_type="int8"
+            get_settings().asr_model, device="cpu", compute_type="int8",
+            cpu_threads=get_settings().asr_cpu_threads,
         )
     return _fw_model
 
