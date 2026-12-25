@@ -22,9 +22,21 @@ Ambil `$tenancy` dan `$compartment` secara privat dari konfigurasi/Console. Inve
 
 ## Rencana Terraform
 
-`infra/terraform/` belum dibuat pada snapshot dokumentasi. Target menggunakan `oracle/oci`, profil yang sama, provider terkunci. Backend OCI native menyimpan state dan lock di bucket privat versioned. Bootstrap bucket adalah operasi write terpisah yang perlu persetujuan. Pisahkan state dari bucket backup, biaya dan retensi dihitung bersama. Jangan meluncurkan init migration ke backend yang salah. [HashiCorp OCI backend](https://developer.hashicorp.com/terraform/language/backend/oci).
+[Bootstrap](../../infra/terraform/bootstrap/main.tf) terpisah dari [workload](../../infra/terraform/main.tf). Terraform 1.14.5 dan provider oracle/oci 7.32.0. CLI memverifikasi Singapore sebagai home region. Tidak ditemukan VM, jaringan, volume atau bucket Recaps di inventaris. Kuota A1 tersedia. Pemeriksaan subscription mengembalikan HTTP 401 sehingga tanggal trial belum terkonfirmasi.
 
-Setelah kode tersedia, dari direktori repo:
+**Bukti 26 Desember 2026.** `fmt -check -recursive` dan `validate` lulus. Dua plan membaca data OCI, tanpa apply dan tanpa menyimpan artefak plan. Bootstrap menambah satu bucket privat versioned. Workload menambah 13 resource, termasuk boot 100 GB di konfigurasi VM, NSG, satu bucket backup privat versioned serta budget dan alarm. Tidak ada perubahan atau penghapusan. Pratinjau workload menggunakan salinan lokal tanpa blok backend dengan alamat dokumentasi, kunci publik simulasi dan penerima contoh. Hasil ini tidak dapat dipakai untuk apply. Pembuatan, izin tulis, lock, alarm, restore, kapasitas A1 dan biaya akhir belum teruji.
+
+Selama 31 hari nonstop, 2 OCPU dan 12 GB menggunakan 1.488 OCPU-jam dan 8.928 GB-jam dari [alokasi bulanan](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) 1.500 dan 9.000. Hitung juga penggunaan lain dan pemakaian sebelumnya. Periksa harga image Ubuntu 24.04 ARM, VPU, egress dan semua versi objek. Usulan alarm awal 1% dari USD 1 per bulan di compartment workload. Periksa biaya bucket state di root secara terpisah. Jangan menganggap alarm sebagai izin belanja.
+
+Dari root repo dengan profil DEFAULT lokal, isi `TF_VAR_tenancy_id` secara privat. Bootstrap memakai state lokal yang wajib dijaga di media terenkripsi dan tidak dicommit.
+
+```bash
+terraform -chdir=infra/terraform/bootstrap init
+terraform -chdir=infra/terraform/bootstrap validate
+terraform -chdir=infra/terraform/bootstrap plan -out=bootstrap.plan
+```
+
+**Berhenti untuk izin bootstrap.** Hanya setelah persetujuan jalankan `terraform -chdir=infra/terraform/bootstrap apply bootstrap.plan`. Periksa versioning, IAM privat dan akses lock. Untuk workload buat `backend.local.hcl` privat di direktori Terraform, dengan bucket `recaps-beta-state`, namespace aktual, key unik, region Singapore dan profil DEFAULT. [Backend OCI dan locking](https://developer.hashicorp.com/terraform/language/backend/oci). Gunakan `recaps.local.tfvars` untuk `operator_cidr` IPv4 tunggal /32, `ssh_public_key` tanpa komentar dan `budget_recipient`. Biarkan `open_web=false`. Jangan gunakan input simulasi untuk rencana operasional.
 
 ```bash
 terraform -chdir=infra/terraform fmt -check -recursive
@@ -35,9 +47,9 @@ terraform -chdir=infra/terraform plan -var-file=recaps.local.tfvars -out=recaps.
 terraform -chdir=infra/terraform show -no-color recaps.plan
 ```
 
-Plan harus menunjukkan compartment, VCN, internet gateway, route table, public subnet tanpa port ingress tak perlu, NSG TCP 22 hanya CIDR operator, TCP 80/443 publik, VM A1 Flex Ubuntu ARM LTS non-Marketplace dan boot 100 GB, IP publik, bucket backup privat dan budget/alert bila didukung. Tidak ada LB, NAT berbayar, kapasitas Storage/Compute melebihi kuota, subscription/Marketplace berbayar, aturan publik DB/Redis, aturan default subnet yang memperlebar NSG, atau delete resource yang ada. Terraform plan dan budget bukan jaminan gratis; bandingkan total tenancy, harga dan Billing. Budget adalah alert, bukan proteksi hard stop.
+Plan harus menunjukkan compartment, VCN, internet gateway, route table, public subnet tanpa port ingress tak perlu, NSG TCP 22 hanya CIDR operator, TCP 80/443 tertutup sampai perubahan terpisah disetujui, VM A1 Flex Ubuntu ARM LTS non-Marketplace dan boot 100 GB, IP publik, bucket backup privat dan budget/alert bila didukung. Tidak ada LB, NAT berbayar, kapasitas Storage/Compute melebihi kuota, subscription/Marketplace berbayar, aturan publik DB/Redis, aturan default subnet yang memperlebar NSG, atau delete resource yang ada. Terraform plan dan budget bukan jaminan gratis; bandingkan total tenancy, harga dan Billing. Budget adalah alert, bukan proteksi hard stop.
 
-**Tahan sebelum apply.** Setelah izin, `terraform -chdir=infra/terraform apply recaps.plan`. Destroy hanya dengan izin eksplisit setelah snapshot, periksa `terraform plan -destroy -out=destroy.plan` dan konfirmasi resource/namespace, lalu apply plan destroy tersebut. Bucket state di luar scope destroy workload. Jangan commit state/vars/plan. Kapasitas A1 penuh: retry terjadwal dengan jeda wajar di home region dan pertimbangkan AD lain di region yang sama jika tersedia. Jangan upgrade PAYG atau mengganti shape tanpa keputusan pemilik. Eksperimen trial diberi tag, compartment/state terpisah dan tanggal hapus. Hapus compute+boot/disk, IP, bucket/versioned objects dan dependensi eksperimen sebelum trial habis dengan izin. Cek ulang Billing dan inventaris setelah selesai.
+**Tahan sebelum apply.** Setelah izin, `terraform -chdir=infra/terraform apply recaps.plan`. Destroy hanya dengan izin eksplisit setelah snapshot, periksa `terraform plan -destroy -out=destroy.plan` dan konfirmasi resource/namespace, lalu apply plan destroy tersebut. VM dan bucket memakai prevent_destroy sehingga rencana destroy akan ditolak selama perlindungan aktif. Jangan melonggarkannya tanpa tinjauan khusus. Bucket state di luar scope destroy workload. Jangan commit state/vars/plan. Kapasitas A1 penuh: retry terjadwal dengan jeda wajar di home region dan pertimbangkan AD lain di region yang sama jika tersedia. Jangan upgrade PAYG atau mengganti shape tanpa keputusan pemilik. Eksperimen trial diberi tag, compartment/state terpisah dan tanggal hapus. Hapus compute+boot/disk, IP, bucket/versioned objects dan dependensi eksperimen sebelum trial habis dengan izin. Cek ulang Billing dan inventaris setelah selesai.
 
 ## Setelah peluncuran
 

@@ -18,9 +18,11 @@
 
 ## 2 · Oracle dan staging
 
-- [x] Keputusan arsitektur. Oracle Singapore sebagai origin, Tencent Jakarta untuk relay, uptime eksternal, status, backup kedua terenkripsi dan job ringan. Pertahankan layanan Tencent yang sudah ada.
-- [ ] Inventaris OCI baca-saja, region, limit dan pemakaian semua compartment, tanggal trial, biaya serta sumber daya yang sudah ada.
-- [ ] [Terraform](oracle-terraform.md) untuk compartment, VCN, subnet, NSG, VM A1 Flex 2 OCPU/12 GB, boot 100 GB, bucket privat, state terkunci, budget dan alert. Jalankan fmt, validate dan plan, tinjau perubahan dan risiko biaya.
+- [x] Keputusan arsitektur. Oracle Singapore sebagai origin, Tencent Jakarta untuk pemantauan eksternal, alert dan pemulihan, status/maintenance, backup kedua terenkripsi dan job ringan. Relay Caddy/NATS yang sudah ada adalah layanan terpisah.
+- [x] Inventaris CLI baca-saja di Singapore. Home region READY. Belum ditemukan origin, disk, jaringan atau bucket Recaps. Kuota A1 tersedia di API.
+- [ ] Verifikasi tanggal trial, harga, pemakaian bulanan dan total biaya sebelum permintaan apply.
+- [x] [Terraform pratinjau](oracle-terraform.md) lulus fmt, validate dan plan. Bootstrap state +1, workload +13, tidak ada update/delete. Input operator contoh, tanpa backend aktif.
+- [ ] Setelah bootstrap disetujui dan selesai, verifikasi locking, IAM dan biaya, lalu ulangi plan dengan kunci publik, alamat operator dan penerima alarm sebenarnya.
 - [ ] **Berhenti sebelum apply.** Persetujuan pemilik untuk bootstrap state dan apply berdasarkan plan. Jangan upgrade PAYG. Kredit trial hanya untuk eksperimen terpisah dengan izin dan tanggal hapus.
 - [ ] Setelah izin, buktikan alokasi A1 atau catat error kapasitas aktual. Periksa biaya, hardening SSH/firewall, disk dan Docker.
 - [ ] Setelah izin DNS staging, periksa TLS, migrasi dan smoke web, API, stream, worker, DB, Redis, bucket, SMTP, upload, live, Q&A, ekspor dan penghapusan. Domain utama tetap ditahan.

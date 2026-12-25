@@ -14,7 +14,7 @@ Snapshot serah terima. **Belum produksi.** Domain recaps.id sudah dimiliki menur
 
 Mulai dari **[checklist closed beta 15–30 pengguna](checklist.md)** untuk menentukan tugas berikutnya. Centang hanya lingkup yang sudah dibuktikan.
 
-[Bukti menuju rilis](release.md) menghubungkan keputusan produk, tujuh prioritas P0, lima prioritas P1 dan urutan pilot. Gunakan bersama [B01–B13](blockers.md). Untuk peran server, Oracle adalah target origin, Tencent Jakarta tetap mendukung relay, pemeriksaan eksternal, status, salinan backup kedua terenkripsi dan pekerjaan ringan.
+[Bukti menuju rilis](release.md) menghubungkan keputusan produk, tujuh prioritas P0, lima prioritas P1 dan urutan pilot. Gunakan bersama [B01–B13](blockers.md). Untuk peran server, Oracle adalah target origin, Tencent Jakarta direncanakan untuk [monitoring eksternal dan status](observability.md), backup kedua terenkripsi serta pekerjaan ringan. Relay lama terpisah dari Recaps.
 
 ## Bacaan lanjutan
 

@@ -2,7 +2,7 @@
 
 ## Posisi branch dan bukti
 
-Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21) menuju `main`. Tujuh pemeriksaan lulus pada `db1185b`. Untuk setiap revisi jalankan `gh pr view 21 --json state,headRefOid,mergeable` dan `gh pr checks 21`. Hasil lama hanya berlaku untuk SHA yang diuji.
+Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21) menuju `main`. Tujuh pemeriksaan lulus pada `68d475e`. Untuk setiap revisi jalankan `gh pr view 21 --json state,headRefOid,mergeable` dan `gh pr checks 21`. Hasil lama hanya berlaku untuk SHA yang diuji.
 
 **Acuan kerja** — [checklist closed beta](checklist.md). B05, B08 dan B12 telah berubah di `4c347e9` dan `db1185b`. B10 menahan jawaban sampai ada kutipan sumber (`740871a`), evaluator menolak data parsial (`be7a921`) dan kegagalan penghapusan bisa dicoba ulang (`40a4d48`). Staging tetap diperlukan. Sertakan migrasi 0004–0006. Jangan ikutkan terjemahan lokal lain, ekspor sesi atau draft operasi tanpa peninjauan terpisah.
 
@@ -31,12 +31,12 @@ Buktikan S3 dengan PUT kondisional dan signed length, cleanup, atomisitas Postgr
 serta gangguan antrean di staging. URL yang terbit sebelum migrasi tidak punya
 reservasi dan harus kedaluwarsa sebelum cutover. Inventaris lama secara baca-saja
 sebelum cleanup manual. Periksa sisa B01–B13 sebagaimana dicatat
-di [blockers](blockers.md). Inventaris dan plan OCI belum dijalankan.
+di [blockers](blockers.md). Inventaris OCI dan dua plan pratinjau selesai. Belum ada apply.
 
-1. Tencent Jakarta 2 vCPU/2 GB sudah menjalankan Caddy dan NATS relay. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.
-2. Akun OCI dan login CLI dilaporkan bekerja. Home region yang direncanakan `ap-singapore-1`. Belum ada bukti inventaris VM/VCN/bucket/workspace Recaps atau tanggal trial yang persis. Domain dimiliki hingga 25 Desember 2027 menurut pemilik.
+1. Tencent Jakarta 2 vCPU/2 GB ditujukan untuk pemantauan eksternal, peringatan, status, backup sekunder terenkripsi dan tugas ringan. Menurut inventaris sesi terdahulu, Caddy dan NATS di sana milik layanan relay terpisah. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.
+2. API OCI mengonfirmasi home region Singapore dan kuota layanan A1. Inventaris belum menemukan origin atau bucket Recaps. API subscription mengembalikan HTTP 401. Tanggal trial belum terverifikasi. Kepemilikan domain hingga 25 Desember 2027 menurut pemilik.
 3. Kerjakan [blocker](blockers.md) sesuai urutan B01–B13. Jalankan regresi dan perbarui status setelah bukti. Rilis berbayar serta cloud publik tetap tertutup.
-4. Lakukan inventaris/plan OCI baca-saja sesuai [panduan](oracle-terraform.md), minta persetujuan sebelum apply. Pada Oracle, verifikasi ARM64 lalu lakukan deployment privat dan smoke lengkap.
+4. Tinjau [dua plan pratinjau](oracle-terraform.md), cek biaya dan minta persetujuan bootstrap state. Setelah bootstrap, ulangi plan dengan backend aktif dan input operator yang benar. Minta izin apply workload secara terpisah. Pada Oracle, verifikasi ARM64 lalu lakukan deployment privat dan smoke lengkap.
 5. Ukur ASR dan RAG, latihan restore dari salinan luar VM, verifikasi alert dari Tencent dan integrasi (SMTP, object storage, billing jika diaktifkan). Ajukan closed beta dan DNS setelah bukti.
 6. Jika akses operator lama tidak lagi dipercaya, cabut aksesnya dan rotasi deploy SSH, token extension, SMTP, kredensial storage, webhook Stripe, kunci LLM serta webhook monitoring yang pernah dibagikan. Kunci OCI yang ada dipertahankan untuk pekerjaan ini. Rotasi OCI hanya jika diperlukan dan disetujui. Invalidasi sesi terdampak dan periksa audit sumber.
 
