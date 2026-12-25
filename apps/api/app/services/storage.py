@@ -122,8 +122,24 @@ def head_size(key: str) -> int | None:
         return None
 
 
-def download_to(key: str, dest_path: str) -> str:
+def download_to(key: str, dest_path: str, *, limit: int | None = None) -> str:
     s = get_settings()
+    if limit is not None:
+        if s.use_local_storage:
+            body = _local_path(key).open("rb")
+        else:
+            body = _s3().get_object(Bucket=s.s3_bucket, Key=key)["Body"]
+        try:
+            remaining = limit
+            with open(dest_path, "wb") as target:
+                while chunk := body.read(min(1024 * 1024, remaining + 1)):
+                    remaining -= len(chunk)
+                    if remaining < 0:
+                        raise ValueError("object exceeds download limit")
+                    target.write(chunk)
+        finally:
+            body.close()
+        return dest_path
     if s.use_local_storage:
         shutil.copyfile(_local_path(key), dest_path)
         return dest_path

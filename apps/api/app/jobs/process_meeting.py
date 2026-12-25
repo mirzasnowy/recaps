@@ -1,12 +1,16 @@
 """Job process_meeting, idempotent persis Bagian 9.2."""
 
+import json
+import math
 import shutil
 import subprocess
 import tempfile
 import time
+import wave
 from datetime import UTC, datetime
 from pathlib import Path
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.jobs.common import get_meeting_or_none, replace_segments_and_chunks, save_summary
 from app.models import Meeting, User
@@ -34,17 +38,51 @@ class AudioTooLong(Exception):
     pass
 
 
+FORMATS = "wav,mp3,mov,matroska,webm,aac"
+
+
 def _run(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, timeout=timeout, check=True, capture_output=True)
+    return subprocess.run(cmd, timeout=timeout, check=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
 
-def to_wav_16k_mono(src: str, workdir: str) -> str:
+def inspect_audio(src: str) -> float | None:
+    try:
+        result = _run(
+            ["ffprobe", "-v", "error", "-protocol_whitelist", "file", "-format_whitelist",
+             FORMATS, "-probesize", "1048576",
+             "-analyzeduration", "3000000", "-select_streams", "a:0",
+             "-show_entries", "format=format_name,duration:stream=channels,sample_rate",
+             "-of", "json", src],
+            timeout=12,
+        )
+        info = json.loads(result.stdout)
+        stream = info["streams"][0]
+        channels, rate = int(stream["channels"]), int(stream["sample_rate"])
+        if not 1 <= channels <= 8 or not 8000 <= rate <= 192000:
+            raise ValueError("unsupported channels or sample rate")
+        raw = info["format"].get("duration", "N/A")
+        if raw == "N/A":
+            return None  # Some browser-produced WebM files omit a duration header.
+        duration = float(raw)
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError("invalid duration")
+        return duration
+    except (ValueError, KeyError, IndexError, subprocess.SubprocessError) as exc:
+        raise UnsupportedAudio() from exc
+
+
+def to_wav_16k_mono(src: str, workdir: str, max_seconds: int) -> str:
     out = str(Path(workdir) / "audio.wav")
     try:
         _run(
-            ["ffmpeg", "-nostdin", "-y", "-i", src, "-vn", "-ac", "1",
+            ["ffmpeg", "-v", "error", "-nostdin", "-y", "-protocol_whitelist", "file",
+             "-format_whitelist", FORMATS,
+             "-probesize", "1048576", "-analyzeduration", "3000000", "-threads", "1",
+             "-i", src, "-map", "0:a:0", "-vn", "-sn", "-dn", "-t", str(max_seconds + 1),
+             "-fs", str(32_000 * (max_seconds + 2)), "-filter_threads", "1", "-ac", "1",
              "-ar", "16000", "-c:a", "pcm_s16le", out],
-            timeout=900,
+            timeout=180,
         )
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
         raise UnsupportedAudio() from exc
@@ -53,13 +91,12 @@ def to_wav_16k_mono(src: str, workdir: str) -> str:
 
 def probe_duration(wav: str) -> float:
     try:
-        result = _run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=nw=1:nk=1", wav],
-            timeout=60,
-        )
-        return float(result.stdout.decode().strip())
-    except Exception as exc:
+        with wave.open(wav, "rb") as audio:
+            duration = audio.getnframes() / audio.getframerate()
+        if not duration:
+            raise UnsupportedAudio()
+        return duration
+    except (OSError, EOFError, wave.Error) as exc:
         raise UnsupportedAudio() from exc
 
 
@@ -119,21 +156,30 @@ def process_meeting(meeting_id: str) -> None:
         db.commit()
         mid, user_id = meeting.id, meeting.user_id
         audio_key, language = meeting.audio_key, meeting.language
+        user = db.get(User, user_id)
+        max_seconds = plan_for(user.plan if user else "free")["max_meeting_minutes"] * 60
 
     workdir = tempfile.mkdtemp(prefix="recaps-")
     try:
         src = str(Path(workdir) / "input.bin")
-        storage.download_to(audio_key, src)
-        wav = to_wav_16k_mono(src, workdir)
-        duration = probe_duration(wav)
-
-        with SessionLocal() as db:
-            user = db.get(User, user_id)
-            plan = plan_for(user.plan if user else "free")
-            if duration > plan["max_meeting_minutes"] * 60:
+        source_limit = get_settings().max_upload_bytes
+        size = storage.head_size(audio_key)
+        if size is None or not 0 < size <= source_limit:
+            raise UnsupportedAudio()
+        try:
+            storage.download_to(audio_key, src, limit=source_limit)
+        except ValueError as exc:
+            raise UnsupportedAudio() from exc
+        estimated = inspect_audio(src)
+        if estimated is not None:
+            if estimated > max_seconds:
                 raise AudioTooLong()
-            meeting = db.get(Meeting, mid)
-            meeting.duration_sec = int(round(duration))
+            with SessionLocal() as db:
+                quota.reserve_asr_seconds(db, db.get(User, user_id), mid, estimated)
+        wav = to_wav_16k_mono(src, workdir, max_seconds)
+        duration = probe_duration(wav)
+        if duration > max_seconds:
+            raise AudioTooLong()
 
         with SessionLocal() as db:
             user = db.get(User, user_id)
