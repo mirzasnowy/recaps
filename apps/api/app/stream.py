@@ -24,6 +24,7 @@ from app.models import Meeting, TranscriptSegment, User
 from app.observability import (
     configure_logging,
     get_logger,
+    init_sentry,
     live_final_latency,
     live_sessions_active,
 )
@@ -36,6 +37,7 @@ from app.services.queue import enqueue
 from app.services.state import consume_ws_ticket, live_acquire, live_release
 
 configure_logging()
+init_sentry()
 log = get_logger("recaps.stream")
 
 app = FastAPI(title="Recaps Stream", version="0.1.0")

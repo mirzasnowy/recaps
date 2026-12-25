@@ -70,3 +70,24 @@ def test_redis_outage_does_not_create_process_local_production_state(monkeypatch
     with pytest.raises(ApiError):
         state.create_ws_ticket("a", "b")
     assert state.live_acquire("test", 1, 1) == "server_busy"
+
+
+def test_frontend_counts_only_known_categories_and_origins(client):
+    endpoint = "/api/v1/client-errors/"
+    headers = {"Origin": "http://localhost:3000"}
+    assert client.post(endpoint + "render").status_code == 403
+    assert client.post(endpoint + "runtime", headers=headers).status_code == 204
+    assert client.post(endpoint + "arbitrary", headers=headers).status_code == 422
+    assert client.post(endpoint + "promise", headers={"Origin": "https://outside.invalid"}).status_code == 403
+
+
+def test_exception_reports_omit_content():
+    from app.observability import redact_event
+
+    event = {"request": {"url": "secret"}, "user": "secret", "breadcrumbs": ["secret"],
+             "exception": {"values": [{"type": "ValueError", "value": "secret",
+                                        "stacktrace": {"frames": [{"lineno": 11, "vars": "secret"}]}}]}}
+    safe = redact_event(event, None)
+    assert "secret" not in str(safe)
+    assert "ValueError" in str(safe)
+    assert redact_event({"message": "secret"}, None) is None

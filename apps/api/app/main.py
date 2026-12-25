@@ -1,8 +1,9 @@
 """Aplikasi REST Recaps (uvicorn app.main:app)."""
 
 import time
+from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -12,8 +13,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.db import SessionLocal
+from app.deps import client_ip
 from app.errors import ApiError
 from app.observability import (
+    client_errors,
     configure_logging,
     errors_total,
     get_logger,
@@ -23,6 +26,7 @@ from app.observability import (
     request_id_ctx,
 )
 from app.routers import ask, auth, billing, kb, meetings, notes, settings, storage_local
+from app.services.state import hit_rate_limit
 
 configure_logging()
 init_sentry()
@@ -97,7 +101,7 @@ async def unhandled_handler(_request: Request, exc: Exception):
 @app.middleware("http")
 async def observability_middleware(request: Request, call_next):
     settings = get_settings()
-    request_id = request.headers.get("x-request-id") or new_request_id()
+    request_id = new_request_id()
     token = request_id_ctx.set(request_id)
     started = time.perf_counter()
 
@@ -135,7 +139,7 @@ async def observability_middleware(request: Request, call_next):
     finally:
         latency_ms = int((time.perf_counter() - started) * 1000)
         route = request.scope.get("route")
-        route_path = getattr(route, "path", request.url.path)
+        route_path = getattr(route, "path", "unmatched")
     response.headers["X-Request-ID"] = request_id
     if request.url.path.startswith("/api/v1/"):
         response.headers["Cache-Control"] = "private, no-store"
@@ -163,6 +167,16 @@ app.include_router(notes.router)
 app.include_router(kb.router)
 app.include_router(billing.router)
 app.include_router(storage_local.router)
+
+
+@app.post("/api/v1/client-errors/{kind}", status_code=204)
+def client_failure(kind: Literal["render", "runtime", "promise"], request: Request):
+    if request.headers.get("origin") not in get_settings().allowed_origins:
+        return Response(status_code=403)
+    if not hit_rate_limit("rl:client-errors:" + client_ip(request), 30, 60):
+        return Response(status_code=429)
+    client_errors.labels(kind=kind).inc()
+    return Response(status_code=204)
 
 
 @app.get("/healthz")

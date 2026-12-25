@@ -72,10 +72,31 @@ queue_length = Gauge("queue_length", "Panjang antrean job", ["queue"])
 qa_stage_seconds = Histogram("qa_stage_seconds", "Latency tahap Q&A", ["stage"])
 llm_tokens_total = Counter("llm_tokens_total", "Token LLM", ["direction", "model"])
 llm_cost_usd_total = Counter("llm_cost_usd_total", "Estimasi biaya LLM (USD)", ["model"])
+client_errors = Counter("frontend_errors_total", "Browser failures by category", ["kind"])
 errors_total = Counter("errors_total", "Error API per kode", ["code"])
 summary_parse_failures_total = Counter(
     "summary_parse_failures_total", "Kegagalan parse JSON ringkasan"
 )
+
+
+def redact_event(event, _hint):
+    # No raw URLs, exception messages, breadcrumbs, headers, tokens or user data.
+    safe = {key: event[key] for key in ("event_id", "timestamp", "platform", "level",
+                                       "release", "environment") if key in event}
+    values = []
+    for exc in (event.get("exception") or {}).get("values", []):
+        frames = (exc.get("stacktrace") or {}).get("frames", [])
+        values.append({
+            "type": exc.get("type", "Error"),
+            "stacktrace": {"frames": [
+                {k: f[k] for k in ("module", "function", "lineno", "in_app") if k in f}
+                for f in frames
+            ]},
+        })
+    if not values:
+        return None
+    safe["exception"] = {"values": values}
+    return safe
 
 
 def init_sentry() -> None:
@@ -86,18 +107,11 @@ def init_sentry() -> None:
         return
     import sentry_sdk
 
-    def before_send(event, _hint):
-        # Buang body/header/cookie request: tidak boleh ada isi pengguna di Sentry.
-        request = event.get("request") or {}
-        for key in ("data", "headers", "cookies", "query_string"):
-            request.pop(key, None)
-        event["request"] = request
-        return event
-
     sentry_sdk.init(
         dsn=settings.sentry_dsn,
         release=settings.release or None,
         send_default_pii=False,
-        before_send=before_send,
+        before_send=redact_event,
+        include_local_variables=False,
         traces_sample_rate=0.0,
     )
