@@ -12,6 +12,35 @@ const meeting = {
   created_at: date,
   use_kb: true,
 };
+test('Plus correction requires explicit review and disappears after downgrade', async ({ page }) => {
+  let plus = true;
+  let reviewed = false;
+  const item = { id: 7, start_ms: 1000, state: 'pending', before: 'Pos gres', proposed: 'PostgreSQL',
+    confidence: 60, reason: 'Glosarium' };
+  await page.route('**/meetings/demo/transcript', route => route.fulfill({
+    json: { ...transcript, can_correct: plus, version: 0 },
+  }));
+  await page.route('**/api/v1/glossary', route => route.fulfill({ json: { items: [] } }));
+  await page.route('**/meetings/demo/corrections', route => route.fulfill({
+    json: { version: 0, items: [item] },
+  }));
+  await page.route('**/meetings/demo/corrections/review', route => {
+    expect(route.request().postDataJSON()).toEqual({ ids: [7], decision: 'accept', version: 0 });
+    reviewed = true;
+    plus = false;
+    return route.fulfill({ status: 403, json: { error: { code: 'plus_required' } } });
+  });
+  await page.goto('/app/m/demo');
+  await page.getByRole('tab', { name: 'Transkrip' }).click();
+  await page.getByText('Tinjau koreksi Plus', { exact: false }).click();
+  await expect(page.locator('del')).toHaveText(item.before);
+  await expect(page.locator('ins')).toHaveText(item.proposed);
+  expect(reviewed).toBe(false);
+  await page.getByRole('button', { name: 'Terima', exact: true }).click();
+  await expect(page.getByText('Tinjau koreksi Plus', { exact: false })).toHaveCount(0);
+  expect(reviewed).toBe(true);
+});
+
 const transcript = {
   segments: [{ idx: 0, start_ms: 1000, end_ms: 5000, speaker: 'Dina', text: 'Proposal dikirim hari Jumat.' }],
 };

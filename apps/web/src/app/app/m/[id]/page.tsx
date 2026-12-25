@@ -10,6 +10,7 @@ import { formatDate, formatDuration, formatMs, statusLabel } from '@/lib/format'
 import { Markdown } from '@/lib/markdown';
 import type { Citation, Meeting, Segment, Summary } from '@/lib/types';
 import { MeetingSurface, Utterance } from '@/components/MeetingSurface';
+import CorrectionReview from '@/components/CorrectionReview';
 import AskBox from '@/components/AskBox';
 import { FileText, AudioLines, MessageCircle, ListChecks } from 'lucide-react';
 import {
@@ -75,13 +76,13 @@ function MeetingDetailInner() {
   const done = meeting.data?.status === 'done';
   const transcript = useQuery({
     queryKey: ['transcript', id],
-    queryFn: () => apiFetch<{ segments: Segment[] }>(`/meetings/${id}/transcript`),
+    queryFn: () => apiFetch<{ segments: Segment[]; version: number; can_correct: boolean }>(`/meetings/${id}/transcript`),
     enabled: !!meeting.data && meeting.data.status !== 'failed',
     refetchInterval: done ? false : 3000,
   });
   const summary = useQuery({
     queryKey: ['summary', id],
-    queryFn: () => apiFetch<Summary>(`/meetings/${id}/summary`),
+    queryFn: () => apiFetch<Summary & { version: number }>(`/meetings/${id}/summary`),
     enabled: !!done,
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
   });
@@ -132,6 +133,8 @@ function MeetingDetailInner() {
     onSuccess: () => {
       setEditingIdx(null);
       qc.invalidateQueries({ queryKey: ['transcript', id] });
+      qc.invalidateQueries({ queryKey: ['summary', id] });
+      qc.invalidateQueries({ queryKey: ['corrections', id] });
     },
     onError: (err) => setActionError(messageForError(err)),
   });
@@ -383,6 +386,16 @@ function MeetingDetailInner() {
               </button>
             ))}
           </div>
+          {done && transcript.data?.version != null && (
+            <p className="my-2 text-sm">
+              {tab === 'ringkasan' || tab === 'aksi' ? 'Ringkasan dan aksi' : tab === 'tanya' ? 'Tanya jawab' : 'Transkrip'}
+              {' · '}
+              {((tab === 'ringkasan' || tab === 'aksi') ? summary.data?.version : transcript.data.version)
+                ? 'Versi terkoreksi ' + ((tab === 'ringkasan' || tab === 'aksi') ? summary.data?.version : transcript.data.version)
+                : 'Versi asli'}
+            </p>
+          )}
+          {done && tab === 'transkrip' && transcript.data?.can_correct && <CorrectionReview id={id} />}
           {tab === 'ringkasan' ? (
             <section id="ringkasan" role="tabpanel" aria-label="Ringkasan" className={cardCls}>
               {!done ? <Spinner label="Ringkasan dibuat setelah transkrip selesai…" /> : null}
@@ -611,7 +624,7 @@ function MeetingDetailInner() {
               </section>
               <section className="dialogue">
                 <h2>Tanya Recaps</h2>
-                <AskBox
+                <AskBox key={transcript.data?.version}
                   endpoint={`/meetings/${id}/ask`}
                   mode="post"
                   useKbDefault={m.use_kb !== false}
