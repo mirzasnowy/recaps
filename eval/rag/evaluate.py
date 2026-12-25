@@ -48,20 +48,30 @@ def main() -> int:
     parser.add_argument("--json", dest="json_out")
     args = parser.parse_args()
 
-    questions = {q["id"]: q for q in load_jsonl(args.questions)}
+    dataset = load_jsonl(args.questions)
+    questions = {q["id"]: q for q in dataset}
     results = load_jsonl(args.results)
+    if not questions or len(questions) != len(dataset):
+        sys.exit("pertanyaan kosong atau ID pertanyaan ganda")
+    if len({r["id"] for r in results}) != len(results):
+        sys.exit("ID hasil ganda")
+    for row in results:
+        if "score" in row and row["score"] is not None and (
+            type(row["score"]) not in (int, float) or row["score"] not in (0, 0.5, 1)
+        ):
+            sys.exit("skor manual harus 0, 0.5 atau 1")
     missing = [r["id"] for r in results if r["id"] not in questions]
     if missing:
         sys.exit(f"hasil tanpa pertanyaan acuan: {missing}")
     unanswered = [qid for qid in questions if qid not in {r['id'] for r in results}]
     if unanswered:
-        print(f"peringatan: {len(unanswered)} pertanyaan tanpa hasil: {unanswered}")
+        sys.exit(f"{len(unanswered)} pertanyaan tanpa hasil")
 
     answerable = [r for r in results if questions[r["id"]]["answerable"]]
     unanswerable = [r for r in results if not questions[r["id"]]["answerable"]]
 
     def is_refusal(result: dict) -> bool:
-        return REFUSAL in (result.get("answer") or "").lower()
+        return (result.get("answer") or "").lower().strip().rstrip(".") == REFUSAL
 
     metrics: dict[str, float | int | None] = {"n": len(results)}
     for k in (3, 6):
@@ -72,9 +82,13 @@ def main() -> int:
         metrics[f"hit@{k}"] = hits / len(answerable) if answerable else None
 
     total_citations = valid_citations = 0
-    for r in answerable:
+    supported = reviewed = 0
+    for r in results:
         for citation in r.get("citations", []):
             total_citations += 1
+            if isinstance(citation.get("supported"), bool):
+                reviewed += 1
+                supported += int(citation["supported"])
             if any(
                 overlaps(citation["start_ms"], citation["end_ms"], gs, ge)
                 for gs, ge in questions[r["id"]]["gold_refs"]
@@ -84,6 +98,8 @@ def main() -> int:
         valid_citations / total_citations if total_citations else None
     )
     metrics["citations_total"] = total_citations
+    metrics["citations_reviewed"] = reviewed
+    metrics["citation_support"] = supported / reviewed if reviewed else None
 
     metrics["refusal_accuracy"] = (
         sum(1 for r in unanswerable if is_refusal(r)) / len(unanswerable)
