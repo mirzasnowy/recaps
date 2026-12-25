@@ -66,6 +66,14 @@ id_ed25519*
 id_rsa*
 *.sqlite3*
 *.har
+/eval/asr/*.csv
+/eval/asr/ref/*
+!/eval/asr/ref/.gitkeep
+/eval/asr/*.json
+/eval/rag/*.jsonl
+!/eval/rag/questions.example.jsonl
+/eval/rag/*.json
+/eval/load/*.json
 test-results/
 playwright-report/
 
