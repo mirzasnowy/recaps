@@ -1,6 +1,6 @@
 """Profil, ekspor/hapus data, token extension, consents, usage."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import delete, func, select
@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.deps import (
+    TOKEN_LIFETIME,
+    check_extension_meeting,
     client_ip,
     get_current_user,
     get_owned_meeting,
@@ -29,7 +31,7 @@ from app.models import (
 )
 from app.plans import plan_for
 from app.schemas import ApiTokenCreateIn, ConsentIn, DeleteMeIn, MePatchIn, WsTicketIn
-from app.services import quota, storage
+from app.services import quota, storage, uploads
 from app.services.account_export import export_json
 from app.services.http_streams import LimitedStream, stream_slot
 from app.services.security import new_token, token_digest, verify_password
@@ -141,6 +143,7 @@ def _token_out(token: ApiToken) -> dict:
         "id": str(token.id),
         "name": token.name,
         "last_used_at": iso(token.last_used_at),
+        "expires_at": iso(token.created_at + TOKEN_LIFETIME),
         "revoked_at": iso(token.revoked_at),
         "created_at": iso(token.created_at),
     }
@@ -149,13 +152,27 @@ def _token_out(token: ApiToken) -> dict:
 @router.post("/api-tokens", status_code=201)
 def create_api_token(
     payload: ApiTokenCreateIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    raw = new_token()
-    token = ApiToken(user_id=user.id, name=payload.name, token_hash=token_digest(raw))
-    db.add(token)
-    db.commit()
+    now = datetime.now(UTC)
+    if now - request.state.authenticated_at > timedelta(minutes=5):
+        raise ApiError(403, "reauth_required", "Masuk kembali untuk membuat token ekstensi.")
+    if not hit_rate_limit(f"rl:new-token:{user.id}", 6, 300):
+        raise rate_limited()
+    with uploads.confirm_lock(db):
+        db.get(User, user.id, with_for_update=True)
+        active = db.scalar(select(func.count()).select_from(ApiToken).where(
+            ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None),
+            ApiToken.created_at > now - TOKEN_LIFETIME,
+        ))
+        if active >= 3:
+            raise ApiError(409, "token_limit", "Cabut salah satu dari tiga token aktif dulu.")
+        raw = new_token()
+        token = ApiToken(user_id=user.id, name=payload.name, token_hash=token_digest(raw))
+        db.add(token)
+        db.commit()
     db.refresh(token)
     # Token mentah ditampilkan sekali saja.
     return {**_token_out(token), "token": raw}
@@ -191,12 +208,18 @@ def revoke_api_token(
 @router.post("/consents", status_code=201)
 def create_consent(
     payload: ConsentIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if getattr(request.state, "extension_token_id", None) and (
+        payload.kind != "recording_notice" or not payload.meeting_id
+    ):
+        raise ApiError(403, "forbidden", "Izin ekstensi terbatas pada perekaman.")
     meeting_id = None
     if payload.meeting_id:
         meeting_id = get_owned_meeting(db, user.id, payload.meeting_id).id
+        check_extension_meeting(request, db, meeting_id)
     consent = Consent(
         user_id=user.id, kind=payload.kind, version=payload.version,
         meeting_id=meeting_id,
@@ -285,6 +308,7 @@ def create_ws_ticket(
     ):
         raise rate_limited()
     meeting = get_owned_meeting(db, user.id, payload.meeting_id)
+    check_extension_meeting(request, db, meeting.id)
     if meeting.mode == "private":
         raise ApiError(409, "private_mode", "Rekaman Mode Privat tetap di perangkat.")
     if meeting.source != "live":

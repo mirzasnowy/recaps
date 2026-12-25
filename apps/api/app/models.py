@@ -144,6 +144,17 @@ class ApiToken(Base):
     )
 
 
+class ExtensionMeeting(Base):
+    __tablename__ = "extension_meetings"
+
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("meetings.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("api_tokens.id", ondelete="CASCADE"), nullable=False
+    )
+
+
 class EmailToken(Base):
     __tablename__ = "email_tokens"
     __table_args__ = (

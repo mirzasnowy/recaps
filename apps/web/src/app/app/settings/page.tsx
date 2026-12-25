@@ -466,7 +466,8 @@ function AccountPanels({ pane }: { pane: string }) {
           <section className={`${cardCls} space-y-4`} aria-label="Token extension">
             <h2 className="font-semibold">Token ekstensi</h2>
             <p className="text-sm text-zinc-600 dark:text-zinc-300">
-              Token dipakai Chrome extension untuk masuk sebagai kamu. Tempel token di halaman opsi extension.
+              Token berlaku 30 hari untuk rapat live yang dibuat lewat ekstensi. Tempel token di opsi
+              ekstensi Chrome. Untuk membuat token, masuk dalam 5 menit terakhir.
               Token ditampilkan sekali saja; simpan di tempat aman.
             </p>
             {newToken ? (
@@ -535,6 +536,7 @@ function AccountPanels({ pane }: { pane: string }) {
                     <span className="font-medium">{t.name}</span>
                     <span className="block text-xs text-zinc-500">
                       Dibuat {formatDate(t.created_at)}
+                      {t.expires_at && ` · kedaluwarsa ${formatDate(t.expires_at)}`}
                       {t.last_used_at
                         ? ` · terakhir dipakai ${formatDate(t.last_used_at)}`
                         : ' · belum pernah dipakai'}

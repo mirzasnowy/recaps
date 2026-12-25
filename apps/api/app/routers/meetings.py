@@ -7,7 +7,7 @@ import random
 import time
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
@@ -23,7 +23,7 @@ from app.deps import (
 )
 from app.errors import ApiError, not_found
 from app.jobs.common import rebuild_chunks_from_segments
-from app.models import Meeting, Summary, TranscriptSegment, User
+from app.models import ExtensionMeeting, Meeting, Summary, TranscriptSegment, User
 from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
 from app.services import quota, storage, uploads
 from app.services.http_streams import LimitedStream, stream_slot
@@ -40,9 +40,13 @@ AUDIO_CONTENT_TYPES = {
 @router.post("", status_code=201)
 def create_meeting(
     payload: MeetingCreateIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    token_id = getattr(request.state, "extension_token_id", None)
+    if token_id and (payload.source != "live" or payload.mode != "cloud"):
+        raise ApiError(403, "forbidden", "Token ekstensi hanya untuk rapat live.")
     quota.verify_ai(user)
     meeting = Meeting(
         user_id=user.id,
@@ -54,6 +58,9 @@ def create_meeting(
         status="created",
     )
     db.add(meeting)
+    if token_id:
+        db.flush()
+        db.add(ExtensionMeeting(meeting_id=meeting.id, token_id=token_id))
     db.commit()
     db.refresh(meeting)
     return {"id": str(meeting.id), "status": meeting.status, **meeting_out(meeting)}

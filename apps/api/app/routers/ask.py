@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.deps import client_ip, get_current_user, get_owned_meeting, get_owned_qa
+from app.deps import (
+    check_extension_meeting,
+    client_ip,
+    get_current_user,
+    get_owned_meeting,
+    get_owned_qa,
+)
 from app.errors import rate_limited
 from app.models import User
 from app.schemas import AskIn, FeedbackIn
@@ -51,6 +57,7 @@ def ask_meeting(
     db: Session = Depends(get_db),
 ):
     meeting = get_owned_meeting(db, user.id, meeting_id)
+    check_extension_meeting(request, db, meeting.id)
     _check_ask_quota(db, user, request)
     use_kb = payload.use_kb and meeting.use_kb
     return _sse_response(
