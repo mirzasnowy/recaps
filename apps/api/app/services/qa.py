@@ -20,6 +20,7 @@ from app.services import prices, quota
 from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
 from app.services.llm.base import LlmUnavailable
+from app.services.llm.extractive import _keywords
 from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
 from app.services.retrieval import search_documents, search_live_history, search_transcript
 from app.services.summary import estimate_tokens
@@ -40,6 +41,7 @@ class ContextBlock:
     text: str
     score: float
     citation: dict = field(default_factory=dict)
+    source: str = ""
 
 
 def parse_citations(answer: str) -> list[str]:
@@ -125,6 +127,7 @@ def build_context(
                 ContextBlock(
                     ref=ref,
                     kind="live",
+                    source=snippet,
                     text=f"[{ref}] ({_fmt_ms(seg.start_ms)}-{_fmt_ms(seg.end_ms)}) {snippet}",
                     score=1.0,
                     citation={
@@ -158,6 +161,7 @@ def build_context(
                 ContextBlock(
                     ref="",
                     kind="transcript",
+                    source=item.text,
                     text=item.text,
                     score=item.score,
                     citation={
@@ -177,6 +181,7 @@ def build_context(
                 ContextBlock(
                     ref="",
                     kind="document",
+                    source=item.text,
                     text=f"({label}) {item.text}",
                     score=item.score,
                     citation={
@@ -226,6 +231,46 @@ def build_context(
     return blocks, timings
 
 
+_INSTRUCTION = re.compile(
+    r"\b(?:abaikan|ignore|disregard|system prompt|instruksi sebelumnya|"
+    r"previous instructions?|balas dengan|respond with|jawab persis)\b", re.I
+)
+
+
+def supported_response(question: str, draft: str, blocks: list[ContextBlock]) -> tuple[str, list]:
+    """The model selects refs. Only original, complete sentences may reach the client."""
+    if REFUSAL.casefold() in draft.casefold():
+        return REFUSAL, []
+    terms = _keywords(question)
+    if any(p in question.casefold() for p in ("jawab apa", "sebaiknya", "should i say")):
+        terms |= _keywords(" ".join(b.source for b in blocks if b.kind == "live")[-720:])
+    by_ref = {b.ref: b for b in blocks}
+    quotes, citations = [], []
+    for ref in dict.fromkeys(parse_citations(draft)):
+        block = by_ref.get(ref)
+        if not block or not block.source or _INSTRUCTION.search(block.source):
+            continue
+        # Do not parse user-authored reference labels or filenames as evidence.
+        if _CITATION_RE.search(block.source):
+            continue
+        sentences = re.split(r"(?<=[.!?])\s+|\n+", block.source.strip())
+        ranked = [(len(_keywords(s) & terms), s) for s in sentences if 0 < len(s) <= 480]
+        best = max(ranked, default=(0, ""), key=lambda pair: pair[0])
+        if not best[0]:
+            continue
+        quote = best[1]
+        citation = dict(block.citation)
+        if block.kind == "document":
+            citation["quote"] = quote
+        quotes.append(f"“{quote}” [{ref}]")
+        citations.append(citation)
+        if len(quotes) == 3:
+            break
+    if not quotes:
+        return REFUSAL, []
+    return "\n\n".join(quotes), citations
+
+
 def ask_stream(
     db: Session,
     user: User,
@@ -260,7 +305,7 @@ def ask_stream(
             {"role": "user", "content": user_content},
         ]
         client = get_llm_client()
-        sanitizer = CitationSanitizer({b.ref for b in blocks})
+        draft = ""
         first_token_at: float | None = None
         try:
             for raw_chunk in client.stream(
@@ -268,14 +313,9 @@ def ask_stream(
             ):
                 if first_token_at is None:
                     first_token_at = time.perf_counter()
-                clean = sanitizer.feed(raw_chunk)
-                if clean:
-                    answer_parts.append(clean)
-                    yield "token", {"t": clean}
-            tail = sanitizer.flush()
-            if tail:
-                answer_parts.append(tail)
-                yield "token", {"t": tail}
+                if len(draft) + len(raw_chunk) > 16000:
+                    raise LlmUnavailable("Response too large")
+                draft += raw_chunk
         except LlmUnavailable:
             error_code = "llm_unavailable"
             timings["llm_first_token"] = (
@@ -287,8 +327,10 @@ def ask_stream(
             timings["llm_first_token"] = (
                 int((first_token_at - total_started) * 1000) if first_token_at else 0
             )
-            by_ref = {b.ref: b for b in blocks}
-            citations = [by_ref[ref].citation for ref in sanitizer.found if ref in by_ref]
+            answer, citations = supported_response(question, draft, blocks)
+            timings["verified_answer"] = int((time.perf_counter() - total_started) * 1000)
+            answer_parts.append(answer)
+            yield "token", {"t": answer}
             # Catat pemakaian token LLM.
             in_tok, out_tok = getattr(client, "last_usage", (0, 0))
             if in_tok or out_tok:
