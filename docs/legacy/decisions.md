@@ -9,7 +9,7 @@
 | Akses | Closed beta dulu. FakeASR dan fixture hanya dev/QA. | Tampilan produksi jujur ketika fitur belum tersedia. Tinjau setelah semua bukti P0 dan smoke. |
 | Privasi | Persetujuan sebelum rekam. Mode Privat default lokal dan dapat dipakai tanpa akun. | Penghapusan data browser bisa menghapus catatan. Salinan cloud opsional dengan konfirmasi. Tinjau saat kebijakan retensi berubah. |
 | Model sendiri | BYOK terpisah untuk audio dan teks. | Provider, biaya dan akses jaringan ditanggung pengguna. Tinjau untuk provider yang tidak mendukung CORS. |
-| Extension | Hak minimum, cabut token, arah akhir TTL dan audit pemakaian. Hindari bearer sebagai sesi penuh. | Implementasi historis harus diperketat lewat B06. |
+| Extension | Batas 30 hari, tiga token aktif, pencabutan, catatan pemakaian terakhir dan akses live terbatas. | Uji ulang B06 pada ekstensi terpasang ketika kontrak endpoint berubah. |
 | Pemulihan | Dump Postgres privat di luar VM dan salinan kedua terenkripsi di Tencent. Audio tunduk retensi, bukan backup DB. | Latihan restore, ukur kelengkapan serta waktu. Tinjau per kebijakan retensi. |
 | Pembayaran | Billing off sampai verifikasi live, budget internal dan kontrol provider lulus. | Trial hanya eksperimen yang disetujui. Kuota internal berbasis estimasi, bukan jaminan invoice. |
 

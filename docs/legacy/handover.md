@@ -2,12 +2,16 @@
 
 ## Posisi branch dan bukti
 
-Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21). Saat baseline dokumentasi, HEAD lokal `e14eccd` empat commit di atas remote. CI sebelumnya hijau pada `d3b611c`; jangan menganggap HEAD baru hijau. Cek `gh pr view 21 --json state,headRefOid,mergeable` lalu `gh pr checks 21`. Perubahan Markdown lama, catatan sesi, gambar dan draft `ops/` di luar snapshot dokumentasi harus dipertahankan.
+Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21) menuju `main`. Tujuh pemeriksaan lulus pada `f4d702a`. Untuk setiap revisi jalankan `gh pr view 21 --json state,headRefOid,mergeable` dan `gh pr checks 21`. Hasil lama hanya berlaku untuk SHA yang diuji.
+
+**Titik lanjut di laptop.** Sesi sebelumnya terputus saat menulis B03. Batas body, SSE, ekspor, webhook, token extension, lease Redis dan cache PWA sudah memiliki perubahan terpisah. Lihat [status per kontrol](blockers.md) dan [syarat rilis](release.md). Sertakan migrasi 0004, 0005 dan 0006 sebelum uji staging. Dokumen lama yang sedang diterjemahkan, catatan sesi, gambar dan draft monitoring di `ops/` serta `app/ops.py` perlu ditinjau terpisah.
+
+Untuk latihan pertama, jalankan [preview lokal](runbook.md#preview-lokal) lalu ikuti [unggahan Cloud](architecture.md#jejak-unggahan-cloud). Tes [Referensi](../../apps/web/tests/preview.spec.mjs) mencakup dokumen melampaui batas. Sebelumnya halaman menampilkan `document_limits` dan pesan sedang diindeks bersamaan. Perbaikan `7a0f35f` mengikuti status daftar dokumen dan menjelaskan cara membagi file.
 
 | Permukaan | Uji terakhir yang diketahui |
 |---|---|
-| API | Di `apps/api`, `uv run ruff check .` dan `uv run pytest -o addopts= -q`. 68 lulus pada snapshot lokal yang mencakup batas biaya dan laporan browser. Fixture memakai SQLite dan FakeASR. |
-| Web | Di `apps/web`, `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:ui` dan `npm run test:preview`. Bukti terdahulu 11 tes integrasi lokal termasuk Whisper offline dari file dan rekaman; bukan hasil HEAD ini. Tes audio nyata opsional perlu `RECAPS_SAMPLE_WAV` absolut dan `CHECK_LOCAL_WHISPER=1` untuk jalur perangkat. |
+| API | Di `apps/api`, `.\.venv\Scripts\ruff.exe check . --no-cache` dan `.\.venv\Scripts\python.exe -B -m pytest -o addopts= -q -p no:cacheprovider` lulus. Baseline awal 84 tes lokal termasuk 3 tes B03, menggunakan SQLite dan FakeASR. Ada peringatan deprekasi TestClient/httpx. |
+| Web | Di `apps/web`, `npm.cmd run typecheck` dan `npm.cmd run lint` lulus. Edge lulus 11 tes preview dengan WAV sintetis termasuk unggah, WebSocket, dan batas dokumen. Tes Whisper offline terpisah lulus untuk file dan rekaman WebM. Unduhan model sempat timeout dan satu permintaan sesi terputus sebelum pengujian ulang berhasil. Lihat [perintah dan prasyarat](runbook.md#latihan-referensi). |
 | Tencent | 168 respons sukses pada QA internal, 4 pengguna simulasi p95 27,6 ms (43,1 request/detik). FakeASR, belum ada pengukuran transkripsi, trafik publik atau kapasitas Oracle. Restore PostgreSQL sintetis memulihkan empat akun, empat rapat dan 12 segmen beserta kepemilikan dan teks. Satu run gagal karena CRLF, lalu berhasil dengan LF. Tes Postgres mengizinkan tepat 2 dari 12 reservasi biaya bersamaan pada batas dua permintaan. |
 | Workflow | [CI](../../.github/workflows/ci.yml) membangun web/API/extension, menjalankan migrasi serta drill restore di Postgres dan Playwright. [CodeQL](../../.github/workflows/codeql.yml) analisis statis, bukan audit menyeluruh. [CD](../../.github/workflows/cd.yml) memakai GHCR dan SSH, masih terikat overlay Tencent dan belum aman untuk tujuan Oracle. |
 

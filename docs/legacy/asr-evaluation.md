@@ -2,6 +2,12 @@
 
 Browser memakai Whisper Tiny ONNX [kode](../../apps/web/src/lib/browser-whisper.ts). Server [faster-whisper CPU int8](../../apps/api/app/services/asr/engines.py) default `ASR_MODEL=small`, overlay Tencent memilih tiny satu thread. Oracle mulai dengan kandidat tiny/base/small dan pilih hasil yang lulus. ASR live mendeteksi ucapan lalu decode per potongan. ASR upload berjalan di worker. Kedua proses dapat memuat model masing-masing. Uji cold/warm dan persaingan sumber daya. Hasil offline browser sintetis terdahulu membuktikan jalur berjalan, WER Bahasa Indonesia dan ARM nyata belum terukur.
 
+## Bukti lokal terbatas
+
+Satu WAV sintetis Inggris (18 kata, 7,263 detik) pada laptop, faster-whisper base CPU int8. Decode pertama 4,286 detik (RTF 0,590), ulangan 1,979 dan 1,955 detik (RTF 0,272 dan 0,269). WER 0 pada klip tunggal. Pengujian offline Whisper Tiny di browser berhasil untuk file dan rekaman WebM. Hasil ini belum mewakili Bahasa Indonesia, percakapan campuran, live, kapasitas Oracle atau kualitas produksi.
+
+Untuk HTTP [k6](../../eval/load/k6.js), tetapkan `BASE` dan `SESSION_COOKIE` sesi uji sementara melalui environment privat. Jalankan `k6 run eval/load/k6.js` hanya pada staging yang disetujui. Token extension tidak memiliki akses baca umum.
+
 ## Evaluasi yang bisa diulang
 
 Pakai rekaman sintetis atau peserta yang telah memberi izin untuk evaluasi, tanpa rapat pelanggan atau data pribadi. Simpan audio, gold dan prediksi di direktori privat di luar Git. Mulai dengan ≥10 klip 1–3 menit, empat Indonesia, tiga Inggris, tiga campuran, lalu tambahkan gangguan dan variasi penutur. Bekukan manifest dan anotasi sebelum tes. Untuk setiap engine rekam konfigurasi, durasi decode, peak RSS, first/final latency dan total wall time. WER dihitung dengan normalisasi yang sama. Di root repo dengan dependency dev:

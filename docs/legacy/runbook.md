@@ -1,5 +1,84 @@
 # Runbook operator
 
+## Preview lokal
+
+Gunakan dua terminal PowerShell dari root repo. Siapkan Python 3.11+, uv, Node.js 22 dan npm. Di checkout baru, jalankan baris instalasi sekali. Jika dependensi sudah tersedia, langsung jalankan server. Gunakan profil browser uji dan data sintetis. [Preview](../../apps/api/local_preview.py) mengikat API dan WebSocket ke loopback, menonaktifkan email keluar, Google, Stripe dan LLM eksternal. Gunakan alamat `127.0.0.1` di kedua terminal dan browser agar origin cocok.
+
+**Terminal API**
+
+```powershell
+Set-Location apps/api
+uv sync --frozen --extra dev
+.\.venv\Scripts\python.exe local_preview.py
+```
+
+**Terminal web**
+
+```powershell
+Set-Location apps/web
+npm.cmd ci
+npm.cmd run dev -- --hostname 127.0.0.1 --port 3210
+```
+
+Di terminal ketiga jalankan pemeriksaan berikut. Hasil normal berturut-turut `ok` dan `True`. Jika gagal, periksa terminal API dan port 8000. Hentikan masing-masing server dengan Ctrl+C setelah latihan.
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:8000/healthz).status
+(Invoke-RestMethod http://127.0.0.1:8000/api/v1/auth/options).preview
+```
+
+### Audio sintetis dan Mode Privat
+
+Di Windows PowerShell dengan suara bahasa Inggris terpasang, buat WAV uji di folder sementara. Simpan terminal ini untuk menjalankan tes.
+
+```powershell
+Add-Type -AssemblyName System.Speech
+$sample = Join-Path $env:TEMP ("recaps-" + [guid]::NewGuid() + ".wav")
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+try {
+    $voice.SetOutputToWaveFile($sample)
+    $voice.Speak('We have approved the budget. The proposal will be sent on Friday. Thank you for joining the meeting.')
+} finally {
+    $voice.Dispose()
+}
+Write-Output $sample
+```
+
+1. Tanpa akun, buka [Atur AI](http://127.0.0.1:3210/app/settings?tab=ai). Pilih **Whisper di perangkat** dan **Unduh model**. Tunggu **Siap digunakan offline**. Browser mengambil runtime dari web lokal dan model publik dari Hugging Face. Bila gagal, cek permintaan aset di Network, koneksi dan ruang penyimpanan.
+2. Kembali ke [Mode Privat](http://127.0.0.1:3210/app/private), pilih **File** dan WAV tadi. Pilih **Inggris**. Setelah halaman siap, pilih **Offline** di DevTools → Network lalu **Transkripsi di perangkat**. Cari kata *proposal* dan *Friday*. Periksa bahwa tidak ada unggahan audio atau teks.
+3. Di DevTools → Application → IndexedDB → `recaps-private` → `sessions`, periksa `audio` dan `segments`. Model ada di Cache Storage. Kembalikan Network ke **Online**, buka [Rapat saya](http://127.0.0.1:3210/app), lalu buka catatan tadi di profil dan origin yang sama.
+4. Jelaskan kapan data keluar. Teks langsung melalui layanan pengenalan suara browser dapat mengirim suara. Setelah konfirmasi, penyedia transkripsi menerima audio, peringkas menerima transkrip, dan tanya jawab menerima pertanyaan serta kutipan. Salinan cloud perlu dipilih dan dikonfirmasi terpisah. Lihat [pilihan AI dan penyimpanan](../rancangan-akses-dan-ai.md).
+
+### Unggah di Cloud lokal
+
+[Daftarkan akun uji lokal](http://127.0.0.1:3210/register) dengan alamat unik di `example.com` dan kata sandi khusus latihan. Buka [Unggah ke cloud](http://127.0.0.1:3210/app/new), pilih WAV yang sama, bahasa Inggris dan **Unggah dan proses**. Ikuti [jejak unggahan](architecture.md#jejak-unggahan-cloud) di Network sampai **Buka rapat** muncul. Preview menyimpan SQLite dan file di `apps/api/data/preview/`.
+
+Tanpa model server, preview memakai FakeASR. Untuk menguji ucapan sungguhan di jalur Cloud lokal, siapkan FFmpeg dan FFprobe pada PATH, gunakan `uv sync --frozen --extra dev --extra ml` di `apps/api`, sediakan model faster-whisper lengkap di `apps/api/models/whisper-base/` termasuk `model.bin`, lalu mulai ulang API. Whisper Tiny di browser bekerja terpisah.
+
+### Latihan Referensi
+
+Di [Referensi](http://127.0.0.1:3210/app/kb), bandingkan TXT pendek dan TXT berisi 500.001 huruf. Yang pertama harus diindeks. Yang kedua harus berstatus **Gagal** dengan petunjuk membagi file. HTTP 202 pada konfirmasi hanya menandakan penerimaan. Periksa status akhir di daftar dokumen. [B01](blockers.md) menjelaskan batas parser lain.
+
+Dari root repo, dengan kedua server aktif dan Edge terpasang, jalankan regresi. Tes browser membuat TXT sendiri.
+
+```powershell
+Set-Location apps/api
+.\.venv\Scripts\python.exe -m pytest -q tests/test_document_limits.py
+Set-Location ../web
+$env:BROWSER_CHANNEL = 'msedge'
+npm.cmd run test:preview -- --grep "document over the text limit"
+```
+
+Untuk menjalankan seluruh preview dengan kedua model, lanjutkan di terminal yang menyimpan `$sample`, dari `apps/web`. Tes memakai mikrofon simulasi dan mengunduh model publik ke profil browser uji.
+
+```powershell
+$env:RECAPS_SAMPLE_WAV = $sample
+$env:CHECK_LOCAL_WHISPER = '1'
+npm.cmd run test:preview
+```
+
+## QA terisolasi di Linux
+
 Jalankan di Linux dari direktori rilis yang disetujui. Contoh berikut untuk **QA Stack** saja. Docker, OCI, objek backup dan server harus berada di akun/namespace yang benar.
 
 ```bash

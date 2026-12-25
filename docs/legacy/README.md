@@ -2,6 +2,20 @@
 
 Snapshot serah terima. **Belum produksi.** Domain recaps.id sudah dimiliki menurut pemilik, DNS belum diarahkan. QA terisolasi di Tencent pernah berjalan. Deployment staging lengkap, ARM64, evaluasi ASR/RAG dan integrasi nyata belum terbukti. Oracle Singapore menggantikan rencana Tencent sebagai origin utama. Konfigurasi Compose dan CD saat snapshot masih mencerminkan sebagian rencana lama.
 
-Urutan baca: [Handover](handover.md), [Arsitektur](architecture.md), [Keputusan](decisions.md), [Glosarium](glossary.md), [Keamanan](security.md), [Blocker](blockers.md), [Runbook](runbook.md), [Oracle dan Terraform](oracle-terraform.md), [Observability](observability.md), [Evaluasi ASR dan RAG](asr-evaluation.md).
+## Mulai di laptop
+
+1. Baca [handover](handover.md) dan jalankan [preview lokal](runbook.md#preview-lokal). Coba Mode Privat dengan WAV sintetis tanpa akun. Tunjukkan di mana audio dan transkrip tersimpan, lalu jelaskan pilihan yang mengirim data keluar perangkat.
+2. Setelah mencoba aplikasi, buka [diagram dan jejak unggahan Cloud](architecture.md#jejak-unggahan-cloud). Pakai akun uji lokal dan WAV yang sama. Ikuti satu unggahan dari tombol pilih file sampai status akhir.
+3. Baca [blocker](blockers.md) yang sesuai dengan tiketmu. Untuk latihan B01, bandingkan dokumen pendek dan dokumen yang melampaui batas teks di [tes Referensi](runbook.md#latihan-referensi). Tunjukkan perubahan kecil beserta tes regresinya.
+
+**Demo balik 10 menit.** Selama 3 menit jalankan satu alur. Gunakan 4 menit untuk menunjukkan permintaan, kode dan penyimpanan. Gunakan 3 menit terakhir untuk memperlihatkan kegagalan, pemeriksaan pertama, serta hasil sebelum dan sesudah perbaikan. Catat langkah yang masih perlu dijelaskan secara lisan.
+
+## Syarat rilis
+
+[Bukti menuju rilis](release.md) menghubungkan keputusan produk, tujuh prioritas P0, lima prioritas P1 dan urutan pilot. Gunakan bersama [B01–B13](blockers.md). Untuk peran server, Oracle adalah target origin, Tencent Jakarta tetap mendukung relay, pemeriksaan eksternal, status, salinan backup kedua terenkripsi dan pekerjaan ringan.
+
+## Bacaan lanjutan
+
+Lihat [keputusan](decisions.md), [glosarium](glossary.md) dan [keamanan](security.md) sesuai kebutuhan. Setelah memahami alur aplikasi, lanjutkan ke [observability](observability.md), [evaluasi ASR dan RAG](asr-evaluation.md), [Oracle dan Terraform](oracle-terraform.md) serta [deployment](runbook.md#staging-dan-produksi).
 
 Gunakan dokumen ini untuk keputusan terbaru. [Dokumen deployment lama](../deployment.md) memberi konteks historis. Ikuti nama service dari Compose dan verifikasi perintah terhadap commit yang akan dirilis. Jangan merge, deploy publik, arahkan DNS, jalankan Terraform apply atau destroy, upgrade PAYG, atau membuat resource berbayar tanpa persetujuan pemilik.
