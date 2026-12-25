@@ -92,7 +92,10 @@ def _stripe_signature(payload: bytes, secret: str) -> str:
     return f"t={timestamp},v1={signature}"
 
 
-def test_billing_checkout_not_configured_and_webhook_idempotent(user_a, client):
+def test_billing_checkout_not_configured_and_webhook_idempotent(user_a, client, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "stripe_price_plus", "price_fixture")
     c, user = user_a
     resp = c.post("/api/v1/billing/checkout", json={"plan": "plus"})
     assert resp.status_code == 503
@@ -103,10 +106,14 @@ def test_billing_checkout_not_configured_and_webhook_idempotent(user_a, client):
     event = {
         "id": "evt_test_123",
         "type": "checkout.session.completed",
+        "livemode": False,
         "data": {"object": {
             "customer": "cus_test_123",
             "client_reference_id": user["id"],
-            "metadata": {"user_id": user["id"]},
+            "mode": "subscription",
+            "subscription": "sub_fixture",
+            "payment_status": "paid",
+            "metadata": {"user_id": user["id"], "price_id": "price_fixture"},
         }},
     }
     payload = json.dumps(event).encode()
@@ -132,3 +139,45 @@ def test_billing_checkout_not_configured_and_webhook_idempotent(user_a, client):
     bad = dict(headers, **{"Stripe-Signature": "t=1,v1=salah"})
     resp = client.post("/api/v1/billing/webhook", content=payload, headers=bad)
     assert resp.status_code == 400
+
+
+def test_paid_access_requires_matching_subscription_and_customer(client, user_a, user_b, monkeypatch):
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "stripe_price_plus", "price_expected")
+    monkeypatch.setattr(settings, "stripe_secret_key", "sk_live_fixture")
+    c, owner = user_a
+    other, second = user_b
+    obj = {
+        "customer": "cus_fixture", "subscription": "sub_first", "payment_status": "paid",
+        "mode": "subscription", "client_reference_id": owner["id"],
+        "metadata": {"user_id": owner["id"], "price_id": "price_expected"},
+    }
+
+    def send(data, *, live=True, kind="checkout.session.completed"):
+        payload = json.dumps({"id": str(uuid.uuid4()), "livemode": live, "type": kind,
+                              "data": {"object": data}}).encode()
+        return client.post("/api/v1/billing/webhook", content=payload, headers={
+            "Content-Type": "application/json",
+            "Stripe-Signature": _stripe_signature(payload, settings.stripe_webhook_secret),
+        })
+
+    assert send(obj, live=False).status_code == 400
+    assert send(obj | {"payment_status": "unpaid"}).status_code == 200
+    assert send(obj | {"mode": "payment"}).status_code == 400
+    assert send(obj | {"metadata": obj["metadata"] | {"price_id": "other"}}).status_code == 400
+    assert c.get("/api/v1/me").json()["user"]["plan"] == "free"
+    assert send(obj).status_code == 200
+    conflict = obj | {"client_reference_id": second["id"],
+                      "metadata": obj["metadata"] | {"user_id": second["id"]}}
+    assert send(conflict).status_code == 400
+    assert send(conflict | {"subscription": "sub_another"}).status_code == 400
+    assert other.get("/api/v1/me").json()["user"]["plan"] == "free"
+    cancel = {"id": "sub_first", "customer": "cus_fixture"}
+    kind = "customer.subscription.deleted"
+    assert send(cancel | {"id": "sub_unrelated"}, kind=kind).status_code == 200
+    assert c.get("/api/v1/me").json()["user"]["plan"] == "plus"
+    assert send(cancel, kind=kind).status_code == 200
+    assert send(obj).status_code == 200
+    assert c.get("/api/v1/me").json()["user"]["plan"] == "free"
