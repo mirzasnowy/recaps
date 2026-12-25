@@ -1,0 +1,65 @@
+# Discardable test only. No published ports, no external services or live credentials.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: recaps
+      POSTGRES_DB: recaps
+      POSTGRES_PASSWORD: isolated_qa
+      PGHOST: localhost
+      PGUSER: recaps
+      PGPASSWORD: isolated_qa
+    volumes:
+      - ../../scripts:/tools:ro
+    tmpfs: [/var/lib/postgresql/data:size=128m]
+    mem_limit: 240m
+    cpus: 0.45
+    command: ['postgres', '-c', 'shared_buffers=32MB', '-c', 'work_mem=2MB']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'recaps']
+      interval: 2s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    mem_limit: 64m
+    cpus: 0.15
+  api:
+    image: python:3.12-slim
+    mem_limit: 480m
+    cpus: 0.85
+    working_dir: /app
+    volumes:
+      - ../../apps/api:/app:ro
+      - ./probe.py:/probe.py:ro
+    environment:
+      APP_ENV: test
+      ASR_ENGINE: fake
+      S3_ENDPOINT: local
+      QUEUE_MODE: inline
+      DATABASE_URL: postgresql+psycopg://recaps:isolated_qa@postgres/recaps
+      REDIS_URL: redis://redis:6379/0
+      UV_PROJECT_ENVIRONMENT: /tmp/qa
+      UV_CONCURRENT_INSTALLS: "1"
+      UV_CONCURRENT_DOWNLOADS: "2"
+      PYTHONDONTWRITEBYTECODE: "1"
+      LOCAL_STORAGE_DIR: /tmp/qa-recordings
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        pip install --no-cache-dir -q uv
+        uv sync --frozen --no-dev --no-install-project
+        export PATH=/tmp/qa/bin:$$PATH
+        alembic upgrade head
+        exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+    healthcheck:
+      test: ['CMD','python','-c',"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/readyz',timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 5
+      start_period: 150s
