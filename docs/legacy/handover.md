@@ -13,6 +13,12 @@ Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/p
 
 ## Infrastruktur dan urutan lanjut
 
+Setelah commit dokumentasi awal, perbaikan pertama B01 memisahkan parser dokumen
+ke subprocess dan membatasi input, teks, halaman, ekspansi DOCX dan jumlah chunk.
+`uv run pytest -q -p no:cacheprovider tests/test_document_limits.py` menjalankan
+regresi khusus. Batas proses Linux masih perlu dibuktikan pada image ARM. Lanjutkan
+dengan bagian audio B01, lalu B02–B13. Inventaris dan plan OCI belum dijalankan.
+
 1. Tencent Jakarta 2 vCPU/2 GB sudah menjalankan Caddy dan NATS relay. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.
 2. Akun OCI dan login CLI dilaporkan bekerja. Home region yang direncanakan `ap-singapore-1`. Belum ada bukti inventaris VM/VCN/bucket/workspace Recaps atau tanggal trial yang persis. Domain dimiliki hingga 25 Desember 2027 menurut pemilik.
 3. Kerjakan [blocker](blockers.md) sesuai urutan B01–B13. Jalankan regresi dan perbarui status setelah bukti. Rilis berbayar serta cloud publik tetap tertutup.

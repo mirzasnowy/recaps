@@ -131,11 +131,22 @@ def download_to(key: str, dest_path: str) -> str:
     return dest_path
 
 
-def read_bytes(key: str) -> bytes:
+def read_bytes(key: str, limit: int | None = None) -> bytes:
+    def read(stream) -> bytes:
+        data = stream.read() if limit is None else stream.read(limit + 1)
+        if limit is not None and len(data) > limit:
+            raise ValueError("object exceeds read limit")
+        return data
+
     s = get_settings()
     if s.use_local_storage:
-        return _local_path(key).read_bytes()
-    return _s3().get_object(Bucket=s.s3_bucket, Key=key)["Body"].read()
+        with _local_path(key).open("rb") as stream:
+            return read(stream)
+    body = _s3().get_object(Bucket=s.s3_bucket, Key=key)["Body"]
+    try:
+        return read(body)
+    finally:
+        body.close()
 
 
 def put_bytes(key: str, data: bytes, content_type: str = "application/octet-stream") -> None:

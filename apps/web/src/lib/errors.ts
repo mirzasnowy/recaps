@@ -41,6 +41,7 @@ const MESSAGES: Record<string, string> = {
   server_overloaded: 'Server real-time sedang kelebihan beban. Sesi dihentikan dengan rapi; coba lagi nanti.',
   asr_lagging: 'Transkripsi live mulai tertinggal dari suara. Teks akan menyusul.',
   no_text_layer: 'PDF ini tidak punya lapisan teks (hasil pindai), jadi belum bisa diindeks.',
+  document_limits: 'Dokumen melebihi batas pemrosesan. Coba pecah menjadi beberapa file.',
   document_too_large: 'Dokumen terlalu besar untuk paketmu.',
   kb_quota_exceeded: 'Knowledge base kamu sudah mencapai batas paket. Hapus dokumen lama atau lihat paket Plus.',
   billing_unavailable: 'Pembayaran sedang tidak tersedia. Coba lagi nanti.',
