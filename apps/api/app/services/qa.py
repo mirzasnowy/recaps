@@ -245,7 +245,13 @@ def supported_response(question: str, draft: str, blocks: list[ContextBlock]) ->
     if any(p in question.casefold() for p in ("jawab apa", "sebaiknya", "should i say")):
         terms |= _keywords(" ".join(b.source for b in blocks if b.kind == "live")[-720:])
     by_ref = {b.ref: b for b in blocks}
-    quotes, citations = [], []
+    candidates = []
+    # Do not infer dates, changes, or versions from topical similarity alone.
+    qualifiers = terms & {
+        "yesterday", "today", "tomorrow", "kemarin", "besok", "tadi",
+        "doubled", "increased", "decreased", "naik", "turun", "versi", "version",
+        "disetujui", "approved", "rejected", "ditolak", "final", "akhir",
+    }
     for ref in dict.fromkeys(parse_citations(draft)):
         block = by_ref.get(ref)
         if not block or not block.source or _INSTRUCTION.search(block.source):
@@ -256,9 +262,19 @@ def supported_response(question: str, draft: str, blocks: list[ContextBlock]) ->
         sentences = re.split(r"(?<=[.!?])\s+|\n+", block.source.strip())
         ranked = [(len(_keywords(s) & terms), s) for s in sentences if 0 < len(s) <= 480]
         best = max(ranked, default=(0, ""), key=lambda pair: pair[0])
-        if not best[0]:
+        if not best[0] or not qualifiers <= _keywords(best[1]):
             continue
-        quote = best[1]
+        candidates.append((best[0], best[1], block))
+    quotes, citations, seen = [], [], set()
+    # Keep independent evidence channels (live speech, transcript and documents).
+    strongest = {}
+    for score, _, block in candidates:
+        strongest[block.kind] = max(strongest.get(block.kind, 0), score)
+    for score, quote, block in candidates:
+        if score < strongest[block.kind] or quote.casefold() in seen:
+            continue
+        seen.add(quote.casefold())
+        ref = block.ref
         citation = dict(block.citation)
         if block.kind == "document":
             citation["quote"] = quote
@@ -369,4 +385,5 @@ def ask_stream(
 
     if error_code is None:
         yield "citations", {"items": citations}
-        yield "done", {"qa_id": qa_log.id, "timings_ms": timings}
+        yield "done", {"qa_id": qa_log.id, "timings_ms": timings,
+                       "outcome": "answered" if citations else "refusal"}

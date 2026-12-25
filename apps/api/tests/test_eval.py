@@ -31,7 +31,7 @@ def test_wer_uses_word_weighting_and_measured_time(tmp_path):
 
 @pytest.mark.parametrize("case", ["valid", "duplicate", "missing", "bad_score"])
 def test_rag_requires_complete_results(case, tmp_path):
-    ref = {"start_ms": 1, "end_ms": 2}
+    ref = {"start_ms": 0, "end_ms": 3}
     questions = [
         {"id": "a", "answerable": True, "gold_refs": [[0, 3]]},
         {"id": "b", "answerable": False, "gold_refs": []},
