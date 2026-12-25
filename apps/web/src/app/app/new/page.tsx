@@ -86,36 +86,33 @@ function UploadForm() {
     if (automatic) setTitle(fileTitle(f.name));
   }
 
-  // Share target PWA: service worker menyimpan file bagikan ke Cache
-  // Storage; ambil sekali di sini lalu hapus dari cache.
   const shareParam = searchParams.get('share');
   React.useEffect(() => {
     if (!shareParam) return;
-    if (shareParam === 'manual' || shareParam === 'kosong') {
-      setError('File bagikan tidak terbawa. Pilih file-nya manual di bawah ini.');
+    const controller = navigator.serviceWorker?.controller;
+    const id = window.location.hash.slice(1);
+    const missing = () => setError('File bagikan tidak terbawa. Pilih file-nya manual di bawah ini.');
+    if (shareParam !== '1' || !id || !controller) {
+      missing();
       return;
     }
-    let cancelled = false;
-    (async () => {
-      try {
-        const cache = await caches.open('recaps-share');
-        const res = await cache.match('/shared-audio');
-        if (!res) {
-          if (!cancelled) setError('File bagikan tidak ditemukan. Pilih file-nya manual di bawah ini.');
-          return;
-        }
-        const blob = await res.blob();
-        const name = decodeURIComponent(res.headers.get('X-Recaps-Filename') || 'rekaman-bagikan.webm');
-        await cache.delete('/shared-audio');
-        if (!cancelled) pickFile(new File([blob], name, { type: blob.type }));
-      } catch {
-        if (!cancelled) setError('File bagikan gagal dibaca. Pilih file-nya manual di bawah ini.');
-      }
-    })();
-    return () => {
-      cancelled = true;
+    const channel = new MessageChannel();
+    const timeout = window.setTimeout(missing, 5000);
+    channel.port1.onmessage = ({ data }) => {
+      window.clearTimeout(timeout);
+      if (data instanceof File) pickFile(data);
+      else missing();
+      window.history.replaceState(window.history.state, '', '/app/new');
     };
-    // pickFile stabil untuk pemakaian sekali ini
+    // Delay taking the single-use file until the effect survives React's initial cleanup.
+    const take = window.setTimeout(() => {
+      controller.postMessage({ type: 'TAKE_SHARE', id }, [channel.port2]);
+    }, 0);
+    return () => {
+      window.clearTimeout(take);
+      window.clearTimeout(timeout);
+      channel.port1.close();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shareParam]);
 

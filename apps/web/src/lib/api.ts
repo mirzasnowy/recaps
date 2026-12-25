@@ -61,6 +61,10 @@ export async function apiFetch<T>(path: string, opts: ApiOptions = {}): Promise<
     throw new ApiError(0, 'network_error', 'Tidak bisa menghubungi server.');
   }
   if (!res.ok) throw await parseError(res);
+  if (path === '/auth/logout' || (path === '/me' && opts.method === 'DELETE')) {
+    navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_SHARE' });
+    if ('caches' in window) await caches.delete('recaps-share').catch(() => false);
+  }
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   if (!text) return undefined as T;

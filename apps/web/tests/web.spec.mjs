@@ -896,6 +896,16 @@ test.describe('installed web app', () => {
       .getByRole('button', { name: /1 segmen/ })
       .first()
       .waitFor();
+    const cached = await page.evaluate(async () => {
+      const names = await caches.keys();
+      const urls = [];
+      for (const name of names) {
+        for (const key of await (await caches.open(name)).keys()) urls.push(key.url);
+      }
+      return { names, urls };
+    });
+    expect(cached.names).not.toContain('recaps-share');
+    expect(cached.urls.some((url) => /\/api\/|\/shared-audio|\/app\/m\//.test(url))).toBe(false);
     await context.setOffline(true);
     await page.reload();
     await page
