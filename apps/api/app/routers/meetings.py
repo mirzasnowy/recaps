@@ -22,8 +22,8 @@ from app.deps import (
     paginate,
 )
 from app.errors import ApiError, not_found
-from app.jobs.common import rebuild_chunks_from_segments
 from app.models import ExtensionMeeting, Meeting, Summary, TranscriptSegment, User
+from app.routers.corrections import reindex, revision, save_revision
 from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
 from app.services import quota, storage, uploads
 from app.services.http_streams import LimitedStream, stream_slot
@@ -222,6 +222,8 @@ def get_transcript(
     return {
         "meeting_id": str(meeting.id),
         "status": meeting.status,
+        "version": revision(db, meeting.id),
+        "can_correct": user.plan == "plus" and meeting.mode == "cloud",
         "segments": [
             {
                 "idx": s.idx, "start_ms": s.start_ms, "end_ms": s.end_ms,
@@ -241,6 +243,7 @@ def patch_segment(
     db: Session = Depends(get_db),
 ):
     meeting = get_owned_meeting(db, user.id, meeting_id)
+    db.refresh(meeting, with_for_update=True)
     segment = db.execute(
         select(TranscriptSegment).where(
             TranscriptSegment.meeting_id == meeting.id,
@@ -250,12 +253,9 @@ def patch_segment(
     ).scalar_one_or_none()
     if segment is None:
         raise not_found("Segmen")
-    segment.text = payload.text
-    segment.edited = True
+    save_revision(db, meeting, segment, payload.text)
+    reindex(db, meeting)
     db.commit()
-    # Indeks pencarian mengikuti koreksi transkrip.
-    with db.begin():
-        rebuild_chunks_from_segments(db, meeting)
     return {
         "idx": segment.idx, "start_ms": segment.start_ms, "end_ms": segment.end_ms,
         "speaker": segment.speaker, "text": segment.text, "edited": segment.edited,
@@ -278,6 +278,7 @@ def get_summary(
         raise ApiError(404, "summary_not_ready", "Ringkasan belum tersedia.")
     return {
         "meeting_id": str(meeting.id),
+        "version": revision(db, meeting.id),
         "summary_md": summary.summary_md,
         "action_items": summary.action_items,
         "model": summary.model,

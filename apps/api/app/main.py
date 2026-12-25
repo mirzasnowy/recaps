@@ -26,7 +26,17 @@ from app.observability import (
     new_request_id,
     request_id_ctx,
 )
-from app.routers import ask, auth, billing, kb, meetings, notes, settings, storage_local
+from app.routers import (
+    ask,
+    auth,
+    billing,
+    corrections,
+    kb,
+    meetings,
+    notes,
+    settings,
+    storage_local,
+)
 from app.services.state import hit_rate_limit
 
 configure_logging()
@@ -160,6 +170,7 @@ async def observability_middleware(request: Request, call_next):
 
 
 app.include_router(auth.router)
+app.include_router(corrections.router)
 app.include_router(settings.router)
 app.include_router(meetings.router)
 app.include_router(ask.router)

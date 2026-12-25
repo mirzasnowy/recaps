@@ -24,6 +24,7 @@ from app.models import (
     CloudNote,
     Consent,
     Document,
+    GlossaryTerm,
     Meeting,
     QaLog,
     UsageEvent,
@@ -86,7 +87,7 @@ def _delete_user_data(db: Session, user: User) -> None:
     # Objek storage dulu, baru baris database (Bagian 6).
     for key in _collect_storage_keys(db, user.id):
         storage.require_deletion(key)
-    for model in (CloudNote, QaLog, Consent, UsageEvent, Document, Meeting, ApiToken):
+    for model in (GlossaryTerm, CloudNote, QaLog, Consent, UsageEvent, Document, Meeting, ApiToken):
         db.execute(delete(model).where(model.user_id == user.id))
     db.commit()
 

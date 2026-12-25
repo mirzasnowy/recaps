@@ -12,9 +12,11 @@ from app.models import (
     Consent,
     DocChunk,
     Document,
+    GlossaryTerm,
     Meeting,
     QaLog,
     Summary,
+    TranscriptChange,
     TranscriptSegment,
     UsageEvent,
     User,
@@ -55,7 +57,17 @@ def _archive(db: Session, user: User):
         yield from _array({
             "idx": s.idx, "start_ms": s.start_ms, "end_ms": s.end_ms,
             "speaker": s.speaker, "text": s.text, "edited": s.edited,
+            "segment_id": s.id,
         } for s in segments)
+        yield ',"transcript_changes":'
+        yield from _array({
+            "id": c.id, "segment_id": c.segment_id, "before": c.before,
+            "proposed": c.proposed, "confirmed": c.confirmed, "state": c.state,
+            "source": c.source, "reason": c.reason, "confidence": c.confidence,
+            "decided_at": iso(c.decided_at) if c.decided_at else None,
+            "previous_summary": c.previous_summary,
+        } for c in rows(TranscriptChange, TranscriptChange.meeting_id == meeting.id,
+                        order=TranscriptChange.id))
         yield "}"
 
     def document_item(document):
@@ -69,6 +81,9 @@ def _archive(db: Session, user: User):
     yield json.dumps({"exported_at": iso(datetime.now(UTC)), "user": user_out(user)})[:-1]
     yield ',"meetings":'
     yield from _array(meeting_item(m) for m in rows(Meeting, order=Meeting.created_at))
+    yield ',"glossary":'
+    yield from _array({"heard": t.heard, "preferred": t.preferred, "kind": t.kind}
+                      for t in rows(GlossaryTerm))
     yield ',"saved_notes":'
     yield from _array({
         "id": str(n.id), "title": n.title, **n.content, "audio_bytes": n.audio_bytes,

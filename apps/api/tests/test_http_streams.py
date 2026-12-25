@@ -27,7 +27,7 @@ def test_nested_export_spans_batches_and_preserves_owner(user_a, user_b):
     assert [s["idx"] for s in segments[-400:]] == list(range(100, 500))
     assert set(archive) == {
         "user", "exported_at", "meetings", "saved_notes", "documents",
-        "qa_logs", "usage_events", "consents",
+        "qa_logs", "usage_events", "consents", "glossary",
     }
 
 
