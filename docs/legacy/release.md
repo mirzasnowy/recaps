@@ -2,6 +2,8 @@
 
 **Keputusan sekarang — tahan rilis publik.** Baca [handover](handover.md) untuk posisi pekerjaan, [blocker](blockers.md) untuk risiko teknis dan halaman ini untuk syarat produk serta operasi. Bukti lokal, CI, simulasi di VPS dan hasil nyata di staging punya cakupan berbeda. Bila keputusan berubah, ikuti keputusan terakhir. Bila kode berbeda, catat selisih dan tahan fitur terdampak.
 
+Lacak hasil di [checklist beta](checklist.md). Rincian di sini adalah kriteria pengujian. Target undangan 15–30 pengguna tidak menentukan jumlah sesi bersamaan.
+
 ## Produk yang harus tetap berfungsi
 
 | Permintaan | Keputusan terakhir dan bukti | Yang masih harus ditunjukkan |
@@ -40,7 +42,7 @@
 1. Tinjau perubahan per PR. Periksa rahasia, migrasi dan hasil CI/CodeQL untuk SHA yang sama. Tuntaskan [blocker](blockers.md) di lingkungan yang sesuai. Jangan samakan PR hijau dengan izin merge.
 2. Ikuti [Oracle dan Terraform](oracle-terraform.md). Pertahankan relay Tencent. Siapkan rencana terukur dan berhenti sebelum apply. Setelah persetujuan terpisah, verifikasi ARM, staging privat, seluruh P0, P1 dan smoke tanpa data pengguna.
 3. Sebelum undangan, tetapkan operator, jam dukungan, kontak insiden, versi [privasi](../privacy.md) dan [syarat](../terms.md), penyedia, masa retensi dan cara menarik persetujuan. Selaraskan kebijakan dengan UI dan timer sebenarnya. Analitik bila ada harus minimal, bisa ditolak dan bebas isi rapat. Batasi akses dan sediakan cara menutup pendaftaran atau fitur berisiko.
-4. Setelah izin, coba internal 2–3 orang, pilot 5, lalu minimal 10 pengguna aktif. Rekam masukan tertulis dan hasil sebelum/sesudah iterasi. Ukur dua minggu sebelum mengevaluasi rilis. Target awal API 99% bulanan, non-AI p95 <800 ms, 95% batch dalam setengah durasi + 120 detik, jawaban pertama p50 <3 dan p95 <6 detik, live p95 <4 detik. Gunakan target beta lebih ketat di [evaluasi](asr-evaluation.md). Dua minggu belum membuktikan SLO sebulan. Kebocoran data menghentikan rilis.
+4. Setelah izin, coba internal 2–3 orang, pilot 5, lalu perluas bertahap hingga 15–30 undangan dengan sasaran minimal 10 pengguna aktif. Rekam masukan tertulis dan hasil sebelum/sesudah iterasi. Ukur dua minggu sebelum mengevaluasi rilis. Target awal API 99% bulanan, non-AI p95 <800 ms, 95% batch dalam setengah durasi + 120 detik, jawaban pertama p50 <3 dan p95 <6 detik, live p95 <4 detik. Gunakan target beta lebih ketat di [evaluasi](asr-evaluation.md). Dua minggu belum membuktikan SLO sebulan. Kebocoran data menghentikan rilis.
 5. Tinjau ulang biaya, keamanan dan pemulihan. Siapkan demo dua menit dengan data sintetis, tangkapan layar, changelog, versi semantik dan SHA kandidat. Persetujuan pemilik diperlukan sebelum membuka akses, mengubah DNS, merge, deploy publik atau memberi tag rilis. Fitur Enterprise, ekspansi infrastruktur dan eksperimen berbayar tetap terpisah.
 
 Untuk setiap uji, simpan tanggal, SHA, lingkungan, konfigurasi tanpa rahasia, ukuran sampel, hasil, batasan, penanggung jawab dan tindak lanjut. Simpan bukti mentah secara privat. Dokumentasikan hasil agregat dan tambahkan regresi yang bisa diulang bila ada cacat.

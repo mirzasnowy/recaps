@@ -2,15 +2,15 @@
 
 ## Posisi branch dan bukti
 
-Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21) menuju `main`. Tujuh pemeriksaan lulus pada `f4d702a`. Untuk setiap revisi jalankan `gh pr view 21 --json state,headRefOid,mergeable` dan `gh pr checks 21`. Hasil lama hanya berlaku untuk SHA yang diuji.
+Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21) menuju `main`. Tujuh pemeriksaan lulus pada `db1185b`. Untuk setiap revisi jalankan `gh pr view 21 --json state,headRefOid,mergeable` dan `gh pr checks 21`. Hasil lama hanya berlaku untuk SHA yang diuji.
 
-**Titik lanjut di laptop.** Sesi sebelumnya terputus saat menulis B03. Batas body, SSE, ekspor, webhook, token extension, lease Redis dan cache PWA sudah memiliki perubahan terpisah. Lihat [status per kontrol](blockers.md) dan [syarat rilis](release.md). Sertakan migrasi 0004, 0005 dan 0006 sebelum uji staging. Dokumen lama yang sedang diterjemahkan, catatan sesi, gambar dan draft monitoring di `ops/` serta `app/ops.py` perlu ditinjau terpisah.
+**Acuan kerja** — [checklist closed beta](checklist.md). B05, B08 dan B12 telah berubah di `4c347e9` dan `db1185b`. B10 menahan jawaban sampai ada kutipan sumber (`740871a`), evaluator menolak data parsial (`be7a921`) dan kegagalan penghapusan bisa dicoba ulang (`40a4d48`). Staging tetap diperlukan. Sertakan migrasi 0004–0006. Jangan ikutkan terjemahan lokal lain, ekspor sesi atau draft operasi tanpa peninjauan terpisah.
 
 Untuk latihan pertama, jalankan [preview lokal](runbook.md#preview-lokal) lalu ikuti [unggahan Cloud](architecture.md#jejak-unggahan-cloud). Tes [Referensi](../../apps/web/tests/preview.spec.mjs) mencakup dokumen melampaui batas. Sebelumnya halaman menampilkan `document_limits` dan pesan sedang diindeks bersamaan. Perbaikan `7a0f35f` mengikuti status daftar dokumen dan menjelaskan cara membagi file.
 
 | Permukaan | Uji terakhir yang diketahui |
 |---|---|
-| API | Di `apps/api`, `.\.venv\Scripts\ruff.exe check . --no-cache` dan `.\.venv\Scripts\python.exe -B -m pytest -o addopts= -q -p no:cacheprovider` lulus. Baseline awal 84 tes lokal termasuk 3 tes B03, menggunakan SQLite dan FakeASR. Ada peringatan deprekasi TestClient/httpx. |
+| API | Di `apps/api`, `.\.venv\Scripts\ruff.exe check . --no-cache` dan `.\.venv\Scripts\python.exe -B -m pytest -o addopts= -q -p no:cacheprovider` lulus. Pada `40a4d48`, 116 tes lokal lulus memakai SQLite dan FakeASR. Satu tes Redis dilewati tanpa RECAPS_TEST_REDIS_URL. Ada peringatan deprekasi TestClient/httpx. |
 | Web | Di `apps/web`, `npm.cmd run typecheck` dan `npm.cmd run lint` lulus. Edge lulus 11 tes preview dengan WAV sintetis termasuk unggah, WebSocket, dan batas dokumen. Tes Whisper offline terpisah lulus untuk file dan rekaman WebM. Unduhan model sempat timeout dan satu permintaan sesi terputus sebelum pengujian ulang berhasil. Lihat [perintah dan prasyarat](runbook.md#latihan-referensi). |
 | Tencent | 168 respons sukses pada QA internal, 4 pengguna simulasi p95 27,6 ms (43,1 request/detik). FakeASR, belum ada pengukuran transkripsi, trafik publik atau kapasitas Oracle. Restore PostgreSQL sintetis memulihkan empat akun, empat rapat dan 12 segmen beserta kepemilikan dan teks. Satu run gagal karena CRLF, lalu berhasil dengan LF. Tes Postgres mengizinkan tepat 2 dari 12 reservasi biaya bersamaan pada batas dua permintaan. |
 | Workflow | [CI](../../.github/workflows/ci.yml) membangun web/API/extension, menjalankan migrasi serta drill restore di Postgres dan Playwright. [CodeQL](../../.github/workflows/codeql.yml) analisis statis, bukan audit menyeluruh. [CD](../../.github/workflows/cd.yml) memakai GHCR dan SSH, masih terikat overlay Tencent dan belum aman untuk tujuan Oracle. |
@@ -30,7 +30,7 @@ Regresi lokal ada di [tes reservasi](../../apps/api/tests/test_upload_reservatio
 Buktikan S3 dengan PUT kondisional dan signed length, cleanup, atomisitas Postgres
 serta gangguan antrean di staging. URL yang terbit sebelum migrasi tidak punya
 reservasi dan harus kedaluwarsa sebelum cutover. Inventaris lama secara baca-saja
-sebelum cleanup manual. Lanjutkan B03–B13, termasuk sisa B02 sebagaimana dicatat
+sebelum cleanup manual. Periksa sisa B01–B13 sebagaimana dicatat
 di [blockers](blockers.md). Inventaris dan plan OCI belum dijalankan.
 
 1. Tencent Jakarta 2 vCPU/2 GB sudah menjalankan Caddy dan NATS relay. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.
