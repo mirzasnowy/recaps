@@ -172,7 +172,7 @@ def delete_document(
     db: Session = Depends(get_db),
 ):
     document = get_owned_document(db, user.id, document_id)
-    storage.delete_object(document.file_key)
+    storage.require_deletion(document.file_key)
     db.delete(document)
     db.commit()
     return {"ok": True}

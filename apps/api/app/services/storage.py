@@ -212,6 +212,13 @@ def delete_object(key: str | None) -> bool:
         return False
 
 
+def require_deletion(key: str | None) -> None:
+    from app.errors import ApiError
+
+    if not delete_object(key):
+        raise ApiError(503, "storage_unavailable", "Penghapusan belum selesai. Coba lagi.")
+
+
 def check_storage() -> bool:
     s = get_settings()
     try:

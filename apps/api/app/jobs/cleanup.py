@@ -74,8 +74,8 @@ def cleanup_retention() -> dict:
             if (
                 meeting.audio_key and meeting.status == "done"
                 and now - created >= timedelta(days=user.audio_retention_days)
+                and storage.delete_object(meeting.audio_key)
             ):
-                storage.delete_object(meeting.audio_key)
                 meeting.audio_key = None
                 audio_deleted += 1
             if (

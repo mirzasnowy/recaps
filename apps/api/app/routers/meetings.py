@@ -134,7 +134,7 @@ def delete_meeting(
     db: Session = Depends(get_db),
 ):
     meeting = get_owned_meeting(db, user.id, meeting_id)
-    storage.delete_object(meeting.audio_key)
+    storage.require_deletion(meeting.audio_key)
     db.delete(meeting)
     db.commit()
     return {"ok": True}

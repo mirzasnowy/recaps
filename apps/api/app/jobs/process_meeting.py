@@ -134,8 +134,8 @@ def _apply_audio_retention(meeting_id) -> None:
         if meeting is None or meeting.status != "done" or not meeting.audio_key:
             return
         user = db.get(User, meeting.user_id)
-        if user is not None and user.audio_retention_days == 0:
-            storage.delete_object(meeting.audio_key)
+        if (user is not None and user.audio_retention_days == 0
+                and storage.delete_object(meeting.audio_key)):
             meeting.audio_key = None
             db.commit()
 

@@ -153,10 +153,9 @@ def remove(note_id: uuid.UUID, revision: int, user: User = Depends(get_current_u
     note = owned(db, user, note_id)
     if note.revision != revision:
         raise conflict()
-    key = note.audio_key
+    storage.require_deletion(note.audio_key)
     db.delete(note)
     db.commit()
-    storage.delete_object(key)
 
 
 class TextRequest(BaseModel):
