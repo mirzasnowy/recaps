@@ -1,0 +1,23 @@
+# Serah terima
+
+## Posisi branch dan bukti
+
+Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21). Saat baseline dokumentasi, HEAD lokal `e14eccd` empat commit di atas remote. CI sebelumnya hijau pada `d3b611c`; jangan menganggap HEAD baru hijau. Cek `gh pr view 21 --json state,headRefOid,mergeable` lalu `gh pr checks 21`. Perubahan Markdown lama, catatan sesi, gambar dan draft `ops/` di luar snapshot dokumentasi harus dipertahankan.
+
+| Permukaan | Uji terakhir yang diketahui |
+|---|---|
+| API | Di `apps/api`, `uv run ruff check .` dan `uv run pytest -o addopts= -q`. 68 lulus pada snapshot lokal yang mencakup batas biaya dan laporan browser. Fixture memakai SQLite dan FakeASR. |
+| Web | Di `apps/web`, `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:ui` dan `npm run test:preview`. Bukti terdahulu 11 tes integrasi lokal termasuk Whisper offline dari file dan rekaman; bukan hasil HEAD ini. Tes audio nyata opsional perlu `RECAPS_SAMPLE_WAV` absolut dan `CHECK_LOCAL_WHISPER=1` untuk jalur perangkat. |
+| Tencent | 168 respons sukses pada QA internal, 4 pengguna simulasi p95 27,6 ms (43,1 request/detik). FakeASR, belum ada pengukuran transkripsi, trafik publik atau kapasitas Oracle. Restore PostgreSQL sintetis memulihkan empat akun, empat rapat dan 12 segmen beserta kepemilikan dan teks. Satu run gagal karena CRLF, lalu berhasil dengan LF. Tes Postgres mengizinkan tepat 2 dari 12 reservasi biaya bersamaan pada batas dua permintaan. |
+| Workflow | [CI](../../.github/workflows/ci.yml) membangun web/API/extension, menjalankan migrasi serta drill restore di Postgres dan Playwright. [CodeQL](../../.github/workflows/codeql.yml) analisis statis, bukan audit menyeluruh. [CD](../../.github/workflows/cd.yml) memakai GHCR dan SSH, masih terikat overlay Tencent dan belum aman untuk tujuan Oracle. |
+
+## Infrastruktur dan urutan lanjut
+
+1. Tencent Jakarta 2 vCPU/2 GB sudah menjalankan Caddy dan NATS relay. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.
+2. Akun OCI dan login CLI dilaporkan bekerja. Home region yang direncanakan `ap-singapore-1`. Belum ada bukti inventaris VM/VCN/bucket/workspace Recaps atau tanggal trial yang persis. Domain dimiliki hingga 25 Desember 2027 menurut pemilik.
+3. Kerjakan [blocker](blockers.md) sesuai urutan B01–B13. Jalankan regresi dan perbarui status setelah bukti. Rilis berbayar serta cloud publik tetap tertutup.
+4. Lakukan inventaris/plan OCI baca-saja sesuai [panduan](oracle-terraform.md), minta persetujuan sebelum apply. Pada Oracle, verifikasi ARM64 lalu lakukan deployment privat dan smoke lengkap.
+5. Ukur ASR dan RAG, latihan restore dari salinan luar VM, verifikasi alert dari Tencent dan integrasi (SMTP, object storage, billing jika diaktifkan). Ajukan closed beta dan DNS setelah bukti.
+6. Jika akses operator lama tidak lagi dipercaya, cabut aksesnya dan rotasi deploy SSH, token extension, SMTP, kredensial storage, webhook Stripe, kunci LLM serta webhook monitoring yang pernah dibagikan. Kunci OCI yang ada dipertahankan untuk pekerjaan ini. Rotasi OCI hanya jika diperlukan dan disetujui. Invalidasi sesi terdampak dan periksa audit sumber.
+
+Jangan commit file env/plan/state/backup, jangan memakai kredensial produksi untuk tes, jangan menurunkan migrasi atau memulihkan ke DB aktif otomatis, jangan memperluas kuota atau menerbitkan DNS sebelum persetujuan. Risiko terbesar saat ini ialah DoS parser/media dan penyimpanan, entitlement billing, serta biaya provider dan privasi. Rincian [keamanan](security.md).
