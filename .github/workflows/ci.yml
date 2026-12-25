@@ -68,6 +68,19 @@ jobs:
           uv run alembic upgrade head
           uv run alembic downgrade base
           uv run alembic upgrade head
+      - name: Restore a real PostgreSQL backup into a separate database
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker cp ../../scripts/backup.sh "$DB_CONTAINER:/tmp/backup.sh"
+          docker cp ../../scripts/restore.sh "$DB_CONTAINER:/tmp/restore.sh"
+          docker exec -e PGHOST=localhost -e PGUSER=recaps -e PGPASSWORD=recaps_ci "$DB_CONTAINER" bash -euc '
+            psql -v ON_ERROR_STOP=1 -d recaps -c "CREATE TABLE recovery_probe AS SELECT 42 AS value"
+            bash /tmp/backup.sh
+            createdb recaps_restore_test
+            bash /tmp/restore.sh /backups/recaps-*.dump recaps_restore_test
+            test "$(psql -At -d recaps_restore_test -c "SELECT value FROM recovery_probe")" = 42
+          '
       - name: Tes (pytest)
         run: uv run pytest -q
 
@@ -162,6 +175,7 @@ jobs:
           cp .env.web.example .env.web
           cp .env.db.example .env.db
           docker compose config -q
+          docker compose -f docker-compose.yml -f docker-compose.small.yml config -q
           docker compose -f docker-compose.dev.yml config -q
       - name: Validasi Caddyfile
         run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
