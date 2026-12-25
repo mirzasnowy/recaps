@@ -12,10 +12,13 @@ def production(**overrides):
         app_env="prod",
         database_url="postgresql+psycopg://recaps@postgres/recaps",
         public_web_origin="https://recaps.example.org",
-        redis_url="redis://redis:6379/0",
+        redis_url="redis://:test-only@redis:6379/0",
+        public_api_origin="https://recaps.example.org",
+        embed_model_dir="./test-model",
         queue_mode="rq",
         s3_endpoint="https://objects.example.org",
-        s3_secret_key="",
+        s3_access_key="test-only",
+        s3_secret_key="test-only",
         expose_dev_tokens=False,
         smtp_host="mail.example.org",
         smtp_from="Recaps <hello@example.org>",
@@ -46,6 +49,13 @@ def test_production_config_and_secure_cookie(monkeypatch):
         ("public_ws_url", "ws://localhost/ws/live"),
         ("database_url", "sqlite:///local.db"),
         ("redis_url", ""),
+        ("redis_url", "redis://redis:6379/0"),
+        ("redis_url", "redis://:change-this-in-production@redis:6379/0"),
+        ("public_api_origin", "http://localhost:8000"),
+        ("s3_access_key", ""),
+        ("s3_secret_key", ""),
+        ("embed_model_dir", ""),
+        ("queue_mode", "auto"),
         ("s3_endpoint", "local"),
         ("queue_mode", "inline"),
         ("expose_dev_tokens", True),
@@ -91,3 +101,51 @@ def test_exception_reports_omit_content():
     assert "secret" not in str(safe)
     assert "ValueError" in str(safe)
     assert redact_event({"message": "secret"}, None) is None
+
+
+def test_readiness_hides_dependency_failures(monkeypatch, client):
+    from app import main
+    from app.services import embed, storage
+
+    monkeypatch.setattr(main, "get_settings", production)
+    monkeypatch.setattr(state, "redis_ready", lambda: True)
+    monkeypatch.setattr(storage, "check_storage", lambda: True)
+    monkeypatch.setattr(embed, "get_settings", production)
+    monkeypatch.setattr(embed, "_embedder", None)
+    with pytest.raises(RuntimeError):
+        embed.get_embedder()
+    response = client.get("/readyz")
+    assert response.status_code == 503
+    assert response.json() == {"status": "degraded"}
+    monkeypatch.setattr(embed, "get_embedder", lambda: object())
+    response = client.get("/readyz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_structured_logs_drop_raw_context():
+    from app.observability import _add_context
+
+    assert _add_context(None, None, {
+        "event": "job_failed", "exc_info": True, "user_id": "private",
+        "meeting_id": "private", "document_id": "private", "body": "private",
+    }) == {"event": "job_failed"}
+
+
+def test_login_limits_ignore_forwarded_headers(client, monkeypatch):
+    from app.routers import auth
+
+    keys = []
+
+    def capture(key, *_args):
+        keys.append(key)
+        return True
+
+    monkeypatch.setattr(auth, "hit_rate_limit", capture)
+    for address in ["192.0.2.1", "10.0.0.1"]:
+        client.post("/api/v1/auth/login", headers={"X-Forwarded-For": address},
+                    json={"email": "first@example.org", "password": "test-only"})
+    client.post("/api/v1/auth/login", json={"email": "second@example.org", "password": "test-only"})
+    assert keys[0] == keys[2] == keys[4]
+    assert keys[1] == keys[3] != keys[5]
+    assert all("@" not in key for key in keys)

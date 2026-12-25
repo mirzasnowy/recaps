@@ -174,6 +174,8 @@ def get_asr_engine():
                 raise AsrError("SHERPA_MODEL_DIR kosong")
             _engine = SherpaEngine(settings.sherpa_model_dir)
         except Exception:
+            if not settings.is_dev:
+                raise AsrError("Configured ASR unavailable") from None
             log.exception("sherpa_unavailable_fallback_faster_whisper")
             _engine = FasterWhisperEngine()
     else:

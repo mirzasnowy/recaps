@@ -18,7 +18,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     app_env: str = "dev"
     database_url: str = "postgresql+psycopg://recaps:recaps_dev@localhost:5432/recaps"
@@ -104,7 +104,17 @@ class Settings(BaseSettings):
                 return False
 
         paid = bool(self.llm_api_key and self.llm_provider.lower() != "extractive")
+        try:
+            redis = urlsplit(self.redis_url)
+            redis_ok = (redis.scheme in ("redis", "rediss") and redis.hostname
+                        and redis.password and redis.password != "change-this-in-production")
+        except ValueError:
+            redis_ok = False
         invalid = {
+            "PUBLIC_API_ORIGIN": not secure_origin(self.public_api_origin),
+            "EMBED_MODEL_DIR": not self.embed_model_dir.strip(),
+            "SHERPA_MODEL_DIR": self.asr_engine == "sherpa" and not self.sherpa_model_dir,
+            "ASR_MODEL": self.asr_engine == "faster_whisper" and not self.asr_model.strip(),
             "LLM_MONTHLY_USD": paid and self.llm_monthly_usd <= 0,
             "LLM_INPUT_PER_MILLION": paid and self.llm_input_per_million <= 0,
             "LLM_OUTPUT_PER_MILLION": paid and self.llm_output_per_million <= 0,
@@ -114,12 +124,14 @@ class Settings(BaseSettings):
             "PUBLIC_WS_URL": bool(self.public_ws_url and not self.public_ws_url.startswith("wss://")),
             "EXPOSE_DEV_TOKENS": self.expose_dev_tokens,
             "ASR_ENGINE": self.asr_engine not in ("faster_whisper", "sherpa"),
-            "QUEUE_MODE": self.queue_mode not in ("rq", "auto"),
-            "REDIS_URL": not self.redis_url,
+            "QUEUE_MODE": self.queue_mode != "rq",
+            "REDIS_URL": not redis_ok,
             "DATABASE_URL": not self.database_url.startswith(("postgresql:", "postgresql+"))
             or "recaps_dev@" in self.database_url,
             "S3_ENDPOINT": not self.s3_endpoint.startswith("https://"),
-            "S3_SECRET_KEY": self.s3_secret_key == "minio_dev_password",
+            "S3_BUCKET": not self.s3_bucket.strip(),
+            "S3_ACCESS_KEY": not self.s3_access_key or self.s3_access_key == "minio",
+            "S3_SECRET_KEY": not self.s3_secret_key or self.s3_secret_key == "minio_dev_password",
             "LLM_BASE_URL": bool(self.llm_api_key and not self.llm_base_url.startswith("https://")),
             "SMTP_HOST": not self.smtp_host,
             "SMTP_FROM": "@localhost" in self.smtp_from or ".example>" in self.smtp_from,

@@ -26,7 +26,7 @@ from app.schemas import (
 )
 from app.services import email as email_service
 from app.services.security import hash_password, new_token, token_digest, verify_password
-from app.services.state import clear_rate_limit, hit_rate_limit, peek_rate_limit
+from app.services.state import clear_rate_limit, hit_rate_limit
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -132,14 +132,15 @@ def login(
     payload: LoginIn, request: Request, response: Response,
     db: Session = Depends(get_db),
 ):
-    key = f"rl:login:{client_ip(request)}:{payload.email}"
-    if peek_rate_limit(key) >= 5:
+    key = f"rl:login:account:{token_digest(payload.email)}"
+    if not hit_rate_limit(f"rl:login:ip:{client_ip(request)}", 30, 60):
+        raise rate_limited()
+    if not hit_rate_limit(key, 5, 60):
         raise rate_limited()
     user = db.execute(
         select(User).where(User.email == payload.email)
     ).scalar_one_or_none()
     if user is None or not verify_password(user.password_hash, payload.password):
-        hit_rate_limit(key, 1000, 60)  # catat kegagalan; batas dicek di atas
         raise ApiError(401, "invalid_credentials", "Email atau kata sandi salah.")
     clear_rate_limit(key)
     create_session(db, user, response)
@@ -174,9 +175,9 @@ def verify_email(payload: VerifyEmailIn, db: Session = Depends(get_db)):
 def forgot_password(
     payload: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)
 ):
-    if not hit_rate_limit(
-        f"rl:forgot:{client_ip(request)}:{payload.email}", 5, 3600
-    ):
+    if not hit_rate_limit(f"rl:forgot:ip:{client_ip(request)}", 20, 3600):
+        raise rate_limited()
+    if not hit_rate_limit(f"rl:forgot:account:{token_digest(payload.email)}", 5, 3600):
         raise rate_limited()
     user = db.execute(
         select(User).where(User.email == payload.email)

@@ -22,9 +22,12 @@ _configured = False
 def _add_context(_logger, _method, event_dict):
     if request_id_ctx.get():
         event_dict["request_id"] = request_id_ctx.get()
-    if user_id_ctx.get():
-        event_dict["user_id"] = user_id_ctx.get()
-    return event_dict
+    # Bound fields and exception tracebacks may contain source material or identifiers.
+    allowed = {
+        "event", "request_id", "route", "method", "status", "latency_ms", "count",
+        "received_ms", "engine", "embedder", "event_type", "job", "reason",
+    }
+    return {key: value for key, value in event_dict.items() if key in allowed}
 
 
 def configure_logging() -> None:
@@ -38,8 +41,6 @@ def configure_logging() -> None:
             _add_context,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
-            structlog.processors.StackInfoRenderer(),
-            structlog.processors.format_exc_info,
             structlog.processors.JSONRenderer(),
         ],
         wrapper_class=structlog.make_filtering_bound_logger(logging.INFO),
