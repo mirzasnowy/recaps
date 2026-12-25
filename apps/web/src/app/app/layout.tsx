@@ -1,5 +1,5 @@
 'use client';
-import { Friend } from '@/components/Cast';
+import { RailMatch } from '@/components/RailMatch';
 import { DeviceAIProvider } from '@/components/DeviceAI';
 import React from 'react';
 import Link from 'next/link';
@@ -150,11 +150,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
       <div className="rail-base">
-        <div className="rail-play" aria-hidden="true">
-          <Friend index={1} size={60} />
-          <span className="play-ball" />
-          <Friend index={2} size={60} />
-        </div>
+        <RailMatch />
         {user && u && (
           <Link href="/app/usage" className="balance">
             <span className="spread">
