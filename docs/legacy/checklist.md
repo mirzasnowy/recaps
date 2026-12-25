@@ -20,19 +20,21 @@
 ## 2 · Oracle dan staging
 
 - [x] Keputusan arsitektur. Oracle Singapore sebagai origin, Tencent Jakarta untuk pemantauan eksternal, alert dan pemulihan, status/maintenance, backup kedua terenkripsi dan job ringan. Relay Caddy/NATS yang sudah ada adalah layanan terpisah.
-- [x] Inventaris CLI baca-saja di Singapore. Home region READY. Belum ditemukan origin, disk, jaringan atau bucket Recaps. Kuota A1 tersedia di API.
-- [ ] Verifikasi tanggal trial, harga, pemakaian bulanan dan total biaya sebelum permintaan apply.
-- [x] [Terraform pratinjau](oracle-terraform.md) lulus fmt, validate dan plan. Bootstrap state +1, workload +13, tidak ada update/delete. Input operator contoh, tanpa backend aktif.
-- [ ] Setelah bootstrap disetujui dan selesai, verifikasi locking, IAM dan biaya, lalu ulangi plan dengan kunci publik, alamat operator dan penerima alarm sebenarnya.
-- [ ] **Berhenti sebelum apply.** Persetujuan pemilik untuk bootstrap state dan apply berdasarkan plan. Jangan upgrade PAYG. Kredit trial hanya untuk eksperimen terpisah dengan izin dan tanggal hapus.
-- [ ] Setelah izin, buktikan alokasi A1 atau catat error kapasitas aktual. Periksa biaya, hardening SSH/firewall, disk dan Docker.
+- [x] Tanggal trial, inventory dan kuota melalui CLI Singapore. Trial berakhir 24 Januari 2027 pukul 06.59.59,999 WIB. [Rincian 401 dan jalur alternatif](oracle-terraform.md).
+- [ ] Usage API belum memiliki baris saat pemeriksaan. Cocokkan tagihan, pemakaian bulanan, IAM state dan biaya semua versi sebelum menambah beban.
+- [x] Terraform 1.14.5, fmt dan validate lulus. Bootstrap +1 dan workload +13 tanpa update/delete dengan input operator nyata. Bucket state dan backup privat, versioning aktif. Backend OCI dipakai.
+- [ ] Buktikan penolakan akses tanpa izin, kontensi lock dua klien, pemulihan versi dan kebijakan lifecycle terkontrol. Tidak ada penghapusan otomatis.
+- [x] Apply terbatas disetujui dan dijalankan. State workload memuat 12 resource termasuk budget dan alarm. Nama budget diperbaiki di `bda6a26`. Kredit trial dan PAYG tidak digunakan untuk mengatasi kapasitas.
+- [x] Kegagalan alokasi terbukti pada Core Instance Singapore, `500-InternalError, Out of host capacity.` Enam upaya, plan terakhir hanya +1 VM.
+- [ ] VM, boot, alamat publik, SSH, firewall, Docker dan biaya aktual. Tunggu kapasitas A1. Hanya Luna mengatur DNS setelah mendapat IP yang benar.
 - [ ] Setelah izin DNS staging, periksa TLS, migrasi dan smoke web, API, stream, worker, DB, Redis, bucket, SMTP, upload, live, Q&A, ekspor dan penghapusan. Domain utama tetap ditahan.
 
 ## 3 · Operasi dan keselamatan pengguna
 
-- [x] [Drill PostgreSQL QA](handover.md) dan backup/restore sintetis di CI. Belum ada bukti salinan luar VM.
+- [x] Drill PostgreSQL 16 sintetis lokal ke bucket OCI dan Tencent, checksum dan restore terpisah 500/501 baris. [Batas uji dan bukti](handover.md).
 - [ ] [Runbook](runbook.md) diuji untuk deploy, rollback, backup terjadwal, enkripsi, dua tujuan, checksum, dekripsi dan restore DB terisolasi. Catat waktu pulih, kehilangan data maksimum dan pemeriksaan owner.
-- [ ] [Alert dan pemulihan](observability.md) benar-benar diterima untuk origin, disk, RAM, backup, worker/backlog, 5xx, TLS dan anggaran LLM. Periksa log berdasarkan request ID tanpa PII.
+- [x] Timer Tencent dan audit privat, uji 12 pasang kondisi buatan. Dua email otomatis origin TEST `TCN-1225-232354` serta pengulangan setelah pengetatan policy `TCN-1225-233435` diterima dan dikonfirmasi pemilik. [Rincian](observability.md), `c42203e`.
+- [ ] Buktikan pemantauan origin aktif dan alarm/pemulihan end-to-end untuk tiap jenis, termasuk Grafana ke email dan inbox Tencent. Periksa log berdasarkan request ID tanpa PII.
 - [ ] Kuota menit, upload, storage, limit global dan per akun, tarif provider, alarm biaya, kondisi gagal dan penghentian pengeluaran teruji.
 - [ ] Tinjau terms, privacy, kontak dukungan, subprosesor, consent rekaman, BYOK, salinan manual, retensi dan hapus akun. Uji pembatasan undangan dan penutupan pendaftaran.
 - [ ] Uji perangkat nyata, aksesibilitas, pemulihan jaringan, izin mikrofon, peramban, ekstensi dan PWA offline. Tetapkan batas sesi, panduan insiden dan keputusan pemilik sebelum undangan.
@@ -40,12 +42,16 @@
 ## 4 · Evaluasi dan koreksi Plus
 
 - [x] [Uji awal](asr-evaluation.md) satu WAV sintetis Inggris pada laptop dan Whisper Tiny offline di browser.
-- [ ] Corpus berizin ID/EN/campuran. Ukur WER dan RTF, latensi akhir ucapan p50/p95, satu live dengan batch lalu naik bertahap, penolakan, kutipan, ringkasan, tugas dan failure mode.
-- [ ] **Hanya Plus.** Batasi API dan UI usulan koreksi, termasuk setelah downgrade. Pertahankan edit manual biasa. Simpan ASR asli, versi dan provenance terpisah. Mode Privat tetap lokal.
+- [x] [Baseline sintetis lokal](asr-evaluation.md) pada `722b104`, `e5fd3bd` dan `e9de4ef`. WER/RTF tiga bahasa, 1 lalu 2 live dengan batch, 42 pertanyaan RAG, ringkasan dan tugas. Beberapa ambang gagal.
+- [ ] Corpus peserta berizin dan validasi independen di ARM. Ukur failure mode, biaya per jam, sesi stabil, latensi akhir ucapan, klaim dan dukungan kutipan.
+- [x] **Hanya Plus** untuk bantuan glosarium Cloud. API `5f0849c`, UI `abe6834`, pytest dan Edge dengan simulasi downgrade. Edit manual tetap tersedia. Perubahan baru disimpan terpisah. Mode Privat tidak disertakan.
+- [ ] Retensi dan penghapusan riwayat serta uji isolasi perangkat nyata, downgrade saat sesi aktif di staging.
 - [ ] Deteksi confidence rendah, kejanggalan semantik, konteks sekitar dan glossary per pengguna. Usulan JSON tervalidasi berisi segmen, waktu, sebelum/sesudah, alasan, keyakinan dan sumber. Tolak fabrikasi. Tanpa persetujuan spesifik tidak ada pengiriman eksternal. BYOK mengikuti pilihan dan biaya pengguna.
-- [ ] Review diff, terima, tolak, edit dan terima massal setelah meninjau hanya yang aman. Usulan kebijakan awal mengecualikan nama, angka dan tanggal dari penerimaan massal. Tanpa konfirmasi versi resmi tetap.
+- [x] Review glosarium, diff, terima/tolak/edit dan konfirmasi massal untuk ejaan teknis berkeyakinan tinggi. Nama, angka dan tanggal ditinjau satu per satu. Tidak ada perubahan resmi sebelum konfirmasi. Uji API lokal untuk keputusan individual dan penolakan massal berisiko.
+- [ ] Uji penerimaan massal sukses dari UI sampai DB staging dan konflik antarperangkat.
 - [ ] Setelah konfirmasi buat versi baru, indeks ulang, proses ringkasan dan tugas, label versi Q&A, jaga timestamp. Uji lintas akun, konflik, angka, tanggal, nama, istilah, konteks lemah dan privasi.
-- [ ] Bandingkan WER sebelum/sesudah pada corpus sama, tingkat koreksi salah dan penerimaan pengguna. Pisahkan hasil per kategori dan model.
+- [x] `e9de4ef` mengukur WER dan usulan salah pada tujuh kasus teks sintetis. Keputusan simulasi tidak mengukur perilaku pengguna.
+- [ ] Ukur WER pada keluaran ASR nyata dan penerimaan oleh pengguna berizin, per kategori dan model.
 
 ## 5 · Sesudah staging stabil
 

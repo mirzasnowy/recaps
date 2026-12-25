@@ -1,5 +1,28 @@
 # Runbook operator
 
+## Alarm Tencent dan verifikasi IAM
+
+Di VPS pendukung, jangan ubah relay. Unit di [ops](../../ops/) dijalankan systemd. Probe dan receiver berbagi direktori state privat. Pengirim menggunakan LoadCredential dari /etc/recaps-alarms, direktori root 0700, dua file root 0600. Kunci khusus dibuat di VPS. Hanya bagian publik didaftarkan. Jangan memasang profil operator atau menyalin kredensial ke image, log, tiket maupun repository.
+
+```bash
+sudo systemctl is-active recaps-probe.timer recaps-alert.timer recaps-inbox.service
+sudo systemctl show recaps-alert.service -p Result -p ExecMainStatus
+sudo stat -c '%a %U' /etc/recaps-alarms/{signer,config}
+sudo cat /var/lib/recaps-probe/status.json
+sudo tail -n 8 /var/lib/recaps-probe/publish.jsonl
+sudo wc -l /var/lib/recaps-probe/{inbox,grafana,selftest}.jsonl
+```
+
+Setelah izin uji email, jadwalkan satu pasangan sintetis berikut dan tutup SSH. Cek audit melalui sesi baru setelah sedikitnya dua siklus. Bila cooldown berlaku tunggu lima menit. Jangan reset audit, menghapus offset atau memicu ulang saat masih mengantre.
+
+```bash
+sudo systemd-run --on-active=25s --timer-property=AccuracySec=1s -p DynamicUser=yes -p User=recaps-probe -p StateDirectory=recaps-probe -p StateDirectoryMode=0700 -p NoNewPrivileges=yes -p ProtectSystem=strict /usr/bin/python3 -I -B /opt/recaps-monitor/ons_alerts.py --selftest
+```
+
+Cocokkan setiap attempt dengan accepted/error dan pasangan judul TEST. HTTP 202 berarti OCI menerima permintaan. Pastikan penerima mengonfirmasi kedua email. Jika gagal periksa jam UTC, DNS keluar, policy dan fingerprint lewat operator. Jangan mencetak config atau bearer. Periksa [policy dan bukti](observability.md). Periksa ulang can-use-console-password=false melalui IAM user get dan Identity Domains sesudah perubahan. Jangan ikuti email aktivasi akun mesin. Konfirmasi subscription EMAIL adalah operasi terpisah.
+
+Setelah IP staging ditetapkan dan DNS Luna cocok, isi RECAPS_ORIGIN_IP di /etc/recaps-probe.env privat, lalu jalankan recaps-probe.service. Pantau origin.json dan telemetry_stale. Sumber statistik dari Oracle belum dipasang. Jangan meletakkan status privat, inbox atau konfigurasi di web root. Siapkan tunnel Grafana terpisah sebelum menguji webhook nyata.
+
 ## Preview lokal
 
 Gunakan dua terminal PowerShell dari root repo. Siapkan Python 3.11+, uv, Node.js 22 dan npm. Di checkout baru, jalankan baris instalasi sekali. Jika dependensi sudah tersedia, langsung jalankan server. Gunakan profil browser uji dan data sintetis. [Preview](../../apps/api/local_preview.py) mengikat API dan WebSocket ke loopback, menonaktifkan email keluar, Google, Stripe dan LLM eksternal. Gunakan alamat `127.0.0.1` di kedua terminal dan browser agar origin cocok.

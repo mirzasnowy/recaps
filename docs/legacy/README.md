@@ -1,6 +1,6 @@
 # Legacy Recaps
 
-Snapshot serah terima. **Belum produksi.** Domain recaps.id sudah dimiliki menurut pemilik, DNS belum diarahkan. QA terisolasi di Tencent pernah berjalan. Deployment staging lengkap, ARM64, evaluasi ASR/RAG dan integrasi nyata belum terbukti. Oracle Singapore menggantikan rencana Tencent sebagai origin utama. Jalur SSH otomatis lama telah ditutup. Publikasi image ditahan sampai persetujuan.
+**Tahan rilis.** Mulai dari [checklist](checklist.md). Oracle Singapore sudah memiliki jaringan dan bucket privat. A1 gagal dialokasikan karena kapasitas. Tencent Jakarta mengirim alarm uji otomatis melalui OCI Notifications dan menyimpan salinan drill terenkripsi. Evaluasi awal lokal menemukan kegagalan kualitas. Belum ada origin ARM, DNS staging, TLS, atau undangan. Relay Caddy/NATS tetap terpisah.
 
 ## Mulai di laptop
 
