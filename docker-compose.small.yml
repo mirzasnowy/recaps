@@ -14,7 +14,7 @@ services:
     environment:
       RECAPS_DOMAIN: ":8088"
   api:
-    command: uvicorn app.main:app --no-access-log --host 0.0.0.0 --port 8000 --workers 1
+    command: uvicorn app.main:app --no-access-log --host 0.0.0.0 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=172.29.81.2
     environment: *small
   stream:
     environment: *small
@@ -27,6 +27,7 @@ services:
   postgres:
     command: ['postgres', '-c', 'shared_buffers=64MB', '-c', 'work_mem=2MB']
   redis:
-    command: ['redis-server', '--appendonly', 'yes', '--maxmemory', '96mb', '--maxmemory-policy', 'noeviction']
+    environment:
+      REDIS_MEMORY: 96mb
 volumes:
   speech_cache:

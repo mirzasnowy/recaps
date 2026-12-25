@@ -8,6 +8,8 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 		-Server
 	}
 
@@ -15,16 +17,18 @@
 	log {
 		format filter {
 			wrap json
-			request>uri query {
-				replace ticket REDACTED
-				replace token REDACTED
-				replace verify_token REDACTED
-				replace reset_token REDACTED
-				replace code REDACTED
-				replace state REDACTED
-			}
+			request>uri delete
+			request>headers delete
+			request>remote_ip delete
+			request>client_ip delete
+			resp_headers delete
 		}
 	}
+
+	# This origin accepts direct connections. Only Caddy supplies the forwarded peer.
+	request_header -Forwarded
+	request_header -X-Real-IP
+	request_header -X-Forwarded-For
 
 	# /metrics hanya untuk jaringan internal: jangan diteruskan ke publik.
 	handle /metrics {
