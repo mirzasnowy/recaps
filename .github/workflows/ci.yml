@@ -41,6 +41,7 @@ jobs:
       APP_ENV: test
       DATABASE_URL: postgresql+psycopg://recaps:recaps_ci@localhost:5432/recaps
       REDIS_URL: redis://localhost:6379/0
+      RECAPS_TEST_REDIS_URL: redis://localhost:6379/1
       # Fallback lokal untuk tes: tanpa LLM/ASR/embedding/storage asli
       # (docs/adr/004-fallback-lokal-untuk-tes.md).
       ASR_ENGINE: fake

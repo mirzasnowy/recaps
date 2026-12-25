@@ -69,7 +69,7 @@ def test_redis_outage_does_not_create_process_local_production_state(monkeypatch
         state.peek_rate_limit("test")
     with pytest.raises(ApiError):
         state.create_ws_ticket("a", "b")
-    assert state.live_acquire("test", 1, 1) == "server_busy"
+    assert not state.ConnectionLease("live", "test", 1, 1, 90).acquire()
 
 
 def test_frontend_counts_only_known_categories_and_origins(client):

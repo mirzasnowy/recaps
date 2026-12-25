@@ -371,12 +371,16 @@ def create_ws_ticket(
 ):
     from app.services.state import create_ws_ticket as make_ticket
 
-    if not hit_rate_limit(f"rl:ws-ticket:{user.id}:{client_ip(request)}", 30, 60):
+    if not hit_rate_limit(f"rl:ws-ticket:{user.id}", 30, 60) or not hit_rate_limit(
+        f"rl:ws-ticket:ip:{client_ip(request)}", 120, 60
+    ):
         raise rate_limited()
     meeting = get_owned_meeting(db, user.id, payload.meeting_id)
+    if meeting.mode == "private":
+        raise ApiError(409, "private_mode", "Rekaman Mode Privat tetap di perangkat.")
     if meeting.source != "live":
         raise ApiError(409, "invalid_state", "Rapat ini bukan rapat live.")
-    if meeting.status in ("done", "failed"):
+    if meeting.status in ("queued", "done", "failed"):
         raise ApiError(409, "invalid_state", "Rapat sudah selesai.")
     consent = db.scalar(select(Consent.id).where(
         Consent.meeting_id == meeting.id,

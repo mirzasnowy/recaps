@@ -34,7 +34,7 @@ from app.services.asr.base import language_for
 from app.services.asr.engines import get_asr_engine
 from app.services.asr.vad import UtteranceSegmenter
 from app.services.queue import enqueue
-from app.services.state import consume_ws_ticket, live_acquire, live_release
+from app.services.state import ConnectionLease, consume_ws_ticket
 
 configure_logging()
 init_sentry()
@@ -94,6 +94,9 @@ async def ws_live(websocket: WebSocket):
         if user is None or meeting is None or meeting.source != "live":
             await websocket.close(code=4404)
             return
+        if meeting.mode == "private" or meeting.status in ("queued", "done", "failed"):
+            await websocket.close(code=4403)
+            return
         if quota.needs_verification(user):
             await websocket.close(code=4403)
             return
@@ -113,13 +116,6 @@ async def ws_live(websocket: WebSocket):
                 TranscriptSegment.meeting_id == meeting_id
             )
         ).scalar_one()
-
-    busy = live_acquire(str(user_id), plan["live_sessions"], settings.max_live_sessions)
-    if busy:
-        await websocket.send_json({"type": "error", "code": "server_busy"})
-        await websocket.close(code=4429)
-        return
-    live_sessions_active.inc()
 
     segmenter = UtteranceSegmenter()
     segmenter.position_ms = int(last_end_ms)
@@ -200,6 +196,16 @@ async def ws_live(websocket: WebSocket):
         enqueue("app.jobs.finalize_live.finalize_live_meeting", str(meeting_id))
         log.info("live_session_finalized", reason=reason, received_ms=received_ms)
 
+    lease = ConnectionLease(
+        "live", str(user_id), plan["live_sessions"], settings.max_live_sessions,
+        ttl=120, resource=str(meeting_id),
+    )
+    if not lease.acquire():
+        await websocket.send_json({"type": "error", "code": "server_busy"})
+        await websocket.close(code=4429)
+        return
+    live_sessions_active.inc()
+    renew_at = time.monotonic() + 30
     try:
         # Pesan start wajib pertama, maks 5 detik.
         try:
@@ -230,7 +236,12 @@ async def ws_live(websocket: WebSocket):
         await websocket.send_json({"type": "ready"})
 
         while True:
-            timeout = settings.ws_heartbeat_timeout_sec
+            if time.monotonic() >= renew_at:
+                if not lease.acquire(renew=True):
+                    await websocket.close(code=1013)
+                    break
+                renew_at = time.monotonic() + 30
+            timeout = min(settings.ws_heartbeat_timeout_sec, 60)
             try:
                 message = await asyncio.wait_for(websocket.receive(), timeout=timeout)
             except TimeoutError:
@@ -296,10 +307,11 @@ async def ws_live(websocket: WebSocket):
     except Exception:
         log.exception("live_session_error")
     finally:
-        if not finalized and received_ms > 0:
-            try:
+        try:
+            if not finalized and received_ms > 0:
                 await finalize("disconnect")
-            except Exception:
-                log.exception("live_finalize_on_disconnect_failed")
-        live_release(str(user_id))
-        live_sessions_active.dec()
+        except Exception:
+            log.exception("live_finalize_on_disconnect_failed")
+        finally:
+            lease.release()
+            live_sessions_active.dec()
