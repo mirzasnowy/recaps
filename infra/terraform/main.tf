@@ -152,7 +152,7 @@ resource "oci_objectstorage_bucket" "backup" {
 }
 resource "oci_budget_budget" "guard" {
   compartment_id = var.tenancy_id
-  display_name   = "Recaps beta spend warning"
+  display_name   = "recaps-beta-spend-warning"
   amount         = 1
   reset_period   = "MONTHLY"
   target_type    = "COMPARTMENT"
@@ -164,5 +164,5 @@ resource "oci_budget_alert_rule" "actual" {
   threshold      = 1
   threshold_type = "PERCENTAGE"
   recipients     = var.budget_recipient
-  display_name   = "Investigate any spend"
+  display_name   = "recaps-beta-actual-spend"
 }
