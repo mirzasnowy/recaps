@@ -1,7 +1,7 @@
 version: 2
 updates:
   # API Python (uv/pip)
-  - package-ecosystem: pip
+  - package-ecosystem: uv
     directory: /apps/api
     schedule:
       interval: weekly
