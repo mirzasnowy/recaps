@@ -8,6 +8,8 @@ Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/p
 
 Untuk latihan pertama, jalankan [preview lokal](runbook.md#preview-lokal) lalu ikuti [unggahan Cloud](architecture.md#jejak-unggahan-cloud). Tes [Referensi](../../apps/web/tests/preview.spec.mjs) mencakup dokumen melampaui batas. Sebelumnya halaman menampilkan `document_limits` dan pesan sedang diindeks bersamaan. Perbaikan `7a0f35f` mengikuti status daftar dokumen dan menjelaskan cara membagi file.
 
+**Koreksi massal Plus, 26 Desember 2026.** Di Windows dengan SQLite dan FakeASR, Ruff dan tujuh [tes koreksi](../../apps/api/tests/test_corrections.py) lulus. Dua keputusan dalam satu permintaan menaikkan versi dari 0 ke 2. Riwayat, indeks dan ringkasan berubah, waktu segmen tetap. Akun lain menerima 404 dan versi lama 409. Ulangi lewat UI dan dua perangkat di staging.
+
 | Permukaan | Uji terakhir yang diketahui |
 |---|---|
 | API | Di `apps/api`, `.\.venv\Scripts\ruff.exe check . --no-cache` dan `.\.venv\Scripts\python.exe -B -m pytest -o addopts= -q -p no:cacheprovider` lulus. Pada `40a4d48`, 116 tes lokal lulus memakai SQLite dan FakeASR. Satu tes Redis dilewati tanpa RECAPS_TEST_REDIS_URL. Ada peringatan deprekasi TestClient/httpx. |

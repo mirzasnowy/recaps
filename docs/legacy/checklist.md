@@ -48,6 +48,7 @@
 - [ ] Retensi dan penghapusan riwayat serta uji isolasi perangkat nyata, downgrade saat sesi aktif di staging.
 - [ ] Deteksi confidence rendah, kejanggalan semantik, konteks sekitar dan glossary per pengguna. Usulan JSON tervalidasi berisi segmen, waktu, sebelum/sesudah, alasan, keyakinan dan sumber. Tolak fabrikasi. Tanpa persetujuan spesifik tidak ada pengiriman eksternal. BYOK mengikuti pilihan dan biaya pengguna.
 - [x] Review glosarium, diff, terima/tolak/edit dan konfirmasi massal untuk ejaan teknis berkeyakinan tinggi. Nama, angka dan tanggal ditinjau satu per satu. Tidak ada perubahan resmi sebelum konfirmasi. Uji API lokal untuk keputusan individual dan penolakan massal berisiko.
+- [x] [Regresi API lokal](../../apps/api/tests/test_corrections.py) untuk dua usulan teknis Plus sekaligus, versi, indeks, waktu dan isolasi akun.
 - [ ] Uji penerimaan massal sukses dari UI sampai DB staging dan konflik antarperangkat.
 - [ ] Setelah konfirmasi buat versi baru, indeks ulang, proses ringkasan dan tugas, label versi Q&A, jaga timestamp. Uji lintas akun, konflik, angka, tanggal, nama, istilah, konteks lemah dan privasi.
 - [x] `e9de4ef` mengukur WER dan usulan salah pada tujuh kasus teks sintetis. Keputusan simulasi tidak mengukur perilaku pengguna.
