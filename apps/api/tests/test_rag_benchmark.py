@@ -242,12 +242,11 @@ def test_measured_local_rag(user_a):
                 latency = (time.perf_counter() - start) * 1000
                 answer = "".join(data["t"] for event, data in events if event == "token")
                 cites, predicted = [], []
-                for citation in dict(events)["citations"]["items"]:
-                    quote = next(
-                        p.split("” [")[0].lstrip("“")
-                        for p in answer.split("\n\n")
-                        if p.endswith("[" + citation["ref"] + "]")
-                    )
+                for pos, citation in enumerate(dict(events)["citations"]["items"]):
+                    # A multi-part question can return two distinct quotes with one block ref.
+                    paragraph = answer.split("\n\n")[pos]
+                    assert paragraph.endswith("[" + citation["ref"] + "]")
+                    quote = paragraph.split("” [")[0].lstrip("“")
                     cites.append(dict(citation, text=quote))
                     if quote == docs[-1]:
                         predicted.append(
@@ -273,6 +272,13 @@ def test_measured_local_rag(user_a):
                     output_tokens=0,
                     retrieved=[dict(b.citation, text=b.source) for b in blocks],
                 )
+    for key, query in gold.items():
+        values = metrics.score(query, results[key])
+        if (not values["outcome_accuracy"] or values.get("claim_recall", 1) != 1
+                or values["citations_total"] != values["citations_valid"]):
+            print("LOCAL_GAP", key, query["question_type"],
+                  results[key]["outcome"], values["citations_valid"], values["citations_total"],
+                  [c.get("kind") for c in results[key]["claims"]])
     report = metrics.evaluate(gold, results)
     print("LOCAL_METRICS", json.dumps({k: v for k, v in report.items() if not isinstance(v, dict)}))
     print(
@@ -298,6 +304,27 @@ def test_measured_local_rag(user_a):
     )
     print("LOCAL_CI", report["ci95"]["hit@3"])
     assert not report["missing_challenges"] and report["n"] == 42 and report["failure_rate"] == 0
-    assert report["recall@6"] >= 0.6
-    assert report["claim_recall"] >= 0.5
+    assert report["recall@6"] >= 0.85
+    assert report["refusal_accuracy"] >= 0.9
+    assert report["false_refusal_rate"] <= 0.1
+    assert report["citation_validity"] >= 0.9
+    assert report["claim_recall"] >= 0.85
     assert report["citation_support"] is None
+    assert report["citation_claim_support"] >= 0.9
+
+
+def test_quote_must_carry_claim_and_match_actual_answer():
+    ref = dict(document_id="terms", text="The cap is twenty dollars.")
+    gold = dict(answerable=True, gold_refs=[ref],
+                claims=[dict(kind="number", value="twenty", evidence=[0])])
+    response = dict(outcome="answered", answer="“The cap is twenty dollars.” [K1]",
+                    citations=[ref], claims=[
+                        dict(kind="number", value="twenty", citation_indexes=[0])])
+    assert metrics.score(gold, response)["citations_grounded"] == 1
+    for wrong in (
+        dict(response, answer="The cap is not twenty dollars."),
+        dict(response, citations=[dict(ref, document_id="similar")]),
+        dict(response, citations=[dict(ref, supported=False)]),
+        dict(response, citations=[dict(ref, text="The cap was twenty dollars.")]),
+    ):
+        assert metrics.score(gold, wrong)["citations_grounded"] == 0

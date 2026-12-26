@@ -20,7 +20,7 @@ from app.services import prices, quota
 from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
 from app.services.llm.base import LlmUnavailable
-from app.services.llm.extractive import _keywords
+from app.services.llm.extractive import evidence_terms
 from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
 from app.services.retrieval import search_documents, search_live_history, search_transcript
 from app.services.summary import estimate_tokens
@@ -200,6 +200,15 @@ def build_context(
 
     # Ambang penolakan untuk fallback ekstraktif: bukti terlalu lemah = menolak.
     is_extractive = llm_model_name("qa") == "extractive-fallback"
+    if is_extractive and candidates:
+        # Compare the best sentence, not the length or filename of its parent chunk.
+        keywords = evidence_terms(question)
+        if len(keywords) >= 2:
+            for block in candidates:
+                overlap = max((len(evidence_terms(part) & keywords)
+                               for part in re.split(r"(?<=[.!?])\s+|\n+", block.source)), default=0)
+                if overlap >= 2:
+                    block.score += 0.1 * overlap / len(keywords)
     if (
         is_extractive and candidates and not blocks
         and max(c.score for c in candidates) < get_settings().retrieval_min_score
@@ -241,16 +250,18 @@ def supported_response(question: str, draft: str, blocks: list[ContextBlock]) ->
     """The model selects refs. Only original, complete sentences may reach the client."""
     if REFUSAL.casefold() in draft.casefold():
         return REFUSAL, []
-    terms = _keywords(question)
-    if any(p in question.casefold() for p in ("jawab apa", "sebaiknya", "should i say")):
-        terms |= _keywords(" ".join(b.source for b in blocks if b.kind == "live")[-720:])
+    questions = [part.strip() for part in question.split("?") if part.strip()][:3] or [question]
+    terms = [evidence_terms(part) for part in questions]
+    advice = any(p in question.casefold() for p in ("jawab apa", "sebaiknya", "should i say"))
+    if advice:
+        terms[0] |= evidence_terms(" ".join(b.source for b in blocks if b.kind == "live")[-720:])
     by_ref = {b.ref: b for b in blocks}
     candidates = []
     # Do not infer dates, changes, or versions from topical similarity alone.
-    qualifiers = terms & {
+    qualifiers = {
         "yesterday", "today", "tomorrow", "kemarin", "besok", "tadi",
         "doubled", "increased", "decreased", "naik", "turun", "versi", "version",
-        "disetujui", "approved", "rejected", "ditolak", "final", "akhir",
+        "approve", "setuju", "rejected", "ditolak", "final", "akhir",
     }
     for ref in dict.fromkeys(parse_citations(draft)):
         block = by_ref.get(ref)
@@ -260,19 +271,37 @@ def supported_response(question: str, draft: str, blocks: list[ContextBlock]) ->
         if _CITATION_RE.search(block.source):
             continue
         sentences = re.split(r"(?<=[.!?])\s+|\n+", block.source.strip())
-        ranked = [(len(_keywords(s) & terms), s) for s in sentences if 0 < len(s) <= 480]
-        best = max(ranked, default=(0, ""), key=lambda pair: pair[0])
-        if not best[0] or not qualifiers <= _keywords(best[1]):
-            continue
-        candidates.append((best[0], best[1], block))
+        for sentence in sentences:
+            if not 0 < len(sentence) <= 480:
+                continue
+            words = evidence_terms(sentence)
+            for index, keywords in enumerate(terms):
+                common = keywords & words
+                if not common or not (qualifiers & keywords) <= words:
+                    continue
+                # A named actor and the requested action must occur together.
+                named = {w.casefold() for w in re.findall(r"\b[A-Z][a-z]+\b", questions[index])
+                         if w.casefold() in keywords}
+                if {"setuju", "approve"} & keywords and (
+                        len(common) < min(3, len(keywords)) or not named <= words):
+                    continue
+                score = (len(common), len(common) / max(len(words), 1))
+                candidates.append((score, index, sentence, block))
     quotes, citations, seen = [], [], set()
-    # Keep independent evidence channels (live speech, transcript and documents).
-    strongest = {}
-    for score, _, block in candidates:
-        strongest[block.kind] = max(strongest.get(block.kind, 0), score)
-    for score, quote, block in candidates:
-        if score < strongest[block.kind] or quote.casefold() in seen:
+    # For advice keep independent live and policy evidence. Otherwise prefer
+    # the strongest sentence per clause across documents and transcripts.
+    occupied = set()
+    ranked = sorted(candidates, key=lambda row: row[0], reverse=True)
+    if advice:
+        # Policy evidence first, then current speech, regardless of word count.
+        ranked.sort(key=lambda row: row[3].kind != "document")
+    else:
+        ranked.sort(key=lambda row: row[1])
+    for _, index, quote, block in ranked:
+        slot = (index, block.kind if advice else "all")
+        if slot in occupied or quote.casefold() in seen:
             continue
+        occupied.add(slot)
         seen.add(quote.casefold())
         ref = block.ref
         citation = dict(block.citation)
@@ -385,5 +414,8 @@ def ask_stream(
 
     if error_code is None:
         yield "citations", {"items": citations}
-        yield "done", {"qa_id": qa_log.id, "timings_ms": timings,
-                       "outcome": "answered" if citations else "refusal"}
+        clauses = [part for part in question.split("?") if part.strip()]
+        outcome = "answered" if citations else "refusal"
+        if citations and len(clauses) > len(citations):
+            outcome = "partial"
+        yield "done", {"qa_id": qa_log.id, "timings_ms": timings, "outcome": outcome}

@@ -60,6 +60,20 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_RE.findall(text) if len(s.strip()) > 15]
 
 
+# Conservative morphological equivalents for evidence matching in ID/EN.
+_FORMS = {
+    "pengirim": "kirim", "mengirim": "kirim", "dikirim": "kirim",
+    "pengiriman": "kirim", "mengirimkan": "kirim",
+    "keputusan": "putus", "memutuskan": "putus", "diputuskan": "putus",
+    "menyetujui": "setuju", "disetujui": "setuju", "persetujuan": "setuju",
+    "approved": "approve", "approval": "approve", "sent": "send",
+}
+
+
+def evidence_terms(text: str) -> set[str]:
+    return {_FORMS.get(word, word) for word in _keywords(text)}
+
+
 def _keywords(text: str) -> set[str]:
     return {w for w in _WORD_RE.findall(text.lower()) if w not in _STOPWORDS and len(w) > 2}
 
@@ -143,11 +157,11 @@ class ExtractiveLlmClient:
         blocks = _parse_blocks(context)
         if not blocks:
             return REFUSAL
-        q_words = _keywords(question)
+        q_words = evidence_terms(question)
         candidates: list[tuple[int, str, str]] = []
         for ref, block_text in blocks:
             for sentence in split_sentences(block_text) or [block_text]:
-                overlap = len(q_words & _keywords(sentence))
+                overlap = len(q_words & evidence_terms(sentence))
                 candidates.append((overlap, ref, sentence.strip()))
         candidates.sort(key=lambda x: x[0], reverse=True)
         is_suggestion = any(

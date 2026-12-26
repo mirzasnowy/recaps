@@ -143,8 +143,11 @@ def score(q, r):
     predicted = r.get("claims", [])
     if outcome in ("answered", "partial"):
         m["claim_annotation_rate"] = int(bool(predicted))
+    if "claims" in q and "claims" in r:
+        m["citations_with_claims"] = len(cites)
+        m["citations_grounded"] = 0
     if gold or predicted:
-        correct, covered = set(), set()
+        correct, covered, grounded = set(), set(), set()
         for pos, claim in enumerate(predicted):
             if claim["kind"] not in KINDS or not norm(claim["value"]):
                 raise ValueError("Invalid claim")
@@ -175,9 +178,21 @@ def score(q, r):
                     and re.search(literal, norm(r.get("answer") or ""))
                     and any(re.search(literal, norm(s)) for s in quoted)
                 ):
+                    # Strict extractive support. A paraphrase or isolated shared
+                    # value cannot prove the entire quoted assertion was returned.
+                    rendered = norm(r.get("answer") or "")
+                    for i in indexes:
+                        quote = norm(cites[i].get("text") or cites[i].get("quote") or "")
+                        if (quote and required & rel[i] and cites[i].get("supported") is not False
+                                and re.search(literal, quote)
+                                and any(norm(part) == quote for part in re.findall(
+                                    r"“([^”]+)”", rendered))):
+                            grounded.add(i)
                     correct.add(pos)
                     covered.add(j)
                     break
+        if "citations_with_claims" in m:
+            m["citations_grounded"] = len(grounded)
         m["claims_supported"] = len(correct)
         m["claims_total"] = len(predicted)
         m["claim_recall"] = len(covered) / len(gold) if gold else None
@@ -232,6 +247,7 @@ def aggregate(rows, intervals=False):
     for name, num, den in (
         ("citation_validity", "citations_valid", "citations_total"),
         ("citation_support", "citations_supported", "citations_reviewed"),
+        ("citation_claim_support", "citations_grounded", "citations_with_claims"),
     ):
         out[name] = out[num] / out[den] if out.get(den) else None
     out["claim_support_micro"] = (
