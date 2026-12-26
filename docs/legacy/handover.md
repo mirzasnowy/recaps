@@ -1,5 +1,39 @@
 # Serah terima
 
+## Rekonsiliasi 27 Desember 2026
+
+**Staging #22 masih 2/7.** Pemeriksaan OCI sekitar 00.38 WIB menemukan satu E5 Flex aktif di Singapore, 2 OCPU, RAM 12 GB, boot 80 GB dan nol volume blok tambahan. SSH dari operator mengalami timeout. Sumber 14 permintaan operator di audit OCI belum cocok dengan aturan tunggal SSH /32. Dua daftar host lokal belum mengenali VM. Verifikasi identitas lewat OCI sebelum login. Satu sesi privat memerlukan pembatasan SSH ke IP operator, tunnel, data uji terisolasi, penghentian stack dan pemulihan aturan. Cek catatan izin terbaru sebelum bertindak.
+
+Pemakaian Desember yang telah dilaporkan mencapai 12,8825 OCPU-jam dan 77,2956 GB-jam. COST mencatat Compute SGD 0,747699258944, Block Storage dan Object Storage SGD 0. CREDIT harian, bulanan dan ALLCREDIT bulanan kosong. API langganan dan ledger masing-masing mengembalikan 401 dan 404. Saldo promosi belum diketahui. Kedua bucket privat memakai versioning. Metadata state menunjukkan 51 versi, 207.547 byte, dua objek aktif. Backup memuat satu versi 2.513 byte. Isi belum diuji ulang. Trial aktif sampai 24 Januari 2027 pukul 06.59.59 WIB. Targetkan migrasi dan pemulihan sebelum tenggat E5 dan boot pada 20 Januari pukul 12.00 WIB. Penghapusan memerlukan izin.
+
+[PR #43](https://github.com/mirzasnowy/recaps/pull/43) berbasis #41 `1e39eea`. [CI sebelumnya](https://github.com/mirzasnowy/recaps/actions/runs/51961865487) pada `eb82053` lulus 6/6 dengan 19/41. Revisi ini mencatat 20/41 dari bukti latihan privat B07. Lihat [hasil untuk head terbaru](https://github.com/mirzasnowy/recaps/pull/43/checks). #21 `efdcefa` tetap 18/41 dengan 9/9. #42 `53d201a` tetap 20/42 dengan 6/6. Semua hitungan terikat pada berkas dan SHA masing-masing. [Workflow #44](https://github.com/mirzasnowy/recaps/pull/44) `ae6e454` berbasis main `5d16445`, 7/7. Main belum memiliki checklist. Penghapusan branch otomatis dan CD main menahan merge. Gunakan panduan serta pemeriksa baca-saja dari #44.
+
+### Latihan rollback terbatas
+
+[PR #35](https://github.com/mirzasnowy/recaps/pull/35) `4e3d8f1`, CI 6/6, memuat [bukti #33](https://github.com/mirzasnowy/recaps/blob/4e3d8f14328835a38b93307687acd87250ff3627/docs/legacy/handover.md#latihan-rollback-b07-di-e5-26-desember-2026). API, stream dan worker E5 berpindah dari `45c9f0e` ke `a2e018b` lalu kembali. Checksum arsip cocok, backup sebelum migrasi pulih ke DB terpisah dan penanda skema berbeda pada salinan menghentikan rollback dengan kode 5. Setelah gangguan Redis, readiness 503 pulih ke 200. Skema sumber tetap 0007. Web memakai image awal. Empat detik terukur untuk satu pemulihan terbatas.
+
+Perbandingan Git dari `45c9f0e` ke `eb82053` menunjukkan API, web, skrip backup, restore dan pemeriksaan rollback identik. Ketiga skrip juga identik pada `a2e018b`. Penguncian, migrasi yang mengubah skema, rollback web dan objek, serta pemulihan terjadwal luar host tetap perlu dibuktikan di staging.
+
+### Pemetaan draf lokal
+
+Nomor berikut mengikuti urutan baris tugas pada 27 Desember. Draf root 29/51 memisahkan bukti parsial dari syarat akhir. Dua index lama di `45c9f0e` memuat 25 dan 12 perubahan gabungan. Pertahankan keduanya beserta terjemahan dan rancangan operasi lokal. Verifikasi isi aplikasi pada masing-masing PR sebelum integrasi.
+
+| Baris draf | Baris #43 | Dasar keputusan |
+| --- | --- | --- |
+| 1–8, 11, 14 | 1–8, 10, 12 | Status sama, termasuk pemeriksaan #21 yang berlaku untuk `efdcefa`. |
+| 9–10 | 9 | Latihan #35 terverifikasi. Syarat operasi lanjutan tercatat di B07 dan baris 23. |
+| 12–13 | 11 | Build ARM64 lulus. Digest dan beban worker bersama stream di origin masih terbuka. |
+| 15–19, 20 | 13–17, 18–19 | Bukti dasar sama. Satu butir A1 lokal merangkum pembuatan resource dan kegagalan alokasi. |
+| 21–25, 26 | 20, 21 | Inventaris dan percobaan privat #23–26 belum membuktikan operasi permanen, migrasi, TLS atau seluruh alur. |
+| 27–35 | 22–30 | Status sama. Pemulihan sintetis dan pesan TEST terbatas pada latihan masing-masing. |
+| 36–37 | 5, 31 | Regresi RAG mengulang cakupan B10. Pengukuran ARM #32 dan #39 sintetis. Validasi independen dengan peserta tetap terbuka. |
+| 38–42 | 31–35 | Status sama. Retensi, perangkat fisik dan confidence masih memerlukan bukti. |
+| 43–45 | 33, 36 | #27 memeriksa API. #36 `016b3b4` memeriksa Edge dan PostgreSQL pada dua sesi dengan audio sintetis. Konflik dua perangkat belum diuji. |
+| 46–47 | 37 | #30 dan #42 membuktikan revisi sitasi dan konfirmasi lokal pada cabang masing-masing. Kode API dan web berbeda di #43. |
+| 48–51 | 38–41 | Hasil teks sintetis tetap terbatas. Evaluasi pengguna, observability lanjutan dan pilot menunggu bukti atau izin. |
+
+Kluster 5, 7, 9, 12–14 dan 16 memperoleh bukti atau batas baru. Kluster 1–4, 6, 8, 10–11 dan 15 belum diuji ulang. Prioritas berikutnya adalah satu alur privat [#22](https://github.com/mirzasnowy/recaps/issues/22) dari login tertutup hingga penghapusan data uji. Untuk kualitas, [#37](https://github.com/mirzasnowy/recaps/issues/37) masih memerlukan percakapan campuran manusia dan pengukuran ARM.
+
 ## Audit 26 Desember 2026
 
 **Progres 26 Desember 2026.** [#21](https://github.com/mirzasnowy/recaps/pull/21) `efdcefa` masih 18/41. Cabang dokumentasi ini berbasis [#41](https://github.com/mirzasnowy/recaps/pull/41) `1e39eea` dan mencatat pemeriksaan #21 sehingga menjadi 19/41. [#42](https://github.com/mirzasnowy/recaps/pull/42) `53d201a` berbasis #30 mencatat koreksi Plus sehingga menjadi 20/42. [CI #42](https://github.com/mirzasnowy/recaps/pull/42/checks). Draf root berisi kedua bukti dan berubah dari 27/51 menjadi 29/51. Perbedaan jumlah berasal dari rincian bukti lokal. Semua angka berlaku untuk revisi masing-masing.
@@ -20,7 +54,7 @@
 | [#39](https://github.com/mirzasnowy/recaps/pull/39) | `c791cbc` | #32 | Evaluasi Small ARM | 6/6 | 19/42 |
 | [#40](https://github.com/mirzasnowy/recaps/pull/40) | `78e8887` | #39 | Deteksi bahasa opsional | [6/6](https://github.com/mirzasnowy/recaps/actions/runs/51958203104) | 19/42 |
 
-**Cara membaca progres.** Hitung tugas selesai dibagi semua baris tugas di `docs/legacy/checklist.md` pada SHA yang sama. [#21](https://github.com/mirzasnowy/recaps/blob/efdcefa1cab75d108a9faccd189422293321fca5/docs/legacy/checklist.md) berisi 18/41. [#39](https://github.com/mirzasnowy/recaps/blob/c791cbc966aaa517725fb6884015429f7db30ae3/docs/legacy/checklist.md) berisi 19/42 karena mencentang pengukuran Base yang terbuka di #32. #40 mewarisi hitungan itu. #27, #30, #35 dan #36 masing-masing menambahkan bukti berbeda. Halaman persis yang dilihat pengguna **belum terverifikasi**. Draf lokal 27/51 memisahkan lebih banyak bukti uji dari syarat rilis. Jangan jumlahkan antarcabang. [Issue #22](https://github.com/mirzasnowy/recaps/issues/22) memiliki daftar staging sendiri (2/7).
+**Cara membaca progres.** Hitung tugas selesai dibagi semua baris tugas di `docs/legacy/checklist.md` pada SHA yang sama. [#21](https://github.com/mirzasnowy/recaps/blob/efdcefa1cab75d108a9faccd189422293321fca5/docs/legacy/checklist.md) berisi 18/41. [#39](https://github.com/mirzasnowy/recaps/blob/c791cbc966aaa517725fb6884015429f7db30ae3/docs/legacy/checklist.md) berisi 19/42 karena mencentang pengukuran Base yang terbuka di #32. #40 mewarisi hitungan itu. #27, #30, #35 dan #36 masing-masing menambahkan bukti berbeda. Jangan jumlahkan antarcabang. [Issue #22](https://github.com/mirzasnowy/recaps/issues/22) memiliki daftar staging sendiri (2/7).
 
 **Periksa lagi setiap kali head berubah.** Buka [PR aktif](https://github.com/mirzasnowy/recaps/pulls) atau jalankan `gh pr list --limit 100 --json number,baseRefName,headRefName,headRefOid,mergeStateStatus` dan `gh pr checks NOMOR`. Setelah fetch, periksa `git merge-base --is-ancestor origin/BASE HEAD_SHA` untuk setiap pasangan. Kode keluar 0 membuktikan cabang sudah memuat basis. Tiga pembaruan Dependabot tetap gagal meski sudah sinkron. Docker #5 tidak menemukan paket ONNX Runtime untuk Python 3.15. Web #14 melaporkan TS2882 pada impor globals.css dan #16 konflik dependensi ESLint. Docker #14 dan #16 juga gagal. Tinjau setiap upgrade terpisah.
 
