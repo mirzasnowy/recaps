@@ -25,7 +25,7 @@ for attempt in {1..40}; do
   if docker exec db pg_isready -h 127.0.0.1 -U recaps -d recaps; then break; fi
   sleep 1
 done
-envs=(--network arm-smoke -e APP_ENV=dev -e QUEUE_MODE=rq
+envs=(--network arm-smoke -e APP_ENV=dev -e S3_ENDPOINT=local -e QUEUE_MODE=rq
   -e DATABASE_URL=postgresql+psycopg://recaps:ci_only@db/recaps
   -e REDIS_URL=redis://:ci_only@cache:6379/0)
 docker run --rm "${envs[@]}" "$api" alembic upgrade head
@@ -33,6 +33,7 @@ docker run -d --name api "${envs[@]}" "$api"
 docker run -d --name stream "${envs[@]}" "$api" uvicorn app.stream:app --host 0.0.0.0 --port 8001
 docker run -d --name web --network arm-smoke "$web"
 for url in http://api:8000/healthz http://api:8000/readyz http://stream:8001/healthz http://web:3000/; do
+  echo "Probing $url"
   docker exec api curl --silent --show-error --fail --retry 12 --retry-delay 2 --retry-connrefused \
     --max-time 12 --output /dev/null --write-out '%{http_code}\n' "$url"
 done
