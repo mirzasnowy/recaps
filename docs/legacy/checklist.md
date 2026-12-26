@@ -50,7 +50,7 @@
 - [x] Review glosarium, diff, terima/tolak/edit dan konfirmasi massal untuk ejaan teknis berkeyakinan tinggi. Nama, angka dan tanggal ditinjau satu per satu. Tidak ada perubahan resmi sebelum konfirmasi. Uji API lokal untuk keputusan individual dan penolakan massal berisiko.
 - [ ] Uji penerimaan massal sukses dari UI sampai DB staging dan konflik antarperangkat.
 - [x] [Sitasi Q&A pascarapat](../../apps/api/tests/test_ask_kb.py) mempertahankan versi saat pencarian walau ada koreksi di tengah jawaban. Label diuji di Edge.
-- [ ] Setelah konfirmasi buat versi baru, indeks ulang, proses ringkasan dan tugas, label versi Q&A, jaga timestamp. Uji lintas akun, konflik, angka, tanggal, nama, istilah, konteks lemah dan privasi.
+- [x] Setelah konfirmasi buat versi baru, indeks ulang, proses ringkasan dan tugas, label versi Q&A, jaga timestamp. Uji lintas akun, konflik, angka, tanggal, nama, istilah, konteks lemah dan privasi. [Bukti lokal pada enam rekaman](handover.md#konfirmasi-plus-dengan-rekaman-manusia).
 - [x] `e9de4ef` mengukur WER dan usulan salah pada tujuh kasus teks sintetis. Keputusan simulasi tidak mengukur perilaku pengguna.
 - [ ] Ukur WER pada keluaran ASR nyata dan penerimaan oleh pengguna berizin, per kategori dan model.
 

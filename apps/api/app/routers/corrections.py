@@ -2,6 +2,7 @@
 
 import re
 import uuid
+from bisect import bisect_right
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -175,11 +176,26 @@ def reindex(db, meeting):
     rebuild_chunks_from_segments(db, meeting)
     summary = db.get(Summary, meeting.id)
     if summary:
-        text = " ".join(db.scalars(select(TranscriptSegment.text).where(
-            TranscriptSegment.meeting_id == meeting.id).order_by(TranscriptSegment.idx)))
+        segments = db.execute(select(TranscriptSegment.text, TranscriptSegment.start_ms).where(
+            TranscriptSegment.meeting_id == meeting.id).order_by(TranscriptSegment.idx)).all()
+        text = " ".join(row.text for row in segments)
+        starts = []
+        offset = 0
+        for row in segments:
+            starts.append(offset)
+            offset += len(row.text) + 1
         prior = {t["task"]: t for t in summary.action_items}
         summary.summary_md = summarize_text(text)
-        summary.action_items = [prior.get(t["task"], t) for t in extract_action_items(text)]
+        tasks = []
+        for item in extract_action_items(text):
+            task = item["task"]
+            # A sentence can span several segments. Keep metadata for unchanged tasks.
+            item = dict(prior.get(task, item))
+            pos = text.find(task)
+            if pos >= 0:
+                item["ref_start_ms"] = segments[bisect_right(starts, pos) - 1].start_ms
+            tasks.append(item)
+        summary.action_items = tasks
         summary.model = "extractive-fallback"
         summary.prompt_version = "revision-local-v1"
 
