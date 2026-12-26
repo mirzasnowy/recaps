@@ -42,6 +42,7 @@ class Settings(BaseSettings):
 
     asr_engine: str = "faster_whisper"  # faster_whisper | sherpa | fake
     asr_model: str = "small"
+    asr_mixed_detection: bool = False
     asr_cpu_threads: int = Field(default=0, ge=0, le=64)
     sherpa_model_dir: str = ""
     silero_vad_model: str = ""

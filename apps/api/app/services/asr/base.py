@@ -22,6 +22,8 @@ class AsrEngine(Protocol):
     def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]: ...
 
 
-def language_for(meeting_language: str) -> str | None:
-    """auto -> None (deteksi sendiri), mixed -> id (hipotesis brief 9.3)."""
+def language_for(meeting_language: str, *, detect_mixed: bool = False) -> str | None:
+    """Live dan unggahan tanpa deteksi tetap memakai ID untuk mode mixed."""
+    if meeting_language == "mixed" and detect_mixed:
+        return "mixed"
     return {"auto": None, "id": "id", "en": "en", "mixed": "id"}.get(meeting_language)
