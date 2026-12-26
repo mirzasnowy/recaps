@@ -83,6 +83,54 @@ def test_review_keeps_source_and_timing(user_a, decision):
         assert expected in db.query(TranscriptChunk).one().text
 
 
+def test_plus_accepts_two_technical_corrections_together(user_a, user_b):
+    client, account = user_a
+    other, second = user_b
+    plan(account, "plus")
+    plan(second, "plus")
+    mid, _ = upload_meeting(client)
+    path = f"/api/v1/meetings/{mid}"
+    before = client.get(path + "/transcript").json()
+    terms = {0: ("sprint planning", "Sprint Planning"), 3: ("latency", "Latency")}
+    for heard, preferred in terms.values():
+        assert client.post("/api/v1/glossary", json={
+            "heard": heard, "preferred": preferred, "kind": "technical",
+        }).status_code == 201
+
+    assert client.post(path + "/corrections").json()["created"] == 2
+    review = client.get(path + "/corrections").json()
+    assert review["version"] == before["version"] == 0
+    assert {item["idx"] for item in review["items"]} == terms.keys()
+    assert all(item["confidence"] >= 90 and item["state"] == "pending" for item in review["items"])
+    body = {"ids": [item["id"] for item in review["items"]], "decision": "accept", "version": 0}
+    url = path + "/corrections/review"
+    assert other.post(url, json=body).status_code == 404
+    assert client.post(url, json={**body, "version": 1}).status_code == 409
+    assert client.get(path + "/transcript").json() == before
+    assert client.post(url, json=body).json()["version"] == 2
+    assert client.post(url, json=body).status_code == 409
+
+    current = client.get(path + "/transcript").json()
+    history = client.get(path + "/corrections").json()
+    summary = client.get(path + "/summary").json()
+    assert current["version"] == history["version"] == summary["version"] == 2
+    expected = before["segments"].copy()
+    for idx, (heard, preferred) in terms.items():
+        text = expected[idx]["text"].replace(heard, preferred)
+        assert preferred in summary["summary_md"]
+        expected[idx] = {**expected[idx], "text": text, "edited": True}
+    assert current["segments"] == expected  # Includes both timestamps and untouched segments.
+    assert {item["id"] for item in history["items"]} == set(body["ids"])
+    for item in history["items"]:
+        assert item["state"] == "accepted"
+        assert item["before"] == before["segments"][item["idx"]]["text"]
+        assert item["confirmed"] == expected[item["idx"]]["text"]
+    with SessionLocal() as db:
+        chunk = db.query(TranscriptChunk).filter_by(meeting_id=uuid.UUID(mid)).one()
+        assert chunk.user_id == uuid.UUID(account["id"])
+        assert chunk.text == " ".join(segment["text"] for segment in expected)
+
+
 def test_retention_expires_only_related_changes_and_answers(user_a):
     from datetime import UTC, datetime, timedelta
 
