@@ -1,6 +1,6 @@
 # Oracle dan Terraform
 
-**Apply terbatas berjalan sebagian pada 26 Desember 2026 WIB.** Target Always Free `ap-singapore-1` A1 Flex 2 OCPU, 12 GB, boot 100 GB Ubuntu 24.04 ARM, 10 VPU/GB. Tidak ada PAYG atau eksperimen kredit. Kredit hanya dengan izin, tanggal hapus dan scope sendiri. Periksa [alokasi resmi](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) setiap retry. Jangan menganggap kuota membuktikan kapasitas.
+**Apply terbatas berjalan sebagian pada 26 Desember 2026 WIB.** Target Always Free `ap-singapore-1` A1 Flex 2 OCPU, 12 GB, boot 100 GB Ubuntu 24.04 ARM, 10 VPU/GB. Catatan A1 di bawah terpisah dari [trial E5](handover.md#batas-staging). PAYG ditahan. Kredit hanya dengan izin, tanggal hapus dan scope sendiri. Periksa [alokasi resmi](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) setiap retry. Jangan menganggap kuota membuktikan kapasitas.
 
 ## Pemeriksaan tanpa mutasi
 
@@ -51,7 +51,7 @@ terraform -chdir=infra/terraform show -no-color recaps.plan
 
 Plan harus menunjukkan compartment, VCN, internet gateway, route table, public subnet tanpa port ingress tak perlu, NSG TCP 22 hanya CIDR operator, TCP 80/443 tertutup sampai perubahan terpisah disetujui, VM A1 Flex Ubuntu ARM LTS non-Marketplace dan boot 100 GB, IP publik, bucket backup privat dan budget/alert bila didukung. Tidak ada LB, NAT berbayar, kapasitas Storage/Compute melebihi kuota, subscription/Marketplace berbayar, aturan publik DB/Redis, aturan default subnet yang memperlebar NSG, atau delete resource yang ada. Terraform plan dan budget bukan jaminan gratis; bandingkan total tenancy, harga dan Billing. Budget adalah alert, bukan proteksi hard stop.
 
-**Periksa scope sebelum apply.** Izin saat ini hanya mencakup retry A1 gratis yang identik. Bila ada perubahan lain, minta keputusan. Setelah verifikasi, `terraform -chdir=infra/terraform apply recaps.plan`. Destroy hanya dengan izin eksplisit setelah snapshot, periksa `terraform plan -destroy -out=destroy.plan` dan konfirmasi resource/namespace, lalu apply plan destroy tersebut. VM dan bucket memakai prevent_destroy sehingga rencana destroy akan ditolak selama perlindungan aktif. Jangan melonggarkannya tanpa tinjauan khusus. Bucket state di luar scope destroy workload. Jangan commit state/vars/plan. Kapasitas A1 penuh: retry terjadwal dengan jeda wajar di home region dan pertimbangkan AD lain di region yang sama jika tersedia. Jangan upgrade PAYG atau mengganti shape tanpa keputusan pemilik. Eksperimen trial diberi tag, compartment/state terpisah dan tanggal hapus. Hapus compute+boot/disk, IP, bucket/versioned objects dan dependensi eksperimen sebelum trial habis dengan izin. Cek ulang Billing dan inventaris setelah selesai.
+**Izin lama tidak berlaku.** Retry A1 dihentikan. Jangan jalankan apply atau destroy, mengaktifkan scheduler, menambah VM, mengganti shape atau upgrade PAYG. Minta keputusan baru setelah memeriksa biaya, inventaris dan pemulihan. Pertahankan prevent_destroy. Bucket state terpisah dari workload.
 
 ## Setelah peluncuran
 

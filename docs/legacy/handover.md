@@ -1,5 +1,51 @@
 # Serah terima
 
+## Audit 26 Desember 2026
+
+**Tahan beta dan rilis.** [#21](https://github.com/mirzasnowy/recaps/pull/21) `efdcefa` OPEN, CLEAN, [CI](https://github.com/mirzasnowy/recaps/actions/runs/51957082264) dan [CodeQL](https://github.com/mirzasnowy/recaps/actions/runs/51957082136) 9/9 lulus. Cabang ini sudah memuat `main` di `5d16445`. Selisih terhadap head lama `45c9f0e` hanya dua baris README. Semua PR produk di bawah masih terbuka dan memuat basisnya. CI berlaku per SHA. Belum ada hasil untuk satu kandidat gabungan.
+
+| PR | Head | Basis | Lingkup | CI | Checklist di head |
+|---|---|---|---|---|---|
+| [#23](https://github.com/mirzasnowy/recaps/pull/23) | `046b45d` | #21 | ONNX | 6/6 | 18/41 |
+| [#24](https://github.com/mirzasnowy/recaps/pull/24) | `6326eec` | #21 | Readiness | 6/6 | 18/41 |
+| [#25](https://github.com/mirzasnowy/recaps/pull/25) | `262ddcb` | #21 | Pendaftaran | 6/6 | 18/41 |
+| [#26](https://github.com/mirzasnowy/recaps/pull/26) | `78c8d6d` | #21 | Mount privat | 6/6 | 18/41 |
+| [#27](https://github.com/mirzasnowy/recaps/pull/27) | `82ad6e0` | #21 | Dua koreksi Plus | 6/6 | 19/42 |
+| [#30](https://github.com/mirzasnowy/recaps/pull/30) | `992913a` | #21 | Versi sitasi | 6/6 | 19/42 |
+| [#32](https://github.com/mirzasnowy/recaps/pull/32) | `9a5a498` | #21 | Evaluasi Base ARM | 6/6 | 18/42 |
+| [#35](https://github.com/mirzasnowy/recaps/pull/35) | `4e3d8f1` | #21 | Latihan rollback E5 | 6/6 | 19/42 |
+| [#36](https://github.com/mirzasnowy/recaps/pull/36) | `016b3b4` | #21 | Latihan Plus | 6/6 | 19/42 |
+| [#39](https://github.com/mirzasnowy/recaps/pull/39) | `c791cbc` | #32 | Evaluasi Small ARM | 6/6 | 19/42 |
+| [#40](https://github.com/mirzasnowy/recaps/pull/40) | `78e8887` | #39 | Deteksi bahasa opsional | [6/6](https://github.com/mirzasnowy/recaps/actions/runs/51958203104) | 19/42 |
+
+**Cara membaca progres.** Hitung tugas selesai dibagi semua baris tugas di `docs/legacy/checklist.md` pada SHA yang sama. [#21](https://github.com/mirzasnowy/recaps/blob/efdcefa1cab75d108a9faccd189422293321fca5/docs/legacy/checklist.md) berisi 18/41. [#39](https://github.com/mirzasnowy/recaps/blob/c791cbc966aaa517725fb6884015429f7db30ae3/docs/legacy/checklist.md) berisi 19/42 karena mencentang pengukuran Base yang terbuka di #32. #40 mewarisi hitungan itu. #27, #30, #35 dan #36 masing-masing menambahkan bukti berbeda. Halaman persis yang dilihat pengguna **belum terverifikasi**. Draf lokal 27/51 memisahkan lebih banyak bukti uji dari syarat rilis. Jangan jumlahkan antarcabang. [Issue #22](https://github.com/mirzasnowy/recaps/issues/22) memiliki daftar staging sendiri (2/7).
+
+**Periksa lagi setiap kali head berubah.** Buka [PR aktif](https://github.com/mirzasnowy/recaps/pulls) atau jalankan `gh pr list --limit 100 --json number,baseRefName,headRefName,headRefOid,mergeStateStatus` dan `gh pr checks NOMOR`. Setelah fetch, periksa `git merge-base --is-ancestor origin/BASE HEAD_SHA` untuk setiap pasangan. Kode keluar 0 membuktikan cabang sudah memuat basis. Tiga pembaruan Dependabot tetap gagal meski sudah sinkron. Docker #5 tidak menemukan paket ONNX Runtime untuk Python 3.15. Web #14 melaporkan TS2882 pada impor globals.css dan #16 konflik dependensi ESLint. Docker #14 dan #16 juga gagal. Tinjau setiap upgrade terpisah.
+
+### Prioritas ASR
+
+[Job #39](https://github.com/mirzasnowy/recaps/actions/runs/51957183446/job/160642054511) `c791cbc` selesai. Whisper Small CPU int8, ARM64 native. Angka di tiap sel adalah galat/kata, WER dan RTF. Kedua kelompok memakai suara sintetis. #39 hanya mengukur model default.
+
+| Kelompok | Indonesia | Inggris | Campuran |
+|---|---|---|---|
+| 10 panjang | 147/756 · 19,44% · 0,241 | 5/660 · 0,76% · 0,211 | 371/608 · 61,02% · 0,407 |
+| 5 pendek | 4/35 · 11,43% · 0,457 | 0/15 · 0% · 0,544 | 33/49 · 67,35% · 0,372 |
+
+[Run sebelumnya](https://github.com/mirzasnowy/recaps/actions/runs/51952245616/job/160626524985) di `6f7fdaa` mencatat 358/608 (58,88%) untuk campuran panjang. Hanya README berubah. Kedua run gagal target 35%. Variasi hasil perlu diukur ulang.
+
+[PR #40](https://github.com/mirzasnowy/recaps/pull/40) `78e8887` menambahkan `ASR_MIXED_DETECTION` untuk unggahan mixed saja. Default mati. Windows, Small int8 dua thread, 12 rekaman manusia pertama dari masing-masing arsip dev [Google FLEURS](https://huggingface.co/datasets/google/fleurs) (CC BY 4.0). Audio mono 16 kHz, tiap rekaman diproses sendiri, normalisasi [WER](../../eval/asr/wer.py). Bandingkan dengan `6f7fdaa` pada sampel yang sama.
+
+| Bahasa rekaman di mode mixed | WER awal | WER kandidat | RTF awal → kandidat |
+|---|---|---|---|
+| Indonesia | 43/202 (21,29%) | 43/202 (21,29%) | 0,444 → 0,458 |
+| Inggris | 90/215 (41,86%) | 19/215 (8,84%) | 0,999 → 0,532 |
+
+Ruff dan dua tes pemilihan bahasa lulus. Dua rekaman melalui fungsi aplikasi lokal dari reservasi, penyimpanan, konfirmasi, FFmpeg, worker inline hingga ringkasan ekstraktif, Q&A dengan satu sitasi per contoh, ekspor dan hapus lulus. SQLite dan embedding hashing. Belum melalui browser, login atau layanan cloud. [#37](https://github.com/mirzasnowy/recaps/issues/37) masih terbuka. Uji rekaman panjang berizin dengan pergantian bahasa dalam satu percakapan. Periksa nama, angka, bahasa keliru, waktu dan beban ARM sebelum mengaktifkan fitur. Live belum berubah.
+
+### Batas staging
+
+Satu E5 trial terpisah tercatat di #22. Latihan privat #33 dan #34 sudah selesai dan stack sementara dibersihkan. Dua email TEST dikonfirmasi pemilik. Izin sementara sudah terpakai. Belum ada staging permanen, uji gangguan origin, SMTP aplikasi, backup terjadwal luar host atau uji perangkat fisik. Setelah izin baru, verifikasi konfigurasi produksi, pendaftaran tertutup, bucket, TLS, unggah dan live hingga transkrip, Q&A, ringkasan, tugas, ekspor, retensi dan hapus. Uji rollback saat skema berubah. Saldo pasca-E5 belum terverifikasi. Target penghentian E5 dan boot 20 Januari 2027 pukul 12.00 WIB setelah verifikasi pemulihan dan izin. Jangan aktifkan retry A1 atau membuat VM kedua. DNS milik Luna.
+
 ## Posisi branch dan bukti
 
 Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21) menuju `main`. Delapan pemeriksaan termasuk CodeQL lulus pada `e32f49c`. Untuk setiap revisi jalankan `gh pr view 21 --json state,headRefOid,mergeable` dan `gh pr checks 21`. Hasil lama hanya berlaku untuk SHA yang diuji.
@@ -42,7 +88,7 @@ Drill operator satu kali dengan PostgreSQL 16 pgvector, Docker Windows tanpa jar
 1. Tencent Jakarta 2 vCPU/2 GB ditujukan untuk pemantauan eksternal, peringatan, status, backup sekunder terenkripsi dan tugas ringan. Menurut inventaris sesi terdahulu, Caddy dan NATS di sana milik layanan relay terpisah. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.
 2. Trial terverifikasi melalui Organizations sampai 24 Januari 2027 WIB. Jaringan, bucket privat, alarm budget dan monitor pendukung aktif. A1 gagal karena kapasitas. Domain hingga 25 Desember 2027 menurut pemilik.
 3. Kerjakan [blocker](blockers.md) sesuai urutan B01–B13. Jalankan regresi dan perbarui status setelah bukti. Rilis berbayar serta cloud publik tetap tertutup.
-4. Gunakan backend yang sama dan input operator privat. Periksa sisa kuota dan plan +1 tanpa perubahan lain. Setelah VM tersedia kirim IP melalui pemilik ke Luna untuk staging.recaps.id. DNS milik Luna. Verifikasi firewall, Docker, ARM native dan origin privat sebelum smoke publik yang disetujui.
+4. Tahan operasi sampai izin baru. Verifikasi biaya, firewall, Docker, ARM native dan origin privat sebelum mengusulkan akses staging ke Luna.
 5. Ulangi drill luar host dengan backup terjadwal, uji gangguan origin dan pemulihan, Grafana dan email, SMTP aplikasi, integrasi storage, penghapusan, evaluasi ARM dan biaya. Bukti sintetis Tencent di [observability](observability.md) tidak menutup pengujian staging. Jangan undang atau merge.
 6. Jika akses operator lama tidak lagi dipercaya, cabut aksesnya dan rotasi deploy SSH, token extension, SMTP, kredensial storage, webhook Stripe, kunci LLM serta webhook monitoring yang pernah dibagikan. Kunci OCI yang ada dipertahankan untuk pekerjaan ini. Rotasi OCI hanya jika diperlukan dan disetujui. Invalidasi sesi terdampak dan periksa audit sumber.
 
