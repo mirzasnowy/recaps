@@ -27,12 +27,15 @@ parser.add_argument(
     choices=("baseline", "greedy", "language_hint", "no_vad", "windowed"),
     default="baseline",
 )
-parser.add_argument("--extended", action="store_true")
+suite = parser.add_mutually_exclusive_group()
+suite.add_argument("--extended", action="store_true")
+suite.add_argument("--holdout", action="store_true")
 parser.add_argument("--model-dir", type=Path, default=local_preview.MODEL)
 args = parser.parse_args()
 if not all((args.model_dir / file).is_file() for file in ("model.bin", "config.json", "tokenizer.json")):
     raise SystemExit("Complete local model required")
 os.environ["ASR_MODEL"] = str(args.model_dir.resolve())
+os.environ["ASR_ENGINE"] = "faster_whisper"
 os.environ["ASR_CPU_THREADS"] = "2"
 os.environ["HF_HUB_OFFLINE"] = "1"
 from app.config import get_settings
@@ -43,7 +46,9 @@ variant = args.variant
 
 
 def transcribe(path, lang):
-    language = "en" if lang == "en" else "id"
+    from app.services.asr.base import language_for
+
+    language = language_for("mixed" if lang == "mix" else lang)
     if variant == "baseline":
         return get_asr_engine().transcribe(path, language)
     from app.services.asr.engines import _get_fw_model, _read_samples
@@ -136,6 +141,10 @@ if args.extended:
     from synthetic_meetings import corpus
 
     texts = corpus()
+elif args.holdout:
+    from synthetic_meetings import holdout
+
+    texts = holdout()
 with tempfile.TemporaryDirectory() as tmp:
     for lang, lines in texts.items():
         errors = words = dur = elapsed = 0
@@ -145,7 +154,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 lib.espeak_SetParameter(1, [125, 140, 150, 135][i], 0)
             buf.clear()
             for j, s in enumerate(line.split("|")):
-                voice = "en-us" if lang == "en" or j else "id"
+                english = lang == "en" or (lang == "mix" and j % 2 == 1)
+                voice = "en-us" if english else "id"
                 assert lib.espeak_SetVoiceByName(voice.encode()) == 0, voice
                 data = s.strip().encode()
                 assert (
