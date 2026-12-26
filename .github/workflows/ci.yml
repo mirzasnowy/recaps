@@ -74,13 +74,26 @@ jobs:
           DB_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           docker cp ../../scripts/backup.sh "$DB_CONTAINER:/tmp/backup.sh"
+          docker cp ../../scripts/rollback-check.sh "$DB_CONTAINER:/tmp/rollback-check.sh"
           docker cp ../../scripts/restore.sh "$DB_CONTAINER:/tmp/restore.sh"
-          docker exec -e PGHOST=localhost -e PGUSER=recaps -e PGPASSWORD=recaps_ci "$DB_CONTAINER" bash -euc '
+          docker exec -e RELEASE_SHA="$GITHUB_SHA" -e PGHOST=localhost -e PGUSER=recaps -e PGPASSWORD=recaps_ci "$DB_CONTAINER" bash -euc '
             psql -v ON_ERROR_STOP=1 -d recaps -c "CREATE TABLE recovery_probe AS SELECT 42 AS value"
             bash /tmp/backup.sh
+            dump="$(echo /backups/recaps-*.dump)"
+            if bash /tmp/restore.sh "$dump" recaps; then exit 10; else test "$?" = 2; fi
             createdb recaps_restore_test
+            cp "$dump" /tmp/corrupt.dump
+            cp "$dump.sha256" /tmp/corrupt.dump.sha256
+            printf bad >>/tmp/corrupt.dump
+            if bash /tmp/restore.sh /tmp/corrupt.dump recaps_restore_test; then exit 11; else test "$?" = 3; fi
             bash /tmp/restore.sh /backups/recaps-*.dump recaps_restore_test
             test "$(psql -At -d recaps_restore_test -c "SELECT value FROM recovery_probe")" = 42
+            if bash /tmp/restore.sh "$dump" recaps_restore_test; then exit 12; else test "$?" = 4; fi
+            export TAG="sha-$RELEASE_SHA" PGDATABASE=recaps
+            target="$(psql -At -d recaps -c "SELECT version_num FROM alembic_version")"
+            bash /tmp/rollback-check.sh "$dump" recaps_restore_test "$target"
+            if bash /tmp/rollback-check.sh "$dump" recaps_restore_test incompatible; then exit 13; else test "$?" = 5; fi
+            if TAG=latest bash /tmp/rollback-check.sh "$dump" recaps_restore_test "$target"; then exit 14; else test "$?" = 2; fi
           '
       - name: Tes (pytest)
         run: uv run pytest -q

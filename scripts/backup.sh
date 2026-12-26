@@ -32,14 +32,17 @@ else
 fi
 
 test -s "$PART"
-mv -- "$PART" "$OUT"
+# Create without replacing a dump from another job in the same second.
+ln -- "$PART" "$OUT"
+sha256sum "$OUT" | cut -d' ' -f1 > "$OUT.sha256"
 echo "backup ditulis: $OUT ($(du -h "$OUT" | cut -f1))"
 
 if [ -n "$RCLONE_DEST" ]; then
   rclone copy "$OUT" "$RCLONE_DEST"
-  echo "diunggah ke $RCLONE_DEST"
+  rclone copy "$OUT.sha256" "$RCLONE_DEST"
+  echo "dump dan checksum disalin"
 fi
 
 # Retensi lokal 14 hari (brief 15.5: 14 harian + 8 mingguan di remote).
-find "$BACKUP_DIR" -name 'recaps-*.dump' -mtime +"$RETENTION_DAYS" -delete
+find "$BACKUP_DIR" \( -name 'recaps-*.dump' -o -name 'recaps-*.dump.sha256' \) -mtime +"$RETENTION_DAYS" -delete
 echo "retensi lokal: dump > $RETENTION_DAYS hari dihapus"
