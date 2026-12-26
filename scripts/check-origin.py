@@ -10,7 +10,26 @@ for name, service in services.items():
     for p in service.get("ports", []):
         bindings.append((name, p.get("host_ip"), str(p.get("published")),
                          p.get("target"), p.get("protocol", "tcp")))
-if sys.argv[1:] == ["--oracle"]:
+if sys.argv[1:] == ["--private"]:
+    if bindings or services["caddy"]["environment"].get("RECAPS_DOMAIN") != ":8088":
+        sys.exit("Private staging must stay internal")
+    for name in ("api", "stream", "worker"):
+        service = services[name]
+        env = service["environment"]
+        expected = {"/app/models/e5", "/app/models/whisper-small"}
+        if (env.get("EMBED_MODEL_DIR") != "/app/models/e5"
+                or env.get("ASR_MODEL") != "/app/models/whisper-small"
+                or env.get("HF_HUB_OFFLINE") != "1"
+                or env.get("REGISTRATION_ENABLED") != "false"):
+            sys.exit("Private staging settings mismatch")
+        volumes = service.get("volumes", [])
+        if {v["target"] for v in volumes} != expected or not all(
+            v["type"] == "bind" and v.get("read_only")
+            and not v.get("bind", {}).get("create_host_path", False)
+            for v in volumes
+        ):
+            sys.exit("Two existing read-only model directories required")
+elif sys.argv[1:] == ["--oracle"]:
     expected = [("caddy", None, str(p), p, "tcp") for p in (80, 443)]
     if sorted(bindings, key=lambda b: b[3]) != expected:
         sys.exit("Only the HTTP and HTTPS gateway ports may be published")
