@@ -12,6 +12,7 @@ import math
 import os
 import re
 from pathlib import Path
+from threading import Lock
 
 from app.config import get_settings
 from app.observability import get_logger
@@ -93,6 +94,8 @@ class OnnxEmbedder:
 
 
 _embedder = None
+_verified_embedder = None
+_probe_lock = Lock()
 
 
 def get_embedder():
@@ -113,6 +116,19 @@ def get_embedder():
             raise RuntimeError("Embedding model unavailable")
         log.info("embedder_ready", embedder=_embedder.name)
     return _embedder
+
+
+def embedding_ready() -> bool:
+    """Verify the first real inference once per model in each API process."""
+    global _verified_embedder
+    with _probe_lock:
+        model = get_embedder()
+        if model is not _verified_embedder:
+            vector = model.embed_query("readiness")
+            if len(vector) != DIM or not math.isclose(math.hypot(*vector), 1.0, abs_tol=1e-4):
+                return False
+            _verified_embedder = model
+        return True
 
 
 def cosine(a: list[float], b: list[float]) -> float:
