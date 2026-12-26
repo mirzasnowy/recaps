@@ -94,11 +94,17 @@ def _consume_email_token(db: Session, raw: str, kind: str) -> EmailToken:
     return row
 
 
+def _require_registration_open() -> None:
+    if not get_settings().registration_open:
+        raise ApiError(403, "registration_closed", "Pendaftaran akun baru sedang ditutup.")
+
+
 @router.post("/register", status_code=201)
 def register(
     payload: RegisterIn, request: Request, response: Response,
     db: Session = Depends(get_db),
 ):
+    _require_registration_open()
     if not hit_rate_limit(f"rl:register:{client_ip(request)}", 10, 3600):
         raise rate_limited()
     existing = db.execute(
@@ -246,6 +252,7 @@ def auth_options(request: Request):
     settings = get_settings()
     return {
         "google": _google_configured(),
+        "registration_open": settings.registration_open,
         "mail": bool(settings.smtp_host),
         "billing": settings.billing_ready,
         "billing_live": settings.billing_live,
@@ -322,6 +329,7 @@ def google_callback(
         select(User).where(User.google_id == google_id)
     ).scalar_one_or_none()
     if user is None:
+        _require_registration_open()
         user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
         if user is not None:
             raise ApiError(409, "email_taken", "Masuk dengan metode akun yang sudah ada.")

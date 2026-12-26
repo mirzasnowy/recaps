@@ -1,10 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { apiFetch, GOOGLE_LOGIN_URL } from '@/lib/api';
 
 interface Options {
+  registration_open: boolean;
   google: boolean;
   mail: boolean;
   billing: boolean;
@@ -20,6 +21,16 @@ export function useOptions() {
     retry: false,
     staleTime: 300000,
   });
+}
+
+export function RegistrationAction() {
+  const options = useOptions();
+  const open = options.isSuccess && options.data.registration_open === true;
+  return (
+    <Link href={open ? '/register' : '/login'} className="button primary">
+      {open ? 'Buat akun gratis' : 'Masuk ke akun'} <ArrowRight />
+    </Link>
+  );
 }
 
 export function SignInChoices({ registration = false }: { registration?: boolean }) {
