@@ -1,0 +1,42 @@
+# Private staging only. Use with docker-compose.yml and Compose >= 2.24.4.
+# Mount model directories directly so their parent can remain root-only.
+x-inference: &inference
+  environment:
+    EMBED_MODEL_DIR: /app/models/e5
+    ASR_ENGINE: faster_whisper
+    ASR_MODEL: /app/models/whisper-small
+    HF_HUB_OFFLINE: "1"
+    HF_HUB_DISABLE_TELEMETRY: "1"
+    ASR_CPU_THREADS: "2"
+    MAX_LIVE_SESSIONS: "1"
+    REGISTRATION_ENABLED: "false"
+# Keep !override at each service path. Older Compose loses it on mapping aliases.
+x-embedding: &embedding
+  type: bind
+  source: ${RECAPS_MODEL_ROOT:-./models}/e5
+  target: /app/models/e5
+  read_only: true
+  bind:
+    create_host_path: false
+x-speech: &speech
+  type: bind
+  source: ${RECAPS_MODEL_ROOT:-./models}/whisper-small
+  target: /app/models/whisper-small
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  caddy:
+    ports: !reset []
+    environment:
+      RECAPS_DOMAIN: ":8088"
+  api:
+    <<: *inference
+    volumes: !override [*embedding, *speech]
+  stream:
+    <<: *inference
+    volumes: !override [*embedding, *speech]
+  worker:
+    <<: *inference
+    volumes: !override [*embedding, *speech]
