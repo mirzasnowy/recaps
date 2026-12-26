@@ -1,9 +1,12 @@
 """Ask SSE sitasi valid + penolakan, KB note/upload, feedback."""
 
 import io
+from uuid import UUID
 
 import docx
 
+from app.db import SessionLocal
+from app.models import TranscriptSegment
 from tests.conftest import parse_sse, upload_meeting
 
 
@@ -77,6 +80,43 @@ def test_kb_note_then_ask(user_a):
     assert "14 hari" in answer
     citations = [data for kind, data in events if kind == "citations"][0]["items"]
     assert citations and citations[0]["type"] == "document"
+
+
+def test_live_ask_finds_older_transcript_and_respects_meeting_kb_setting(user_a):
+    client, user = user_a
+    meeting = client.post("/api/v1/meetings", json={"source": "live", "use_kb": False})
+    assert meeting.status_code == 201, meeting.text
+    mid = meeting.json()["id"]
+    with SessionLocal() as db:
+        db.add_all([
+            TranscriptSegment(
+                user_id=UUID(user["id"]), meeting_id=UUID(mid), idx=idx,
+                start_ms=idx * 1000, end_ms=(idx + 1) * 1000,
+                text=(
+                    "Kode persetujuan pengadaan adalah KERTAS BIRU."
+                    if idx == 0 else "Pembahasan agenda internal dan jadwal istirahat. " * 4
+                ),
+            )
+            for idx in range(65)
+        ])
+        db.commit()
+    note = client.post("/api/v1/documents/note", json={
+        "title": "Pengadaan",
+        "text": "Kode persetujuan pengadaan adalah URANIUM.",
+    })
+    assert note.status_code == 201, note.text
+
+    response = client.post(f"/api/v1/meetings/{mid}/ask", json={
+        "question": "Apa kode persetujuan pengadaan?", "mode": "live", "use_kb": True,
+    })
+    assert response.status_code == 200
+    events = parse_sse(response.text)
+    answer = "".join(data["t"] for kind, data in events if kind == "token")
+    assert "KERTAS BIRU" in answer
+    assert "URANIUM" not in answer
+    sources = dict(events)["citations"]["items"]
+    assert any(item["type"] == "transcript" and item["start_ms"] == 0 for item in sources)
+    assert not any(item["type"] == "document" for item in sources)
 
 
 def test_document_upload_txt_and_docx_and_pdf_no_text(user_a):

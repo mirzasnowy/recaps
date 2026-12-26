@@ -1,25 +1,24 @@
 'use client';
+import { RoomHeading } from '@/components/RoomHeading';
 
 import React from 'react';
+import { Check } from 'lucide-react';
+import { PlanTickets } from '@/components/PlanTickets';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
 import { formatBytes } from '@/lib/format';
 import type { Usage } from '@/lib/types';
+import { useOptions } from '@/components/Access';
 import QuotaBanner from '@/components/QuotaBanner';
-import { Alert, Badge, btnPrimary, cardCls, ErrorState, ProgressBar, Skeleton } from '@/components/ui';
-
-const PLAN_ROWS: [string, string, string][] = [
-  ['Menit transkripsi per bulan', '300', '1.500'],
-  ['Panjang rapat maksimum', '90 menit', '3 jam'],
-  ['Knowledge base', '20 dokumen / 50 MB', '200 dokumen / 1 GB'],
-  ['Pertanyaan AI per hari', '50', '500'],
-  ['Real-time', 'Ya, 1 sesi sekaligus', 'Ya, 3 sesi sekaligus'],
-  ['Retensi audio', 'Maks 30 hari', 'Maks 1 tahun'],
-];
+import { Alert, Badge, btnPrimary, ErrorState, ProgressBar, Skeleton } from '@/components/ui';
 
 export default function UsagePage() {
-  const usage = useQuery({ queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
+  const options = useOptions();
+  const usage = useQuery({
+    queryKey: ['usage'],
+    queryFn: () => apiFetch<Usage>('/usage'),
+  });
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -27,9 +26,13 @@ export default function UsagePage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await apiFetch<{ url: string }>('/billing/checkout', { method: 'POST', body: {} });
-      if (r.url) window.location.href = r.url;
-      else setError('Server tidak mengembalikan alamat pembayaran sandbox.');
+      const r = await apiFetch<{ checkout_url: string }>('/billing/checkout', {
+        method: 'POST',
+        body: {},
+      });
+      if (r.checkout_url && new URL(r.checkout_url).origin === 'https://checkout.stripe.com')
+        window.location.href = r.checkout_url;
+      else setError('Server tidak mengembalikan alamat pembayaran.');
     } catch (err) {
       setError(messageForError(err));
     } finally {
@@ -39,80 +42,69 @@ export default function UsagePage() {
 
   const u = usage.data;
   const isPlus = u?.plan === 'plus';
+  const activePlan = (
+    <span className="active-plan">
+      <Check aria-hidden="true" /> Paket aktif
+    </span>
+  );
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Pemakaian & paket</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-          Kuota bulanan memakai kalender UTC dan direset tanggal 1. Paket Plus berjalan dalam
-          mode sandbox — latihan engineering, tidak menagih uang asli.
-        </p>
-      </div>
-
+    <div className="stack room usage-room">
+      <RoomHeading room="usage" title="Pemakaian &amp; paket" description={u?.introductory?'Kredit perkenalan diberikan sekali. Mode Privat dan kunci sendiri tetap bisa dipakai saat kredit habis.':'Menit diperbarui setiap tanggal 1 dan permintaan AI setiap hari pada 00.00 UTC.'} />
       {u ? <QuotaBanner usage={u} /> : null}
-      {error ? <Alert kind="error">{error}</Alert> : null}
       {usage.isPending ? <Skeleton rows={4} /> : null}
       {usage.isError ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} /> : null}
 
       {u ? (
-        <section className={`${cardCls} space-y-5`} aria-label="Pemakaian saat ini">
-          <h2 className="flex items-center gap-2 font-semibold">
-            Paketmu: {isPlus ? 'Plus (sandbox)' : 'Gratis'}
-            <Badge tone={isPlus ? 'teal' : 'zinc'}>{isPlus ? 'Plus' : 'Gratis'}</Badge>
+        <section className="panel meters" aria-label="Pemakaian saat ini">
+          <h2 className="spread">
+            {Math.max(0, Math.round(u.minutes_limit - u.minutes_used))} menit tersisa
+            <Badge tone="teal">{isPlus ? 'Plus' : 'Gratis'}</Badge>
           </h2>
-          <ProgressBar pct={u.minutes_limit ? (u.minutes_used / u.minutes_limit) * 100 : 0}
-            label={`Menit transkripsi: ${Math.round(u.minutes_used)} dari ${u.minutes_limit} menit`} />
-          <ProgressBar pct={u.asks_limit ? (u.asks_today / u.asks_limit) * 100 : 0}
-            label={`Pertanyaan AI hari ini: ${u.asks_today} dari ${u.asks_limit}`} />
-          <ProgressBar pct={u.docs_limit ? (u.docs_count / u.docs_limit) * 100 : 0}
-            label={`Dokumen knowledge base: ${u.docs_count} dari ${u.docs_limit}`} />
-          <ProgressBar pct={u.kb_bytes_limit ? (u.kb_bytes / u.kb_bytes_limit) * 100 : 0}
-            label={`Ukuran knowledge base: ${formatBytes(u.kb_bytes)} dari ${formatBytes(u.kb_bytes_limit)}`} />
-          {!isPlus ? (
-            <div>
-              <button type="button" className={btnPrimary} onClick={upgrade} disabled={busy}>
-                {busy ? 'Membuka pembayaran sandbox…' : 'Upgrade ke Plus (sandbox)'}
-              </button>
-              <p className="mt-2 text-xs text-zinc-500">
-                Pembayaran memakai mode uji (sandbox). Tidak ada uang asli yang ditagih.
-              </p>
-            </div>
-          ) : (
-            <p className="text-sm text-zinc-600 dark:text-zinc-300">
-              Kamu sudah di paket Plus (sandbox). Terima kasih sudah mencoba.
-            </p>
-          )}
+          <ProgressBar
+            pct={u.minutes_limit ? (u.minutes_used / u.minutes_limit) * 100 : 0}
+            label={`Menit transkripsi: ${Math.round(u.minutes_used)} dari ${u.minutes_limit} menit`}
+          />
+          <ProgressBar
+            pct={u.asks_limit ? (u.asks_today / u.asks_limit) * 100 : 0}
+            label={`Permintaan AI${u.introductory ? "" : " hari ini"}: ${u.asks_today} dari ${u.asks_limit}`}
+          />
+          <ProgressBar
+            pct={u.docs_limit ? (u.docs_count / u.docs_limit) * 100 : 0}
+            label={`Dokumen referensi: ${u.docs_count} dari ${u.docs_limit}`}
+          />
+          <ProgressBar
+            pct={u.kb_bytes_limit ? (u.kb_bytes / u.kb_bytes_limit) * 100 : 0}
+            label={`Ukuran referensi: ${formatBytes(u.kb_bytes)} dari ${formatBytes(u.kb_bytes_limit)}`}
+          />
         </section>
       ) : null}
 
-      <section className={cardCls} aria-label="Perbandingan paket">
-        <h2 className="font-semibold">Gratis vs Plus</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 text-left dark:border-zinc-700">
-                <th scope="col" className="py-2 pr-4 font-medium">Fitur</th>
-                <th scope="col" className="py-2 pr-4 font-medium">Gratis</th>
-                <th scope="col" className="py-2 font-medium">Plus (sandbox)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PLAN_ROWS.map(([feature, free, plus]) => (
-                <tr key={feature} className="border-b border-zinc-100 dark:border-zinc-800">
-                  <th scope="row" className="py-2.5 pr-4 text-left font-normal">{feature}</th>
-                  <td className="py-2.5 pr-4">{free}</td>
-                  <td className="py-2.5">{plus}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-zinc-600 dark:text-zinc-300">
-          <li>Pada 80% kuota, banner peringatan tampil di dashboard.</li>
-          <li>Pada 100%, rekaman baru ditolak: “Kuota bulan ini habis. Kuota direset tanggal 1. Lihat paket Plus.”</li>
-          <li>Rapat yang sedang berjalan tidak dipotong mendadak; ada peringatan 5 menit sebelum batas.</li>
-        </ul>
+      <section className="stack" aria-labelledby="plans-title">
+        <h2 id="plans-title">Perbandingan paket</h2>
+        <PlanTickets
+          activePlan={u?.plan ?? null}
+          freeAction={u && !isPlus ? activePlan : <span>Tanpa biaya</span>}
+          plusAction={
+            isPlus ? (
+              activePlan
+            ) : !u || options.isPending ? null : options.data?.billing ? (
+              <button type="button" className={btnPrimary} onClick={upgrade} disabled={busy}>
+                {busy ? 'Membuka pembayaran…' : options.data?.billing_live ? 'Langganan Plus' : 'Coba Plus (sandbox)'}
+              </button>
+            ) : options.isError ? (
+              <button className="text-action" onClick={() => options.refetch()}>
+                Cek lagi akses Plus
+              </button>
+            ) : (
+              <span>Plus belum tersedia di server ini</span>
+            )
+          }
+        />
+        {error ? <Alert kind="error">{error}</Alert> : null}
+        <p className="muted text-sm">
+          {options.data?.billing_live?'Periksa harga akhir di halaman pembayaran sebelum berlangganan.':options.data?.billing?'Pembayaran uji coba tidak menagih uang asli.':'Pakai kunci sendiri di Mode Privat kapan saja.'}
+        </p>
       </section>
     </div>
   );

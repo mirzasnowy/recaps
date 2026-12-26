@@ -2,7 +2,7 @@
 
 Pseudo-streaming Strategi B: VAD (Silero ONNX/energy) -> utterance ->
 ASR engine. Tiket sekali pakai, origin check, batas pesan 64KB, rate audio,
-buffer cap 30 dtk, warning asr_lagging, final disimpan bertahap, job
+batas buffer ucapan di VAD, warning asr_lagging, final disimpan bertahap, job
 finalize saat stop/putus, heartbeat 60 dtk, MAX_LIVE_SESSIONS + batas plan.
 """
 
@@ -20,10 +20,11 @@ from sqlalchemy import func, select
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Meeting, TranscriptSegment, UsageEvent, User
+from app.models import Meeting, TranscriptSegment, User
 from app.observability import (
     configure_logging,
     get_logger,
+    init_sentry,
     live_final_latency,
     live_sessions_active,
 )
@@ -33,15 +34,15 @@ from app.services.asr.base import language_for
 from app.services.asr.engines import get_asr_engine
 from app.services.asr.vad import UtteranceSegmenter
 from app.services.queue import enqueue
-from app.services.state import consume_ws_ticket, live_acquire, live_release
+from app.services.state import ConnectionLease, consume_ws_ticket
 
 configure_logging()
+init_sentry()
 log = get_logger("recaps.stream")
 
 app = FastAPI(title="Recaps Stream", version="0.1.0")
 
 MAX_MESSAGE_BYTES = 64 * 1024
-BUFFER_CAP_MS = 30_000
 
 
 @app.get("/healthz")
@@ -93,6 +94,12 @@ async def ws_live(websocket: WebSocket):
         if user is None or meeting is None or meeting.source != "live":
             await websocket.close(code=4404)
             return
+        if meeting.mode == "private" or meeting.status in ("queued", "done", "failed"):
+            await websocket.close(code=4403)
+            return
+        if quota.needs_verification(user):
+            await websocket.close(code=4403)
+            return
         plan = plan_for(user.plan)
         minutes_left = plan["minutes_per_month"] - quota.minutes_used(db, user_id)
         if minutes_left <= 0:
@@ -110,19 +117,11 @@ async def ws_live(websocket: WebSocket):
             )
         ).scalar_one()
 
-    busy = live_acquire(str(user_id), plan["live_sessions"], settings.max_live_sessions)
-    if busy:
-        await websocket.send_json({"type": "error", "code": "server_busy"})
-        await websocket.close(code=4429)
-        return
-    live_sessions_active.inc()
-
     segmenter = UtteranceSegmenter()
     segmenter.position_ms = int(last_end_ms)
     language = "auto"
     paused = False
     received_ms = 0
-    processed_ms = int(last_end_ms)
     started_at = time.monotonic()
     last_warning_at = 0.0
     max_session_ms = min(
@@ -131,9 +130,8 @@ async def ws_live(websocket: WebSocket):
     finalized = False
 
     async def save_final(start_ms: int, end_ms: int, text: str) -> None:
-        nonlocal next_idx, processed_ms
+        nonlocal next_idx
         if not text:
-            processed_ms = max(processed_ms, end_ms)
             return
         idx = next_idx
         next_idx += 1
@@ -145,21 +143,29 @@ async def ws_live(websocket: WebSocket):
                 )
             )
             db.commit()
-        processed_ms = max(processed_ms, end_ms)
         await websocket.send_json(
             {"type": "final", "idx": idx, "start_ms": start_ms,
              "end_ms": end_ms, "text": text}
         )
 
     async def process_utterances(utterances) -> None:
+        nonlocal last_warning_at
         loop = asyncio.get_running_loop()
         for start_ms, end_ms, pcm in utterances:
             utter_started = time.monotonic()
             text = await loop.run_in_executor(
                 None, _transcribe_utterance, pcm, language
             )
-            live_final_latency.observe(time.monotonic() - utter_started)
+            now = time.monotonic()
+            asr_seconds = now - utter_started
+            live_final_latency.observe(asr_seconds)
             await save_final(start_ms, end_ms, text)
+            if asr_seconds > 5 and now - last_warning_at > 5:
+                last_warning_at = now
+                await websocket.send_json(
+                    {"type": "warning", "code": "asr_lagging",
+                     "lag_ms": int(asr_seconds * 1000)}
+                )
 
     async def finalize(reason: str) -> None:
         nonlocal finalized
@@ -179,30 +185,27 @@ async def ws_live(websocket: WebSocket):
                 meeting.status = "queued"
                 meeting.duration_sec = int(round(duration_sec)) or meeting.duration_sec
                 db.commit()
-            # Catat pemakaian ASR sesi ini (settle), idempotent per sesi finalize.
-            already = float(
-                db.execute(
-                    select(func.coalesce(func.sum(UsageEvent.amount), 0)).where(
-                        UsageEvent.user_id == user_id,
-                        UsageEvent.meeting_id == meeting_id,
-                        UsageEvent.kind == "asr_seconds",
+            if meeting is not None:
+                try:
+                    quota.reserve_asr_seconds(
+                        db, db.get(User, user_id), meeting_id,
+                        min(duration_sec, max_session_ms / 1000)
                     )
-                ).scalar_one()
-            )
-            if duration_sec > already:
-                from app.services import prices
-
-                db.add(
-                    UsageEvent(
-                        user_id=user_id, meeting_id=meeting_id, kind="asr_seconds",
-                        amount=duration_sec - already,
-                        cost_usd=prices.asr_cost_usd(duration_sec - already),
-                    )
-                )
-                db.commit()
+                except quota.QuotaExceeded:
+                    log.warning("live_quota_exhausted", meeting_id=str(meeting_id))
         enqueue("app.jobs.finalize_live.finalize_live_meeting", str(meeting_id))
         log.info("live_session_finalized", reason=reason, received_ms=received_ms)
 
+    lease = ConnectionLease(
+        "live", str(user_id), plan["live_sessions"], settings.max_live_sessions,
+        ttl=120, resource=str(meeting_id),
+    )
+    if not lease.acquire():
+        await websocket.send_json({"type": "error", "code": "server_busy"})
+        await websocket.close(code=4429)
+        return
+    live_sessions_active.inc()
+    renew_at = time.monotonic() + 30
     try:
         # Pesan start wajib pertama, maks 5 detik.
         try:
@@ -233,7 +236,12 @@ async def ws_live(websocket: WebSocket):
         await websocket.send_json({"type": "ready"})
 
         while True:
-            timeout = settings.ws_heartbeat_timeout_sec
+            if time.monotonic() >= renew_at:
+                if not lease.acquire(renew=True):
+                    await websocket.close(code=1013)
+                    break
+                renew_at = time.monotonic() + 30
+            timeout = min(settings.ws_heartbeat_timeout_sec, 60)
             try:
                 message = await asyncio.wait_for(websocket.receive(), timeout=timeout)
             except TimeoutError:
@@ -242,7 +250,7 @@ async def ws_live(websocket: WebSocket):
                 break
             if message.get("type") == "websocket.disconnect":
                 break
-        
+
             if "bytes" in message and message["bytes"] is not None:
                 pcm = message["bytes"]
                 if len(pcm) > MAX_MESSAGE_BYTES:
@@ -268,23 +276,9 @@ async def ws_live(websocket: WebSocket):
                         {"type": "error", "code": "quota_exceeded"}
                     )
                     break
-                # Buffer cap: buang audio terlama yang belum diproses.
-                pending_ms = received_ms - (processed_ms - int(last_end_ms))
-                if pending_ms > BUFFER_CAP_MS:
-                    segmenter.buffer.clear()
-                    segmenter.speech = bytearray()
-                    segmenter.speech_start_ms = None
-                    await websocket.send_json(
-                        {"type": "warning", "code": "buffer_overflow",
-                         "lag_ms": int(pending_ms)}
-                    )
+                # VAD membatasi panjang ucapan. Hening yang telah diperiksa
+                # tidak dihitung sebagai antrean audio yang belum diproses.
                 utterances = segmenter.feed(pcm)
-                lag_ms = int(received_ms - (processed_ms - int(last_end_ms)))
-                if lag_ms > 5000 and time.monotonic() - last_warning_at > 5:
-                    last_warning_at = time.monotonic()
-                    await websocket.send_json(
-                        {"type": "warning", "code": "asr_lagging", "lag_ms": lag_ms}
-                    )
                 if utterances:
                     await process_utterances(utterances)
                 continue
@@ -313,10 +307,11 @@ async def ws_live(websocket: WebSocket):
     except Exception:
         log.exception("live_session_error")
     finally:
-        if not finalized and received_ms > 0:
-            try:
+        try:
+            if not finalized and received_ms > 0:
                 await finalize("disconnect")
-            except Exception:
-                log.exception("live_finalize_on_disconnect_failed")
-        live_release(str(user_id))
-        live_sessions_active.dec()
+        except Exception:
+            log.exception("live_finalize_on_disconnect_failed")
+        finally:
+            lease.release()
+            live_sessions_active.dec()

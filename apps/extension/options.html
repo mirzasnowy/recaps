@@ -3,54 +3,81 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Opsi Recaps</title>
-    <style>
-      :root { color-scheme: light dark; --accent: #2563eb; }
-      body { font-family: Inter, system-ui, sans-serif; margin: 24px auto; max-width: 560px; padding: 0 16px; font-size: 14px; }
-      label { display: block; margin: 16px 0 4px; font-weight: 600; }
-      input[type="text"], input[type="password"], input[type="url"] { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #8886; font: inherit; }
-      button { cursor: pointer; border: 1px solid #8884; border-radius: 8px; padding: 6px 12px; background: transparent; color: inherit; margin-top: 12px; }
-      button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-      .hint { opacity: .75; font-size: 12px; }
-      fieldset { border: 1px solid #8884; border-radius: 8px; margin-top: 16px; }
-      fieldset label { font-weight: 400; margin: 8px 0; }
-    </style>
+    <title>Pengaturan ekstensi Recaps</title>
   </head>
   <body>
-    <h1>Opsi Recaps</h1>
+    <main class="settings">
+      <header class="top">
+        <div class="brand"><img src="/icons/icon48.png" width="36" height="36" alt="" />Recaps</div>
+      </header>
+      <div class="settings-intro">
+        <h1>Pengaturan ekstensi</h1>
+        <p class="hint">Hubungkan panel rapat Chrome ke akun Recaps.</p>
+      </div>
 
-    <label for="token">Token extension</label>
-    <input id="token" type="password" autocomplete="off" placeholder="Tempel token dari Pengaturan web Recaps" />
-    <p class="hint">Token dibuat di web Recaps (Pengaturan &rarr; Buat token extension), ditampilkan sekali, dan disimpan hanya di perangkat ini (chrome.storage.local).</p>
+      <form id="settings-form" class="stack">
+        <section class="card stack" aria-labelledby="connection-heading">
+          <h2 id="connection-heading">Koneksi akun</h2>
+          <div class="field">
+            <label for="token">Token ekstensi</label>
+            <input
+              id="token"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="token-help"
+            />
+            <p id="token-help" class="hint">
+              Buat token di Pengaturan → Ekstensi di web Recaps. Token tersimpan di perangkat ini.
+              Kosongkan untuk memutus koneksi.
+            </p>
+          </div>
+          <div class="field">
+            <label for="api-base">Alamat API</label>
+            <input
+              id="api-base"
+              type="url"
+              required
+              aria-describedby="api-help"
+              placeholder="https://api.recaps.example"
+            />
+            <p id="api-help" class="hint">
+              Gunakan server Recaps yang kamu percayai. Alamatnya harus sesuai dengan izin host
+              ekstensi.
+            </p>
+          </div>
+        </section>
 
-    <label for="api-base">Alamat API</label>
-    <input id="api-base" type="url" placeholder="https://api.recaps.example" />
-    <p class="hint">Host ini juga harus ada di host_permissions manifest saat build (VITE_API_BASE).</p>
+        <section class="card stack" aria-labelledby="audio-heading">
+          <h2 id="audio-heading">Sumber audio</h2>
+          <label class="check"
+            ><input id="include-mic" type="checkbox" /> Sertakan mikrofon saya saat merekam
+            tab</label
+          >
+          <div class="row">
+            <button id="mic-permission" type="button">Beri izin mikrofon</button>
+            <span id="mic-status" class="status" role="status"></span>
+          </div>
+        </section>
 
-    <label><input id="include-mic" type="checkbox" /> Campur mikrofon saya ke rekaman</label>
+        <section class="card stack" aria-labelledby="detect-heading">
+          <h2 id="detect-heading">Pengingat rapat</h2>
+          <p class="hint">
+            Recaps dapat mengingatkanmu saat rapat terdeteksi. Konfirmasi persetujuan diperlukan
+            setiap kali mulai merekam.
+          </p>
+          <div id="never-ask-list" class="hint">Tidak ada situs yang dibisukan.</div>
+          <div class="row">
+            <button id="never-ask-clear" type="button" disabled>Pulihkan semua pengingat</button>
+          </div>
+        </section>
 
-    <div>
-      <button id="mic-permission">Beri izin mikrofon</button>
-      <span id="mic-status" class="hint"></span>
-    </div>
-
-    <fieldset>
-      <legend>Mulai otomatis per domain</legend>
-      <p class="hint">Hanya domain yang kamu centang. Banner rekaman tetap tampil dan tidak bisa disembunyikan.</p>
-      <div id="auto-start-domains"></div>
-    </fieldset>
-
-    <fieldset>
-      <legend>Jangan tanya lagi di situs ini</legend>
-      <div id="never-ask-list" class="hint">Tidak ada.</div>
-      <button id="never-ask-clear">Hapus semua</button>
-    </fieldset>
-
-    <div>
-      <button id="save" class="primary">Simpan</button>
-      <span id="save-status" class="hint"></span>
-    </div>
-
+        <div class="row actions">
+          <button id="save" class="primary" type="submit">Simpan</button>
+          <span id="save-status" class="status" role="status"></span>
+        </div>
+      </form>
+    </main>
     <script type="module" src="/src/options.ts"></script>
   </body>
 </html>

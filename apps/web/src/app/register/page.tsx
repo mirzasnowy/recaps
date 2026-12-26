@@ -1,20 +1,24 @@
 'use client';
 
 import React, { Suspense } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { apiFetch, GOOGLE_LOGIN_URL } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
-import { PublicFooter, PublicHeader } from '@/components/chrome';
-import { Alert, btnPrimary, btnSecondary, cardCls, Field, inputCls, Spinner } from '@/components/ui';
+import { SignInChoices } from '@/components/Access';
+import { Entry } from '@/components/chrome';
+import { Alert, btnPrimary, btnSecondary, Field, inputCls, Spinner } from '@/components/ui';
 
 function RegisterForm() {
   const router = useRouter();
   const params = useSearchParams();
   const qc = useQueryClient();
+  const verified = React.useRef('');
   const verifyToken = params.get('verify_token') || params.get('token');
   const [email, setEmail] = React.useState('');
+  const [visible, setVisible] = React.useState(false);
   const [password, setPassword] = React.useState('');
   const [accept, setAccept] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -23,12 +27,19 @@ function RegisterForm() {
   const [verifyState, setVerifyState] = React.useState<'idle' | 'busy' | 'done' | 'error'>('idle');
 
   React.useEffect(() => {
-    if (!verifyToken) return;
+    if (!verifyToken || verified.current === verifyToken) return;
+    verified.current = verifyToken;
     setVerifyState('busy');
     apiFetch('/auth/verify-email', { method: 'POST', body: { token: verifyToken } })
-      .then(() => setVerifyState('done'))
-      .catch((err) => { setVerifyState('error'); setError(messageForError(err)); });
-  }, [verifyToken]);
+      .then(() => {
+        void qc.invalidateQueries({ queryKey: ['me'] });
+        setVerifyState('done');
+      })
+      .catch((err) => {
+        setVerifyState('error');
+        setError(messageForError(err));
+      });
+  }, [verifyToken, qc]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -40,7 +51,7 @@ function RegisterForm() {
         method: 'POST',
         body: { email: email.trim(), password, accept_terms: accept },
       });
-      await qc.invalidateQueries({ queryKey: ['me'] });
+      qc.clear();
       // Bila server langsung membuat sesi, lanjut onboarding; bila belum,
       // /onboarding akan mengarahkan ke login dan pesan verifikasi tampil di sana.
       try {
@@ -58,19 +69,27 @@ function RegisterForm() {
 
   if (verifyToken) {
     return (
-      <div className={`${cardCls} mx-auto w-full max-w-md text-center`}>
-        <h1 className="text-2xl font-semibold">Verifikasi email</h1>
+      <div className="step auth">
+        <h1>Verifikasi email</h1>
         {verifyState === 'busy' ? <Spinner label="Memverifikasi…" /> : null}
         {verifyState === 'done' ? (
           <>
-            <div className="mt-4"><Alert kind="success">Email kamu terverifikasi. Selamat datang di Recaps.</Alert></div>
-            <Link href="/app" className={`${btnPrimary} mt-6`}>Buka dashboard</Link>
+            <div className="mt-4">
+              <Alert kind="success">Email kamu terverifikasi. Selamat datang di Recaps.</Alert>
+            </div>
+            <Link href="/app" className={`${btnPrimary} mt-6`}>
+              Buka rapat
+            </Link>
           </>
         ) : null}
         {verifyState === 'error' ? (
           <>
-            <div className="mt-4"><Alert kind="error">{error}</Alert></div>
-            <Link href="/login" className={`${btnSecondary} mt-6`}>Ke halaman masuk</Link>
+            <div className="mt-4">
+              <Alert kind="error">{error}</Alert>
+            </div>
+            <Link href="/login" className={`${btnSecondary} mt-6`}>
+              Ke halaman masuk
+            </Link>
           </>
         ) : null}
       </div>
@@ -78,37 +97,88 @@ function RegisterForm() {
   }
 
   return (
-    <div className={`${cardCls} mx-auto w-full max-w-md`}>
-      <h1 className="text-2xl font-semibold">Buat akun</h1>
-      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">
-        Sudah punya akun? <Link href="/login" className="font-medium text-teal-800 underline underline-offset-2 dark:text-teal-200">Masuk</Link>
-      </p>
-      {error ? <div className="mt-4"><Alert kind="error">{error}</Alert></div> : null}
+    <div className="step auth">
+      <h1>Buat akun Recaps</h1>
+      <p className="auth-lead">Verifikasi email untuk mendapat 300 menit transkripsi dan 50 permintaan AI satu kali.</p>
+      {error ? (
+        <div className="mt-4">
+          <Alert kind="error">{error}</Alert>
+        </div>
+      ) : null}
       {notice ? (
         <div className="mt-4">
           <Alert kind="success">
-            {notice} <Link href="/login" className="font-medium underline underline-offset-2">Masuk</Link>
+            {notice}{' '}
+            <Link href="/login" className="font-medium underline underline-offset-2">
+              Masuk
+            </Link>
           </Alert>
         </div>
       ) : null}
 
-      <form onSubmit={submit} className="mt-6 space-y-4">
+      <form onSubmit={submit} className="auth-fields">
         <Field id="email" label="Email">
-          <input id="email" type="email" required autoComplete="email" className={inputCls}
-            value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nama@email.com" />
+          <input
+            id="email"
+            type="email"
+            required
+            autoComplete="email"
+            className={inputCls}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="nama@email.com"
+          />
         </Field>
-        <Field id="password" label="Kata sandi" hint="Minimal 10 karakter.">
-          <input id="password" type="password" required minLength={10} autoComplete="new-password"
-            className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <Field id="password" label="Kata sandi">
+          <div className="password">
+            <input
+              id="password"
+              type={visible ? 'text' : 'password'}
+              required
+              placeholder="Minimal 10 karakter"
+              minLength={10}
+              maxLength={256}
+              autoComplete="new-password"
+              className={inputCls}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              aria-pressed={visible}
+              aria-label="Tampilkan kata sandi"
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </Field>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" required checked={accept} onChange={(e) => setAccept(e.target.checked)}
-            className="mt-0.5 h-4 w-4 accent-teal-700" />
+        <label className="agreement">
+          <input
+            type="checkbox"
+            required
+            checked={accept}
+            onChange={(e) => setAccept(e.target.checked)}
+            className="mt-0.5 h-4 w-4"
+          />
           <span>
             Saya setuju dengan{' '}
-            <Link href="/terms" target="_blank" className="text-teal-800 underline underline-offset-2 dark:text-teal-200">Syarat Layanan</Link>{' '}
+            <Link
+              href="/terms"
+              target="_blank"
+              className="text-teal-800 underline underline-offset-2 dark:text-teal-200"
+            >
+              Syarat Layanan
+            </Link>{' '}
             dan{' '}
-            <Link href="/privacy" target="_blank" className="text-teal-800 underline underline-offset-2 dark:text-teal-200">Kebijakan Privasi</Link>.
+            <Link
+              href="/privacy"
+              target="_blank"
+              className="text-teal-800 underline underline-offset-2 dark:text-teal-200"
+            >
+              Kebijakan Privasi
+            </Link>
+            .
           </span>
         </label>
         <button type="submit" disabled={busy || !accept} className={`${btnPrimary} w-full`}>
@@ -116,12 +186,9 @@ function RegisterForm() {
         </button>
       </form>
 
-      <div className="my-5 flex items-center gap-3 text-xs text-zinc-500" aria-hidden>
-        <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />atau<span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-700" />
-      </div>
-      <a href={GOOGLE_LOGIN_URL} className={`${btnSecondary} w-full`}>Lanjutkan dengan Google</a>
-      <p className="mt-4 text-xs text-zinc-500">
-        Gratis 300 menit transkripsi per bulan. Tanpa kartu kredit.
+      <SignInChoices registration />
+      <p className="auth-switch">
+        Sudah punya akun? <Link href="/login">Masuk</Link>
       </p>
     </div>
   );
@@ -129,14 +196,10 @@ function RegisterForm() {
 
 export default function RegisterPage() {
   return (
-    <div className="flex min-h-screen flex-col">
-      <PublicHeader />
-      <main className="flex flex-1 items-start px-4 py-12 sm:items-center">
-        <Suspense fallback={<Spinner />}>
-          <RegisterForm />
-        </Suspense>
-      </main>
-      <PublicFooter />
-    </div>
+    <Entry pose="think">
+      <Suspense fallback={<Spinner />}>
+        <RegisterForm />
+      </Suspense>
+    </Entry>
   );
 }

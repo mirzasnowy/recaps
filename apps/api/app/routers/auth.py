@@ -7,15 +7,17 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import client_ip, get_current_user, user_out
 from app.errors import ApiError, rate_limited
-from app.models import Consent, EmailToken, SessionRow, User
+from app.models import ApiToken, Consent, EmailToken, PlanMeter, SessionRow, User
 from app.schemas import (
+    ChangePasswordIn,
     ForgotPasswordIn,
     LoginIn,
     RegisterIn,
@@ -24,7 +26,7 @@ from app.schemas import (
 )
 from app.services import email as email_service
 from app.services.security import hash_password, new_token, token_digest, verify_password
-from app.services.state import clear_rate_limit, hit_rate_limit, peek_rate_limit
+from app.services.state import clear_rate_limit, hit_rate_limit
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -58,6 +60,9 @@ def create_session(db: Session, user: User, response: Response) -> None:
 
 def _create_email_token(db: Session, user: User, kind: str, hours: int) -> str:
     raw = new_token()
+    db.execute(
+        delete(EmailToken).where(EmailToken.user_id == user.id, EmailToken.kind == kind)
+    )
     db.add(
         EmailToken(
             user_id=user.id,
@@ -71,17 +76,21 @@ def _create_email_token(db: Session, user: User, kind: str, hours: int) -> str:
 
 
 def _consume_email_token(db: Session, raw: str, kind: str) -> EmailToken:
-    row = db.execute(
-        select(EmailToken).where(EmailToken.token_hash == token_digest(raw))
-    ).scalar_one_or_none()
     now = datetime.now(UTC)
-    expires = row.expires_at if row else None
-    if expires is not None and expires.tzinfo is None:
-        expires = expires.replace(tzinfo=UTC)
-    if row is None or row.kind != kind or row.used_at is not None or expires <= now:
+    # Claim once, in the same transaction as the account change.
+    row = db.execute(
+        update(EmailToken)
+        .where(
+            EmailToken.token_hash == token_digest(raw),
+            EmailToken.kind == kind,
+            EmailToken.used_at.is_(None),
+            EmailToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .returning(EmailToken)
+    ).scalar_one_or_none()
+    if row is None:
         raise ApiError(400, "invalid_token", "Tautan tidak valid atau sudah kedaluwarsa.")
-    row.used_at = now
-    db.commit()
     return row
 
 
@@ -97,14 +106,18 @@ def register(
     ).scalar_one_or_none()
     if existing is not None:
         raise ApiError(409, "email_taken", "Email sudah terdaftar.")
-    user = User(email=payload.email, password_hash=hash_password(payload.password))
+    user = User(email=payload.email, password_hash=hash_password(payload.password),
+                default_mode="private")
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ApiError(409, "email_taken", "Email sudah terdaftar.") from exc
+    db.add(PlanMeter(user_id=user.id))
     if payload.accept_terms:
         db.add(Consent(user_id=user.id, kind="terms", version="1"))
         db.add(Consent(user_id=user.id, kind="privacy", version="1"))
-        db.commit()
     raw_verify = _create_email_token(db, user, "verify", hours=24)
     email_service.send_verify_email(user.email, raw_verify)
     create_session(db, user, response)
@@ -119,14 +132,15 @@ def login(
     payload: LoginIn, request: Request, response: Response,
     db: Session = Depends(get_db),
 ):
-    key = f"rl:login:{client_ip(request)}:{payload.email}"
-    if peek_rate_limit(key) >= 5:
+    key = f"rl:login:account:{token_digest(payload.email)}"
+    if not hit_rate_limit(f"rl:login:ip:{client_ip(request)}", 30, 60):
+        raise rate_limited()
+    if not hit_rate_limit(key, 5, 60):
         raise rate_limited()
     user = db.execute(
         select(User).where(User.email == payload.email)
     ).scalar_one_or_none()
     if user is None or not verify_password(user.password_hash, payload.password):
-        hit_rate_limit(key, 1000, 60)  # catat kegagalan; batas dicek di atas
         raise ApiError(401, "invalid_credentials", "Email atau kata sandi salah.")
     clear_rate_limit(key)
     create_session(db, user, response)
@@ -153,7 +167,7 @@ def verify_email(payload: VerifyEmailIn, db: Session = Depends(get_db)):
     user = db.get(User, row.user_id)
     if user is not None and user.email_verified_at is None:
         user.email_verified_at = datetime.now(UTC)
-        db.commit()
+    db.commit()
     return {"ok": True}
 
 
@@ -161,9 +175,9 @@ def verify_email(payload: VerifyEmailIn, db: Session = Depends(get_db)):
 def forgot_password(
     payload: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)
 ):
-    if not hit_rate_limit(
-        f"rl:forgot:{client_ip(request)}:{payload.email}", 5, 3600
-    ):
+    if not hit_rate_limit(f"rl:forgot:ip:{client_ip(request)}", 20, 3600):
+        raise rate_limited()
+    if not hit_rate_limit(f"rl:forgot:account:{token_digest(payload.email)}", 5, 3600):
         raise rate_limited()
     user = db.execute(
         select(User).where(User.email == payload.email)
@@ -186,13 +200,38 @@ def reset_password(payload: ResetPasswordIn, db: Session = Depends(get_db)):
     user = db.get(User, row.user_id)
     if user is None:
         raise ApiError(400, "invalid_token", "Tautan tidak valid atau sudah kedaluwarsa.")
-    user.password_hash = hash_password(payload.password)
+    _replace_password(db, user, payload.password)
+    return {"ok": True}
+
+
+def _replace_password(db: Session, user: User, password: str):
+    user.password_hash = hash_password(password)
     # Sesi lama dicabut saat password diganti (checklist keamanan).
-    for session in db.execute(
-        select(SessionRow).where(SessionRow.user_id == user.id)
-    ).scalars():
-        db.delete(session)
+    db.execute(delete(SessionRow).where(SessionRow.user_id == user.id))
+    db.execute(
+        update(ApiToken)
+        .where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+    db.execute(
+        delete(EmailToken).where(EmailToken.user_id == user.id, EmailToken.kind == "reset")
+    )
     db.commit()
+
+
+@router.post("/change-password")
+def change_password(
+    payload: ChangePasswordIn, request: Request, response: Response,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    if not request.cookies.get(get_settings().session_cookie_name):
+        raise ApiError(403, "forbidden", "Masuk kembali melalui browser.")
+    if not hit_rate_limit(f"rl:change-password:{user.id}", 5, 300):
+        raise rate_limited()
+    if not verify_password(user.password_hash, payload.current_password):
+        raise ApiError(403, "invalid_credentials", "Kata sandi saat ini salah.")
+    _replace_password(db, user, payload.password)
+    create_session(db, user, response)
     return {"ok": True}
 
 
@@ -200,6 +239,20 @@ def reset_password(payload: ResetPasswordIn, db: Session = Depends(get_db)):
 def _google_configured() -> bool:
     settings = get_settings()
     return bool(settings.google_client_id and settings.google_client_secret)
+
+
+@router.get("/options")
+def auth_options(request: Request):
+    settings = get_settings()
+    return {
+        "google": _google_configured(),
+        "mail": bool(settings.smtp_host),
+        "billing": settings.billing_ready,
+        "billing_live": settings.billing_live,
+        "preview": bool(settings.is_dev and getattr(request.app.state, "preview", False)),
+        "sample_audio": settings.asr_engine == "fake",
+        "extractive": not settings.llm_api_key,
+    }
 
 
 @router.get("/google")
@@ -263,20 +316,25 @@ def google_callback(
 
     google_id = str(info.get("sub", ""))
     email = str(info.get("email", "")).strip().lower()
-    if not google_id or not email:
+    if not google_id or not email or info.get("email_verified") is not True:
         raise ApiError(502, "oauth_provider_error", "Profil Google tidak lengkap.")
     user = db.execute(
         select(User).where(User.google_id == google_id)
     ).scalar_one_or_none()
     if user is None:
         user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+        if user is not None:
+            raise ApiError(409, "email_taken", "Masuk dengan metode akun yang sudah ada.")
     if user is None:
         user = User(
             email=email,
             google_id=google_id,
+            default_mode="private",
             email_verified_at=datetime.now(UTC) if info.get("email_verified") else None,
         )
         db.add(user)
+        db.flush()
+        db.add(PlanMeter(user_id=user.id))
         db.commit()
         db.refresh(user)
     else:
@@ -286,7 +344,10 @@ def google_callback(
         db.commit()
 
     origin = settings.allowed_origins[0] if settings.allowed_origins else "/"
-    response = RedirectResponse(f"{origin}/app", status_code=302)
+    response = RedirectResponse(
+        f"{origin}/app/private" if user.default_mode == "private" else f"{origin}/app",
+        status_code=302,
+    )
     response.delete_cookie("recaps_oauth_state", path="/")
     create_session(db, user, response)
     return response

@@ -21,8 +21,8 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=256)
 
     @field_validator("email")
     @classmethod
@@ -69,7 +69,17 @@ class MePatchIn(BaseModel):
 
 
 class DeleteMeIn(BaseModel):
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=256)
+    email: str | None = Field(default=None, max_length=320)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(max_length=256)
+    password: str = Field(min_length=10, max_length=256)
+
+
+class TaskPatchIn(BaseModel):
+    done: bool
 
 
 class ApiTokenCreateIn(BaseModel):

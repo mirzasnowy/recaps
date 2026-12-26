@@ -103,10 +103,14 @@ def get_embedder():
             try:
                 _embedder = OnnxEmbedder(model_dir)
             except Exception:
+                if not get_settings().is_dev:
+                    raise RuntimeError("Embedding model unavailable") from None
                 log.exception("onnx_embedder_load_failed_fallback_hashing")
                 _embedder = HashingEmbedder()
-        else:
+        elif get_settings().is_dev:
             _embedder = HashingEmbedder()
+        else:
+            raise RuntimeError("Embedding model unavailable")
         log.info("embedder_ready", embedder=_embedder.name)
     return _embedder
 

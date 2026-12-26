@@ -10,6 +10,7 @@ import importlib
 import threading
 
 from app.config import get_settings
+from app.errors import ApiError
 from app.observability import get_logger, queue_length
 from app.services.state import get_redis
 
@@ -27,12 +28,17 @@ def enqueue(job_path: str, *args) -> str:
     """Masukkan job; kembalikan mode yang dipakai ('rq'|'inline'|'thread')."""
     settings = get_settings()
     mode = settings.queue_mode
+    if not settings.is_dev:
+        mode = "rq"
     if mode == "auto":
         mode = "rq" if get_redis() is not None else "thread"
     if mode == "rq":
         from rq import Queue, Retry
 
-        queue = Queue("default", connection=get_redis())
+        connection = get_redis()
+        if connection is None:
+            raise ApiError(503, "server_busy", "Antrean belum terhubung. Coba lagi sebentar.")
+        queue = Queue("default", connection=connection)
         queue.enqueue(
             job_path,
             *args,

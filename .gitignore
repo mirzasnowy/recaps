@@ -1,4 +1,7 @@
 # Secret & environment
+nero_id_ed25519
+*.pem
+*.key
 .env
 .env.*
 !.env.example
@@ -42,3 +45,37 @@ backups/
 .idea/
 .DS_Store
 *.log
+
+# Private handovers, scratch work and local infrastructure inputs
+/codex-session-*.md
+/Brief Teknis*.md
+/prompt.md
+/image*.png
+/preview-perbandingan/
+*.tfstate*
+*.tfvars*
+*.tfplan
+*.plan
+.terraform/
+*.local.hcl
+*.local.json
+.oci/
+*.p12
+*.pfx
+id_ed25519*
+id_rsa*
+*.sqlite3*
+*.har
+/eval/asr/*.csv
+/eval/asr/ref/*
+!/eval/asr/ref/.gitkeep
+/eval/asr/*.json
+/eval/rag/*.jsonl
+!/eval/rag/questions.example.jsonl
+/eval/rag/*.json
+/eval/load/*.json
+test-results/
+playwright-report/
+
+# Local design reviews
+.taste-skill/

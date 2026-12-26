@@ -22,6 +22,19 @@ def wav_duration_sec(path: str) -> float:
         return 0.0
 
 
+def _read_samples(wav_path: str):
+    """Both the live recorder and the upload worker already emit mono PCM."""
+    import numpy as np
+
+    with wave.open(wav_path, "rb") as wav:
+        if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
+            raise AsrError("Expected a normalized 16 kHz mono PCM16 recording")
+        frames = wav.readframes(wav.getnframes())
+    samples = np.frombuffer(frames, dtype="<i2").astype(np.float32)
+    samples /= 32768
+    return samples
+
+
 # --- faster-whisper ---
 _fw_model = None
 
@@ -32,7 +45,8 @@ def _get_fw_model():
         from faster_whisper import WhisperModel
 
         _fw_model = WhisperModel(
-            get_settings().asr_model, device="cpu", compute_type="int8"
+            get_settings().asr_model, device="cpu", compute_type="int8",
+            cpu_threads=get_settings().asr_cpu_threads,
         )
     return _fw_model
 
@@ -43,7 +57,7 @@ class FasterWhisperEngine:
     def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
         try:
             segs, _info = _get_fw_model().transcribe(
-                wav_path, language=language, vad_filter=True, beam_size=5
+                _read_samples(wav_path), language=language, vad_filter=True, beam_size=5
             )
             return [
                 AsrSegment(int(s.start * 1000), int(s.end * 1000), s.text.strip())
@@ -94,13 +108,9 @@ class SherpaEngine:
             )
 
     def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
-        import numpy as np
-
         try:
-            with wave.open(wav_path, "rb") as wf:
-                rate = wf.getframerate()
-                frames = wf.readframes(wf.getnframes())
-            samples = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+            samples = _read_samples(wav_path)
+            rate = 16000
             stream = self.recognizer.create_stream()
             stream.accept_waveform(rate, samples)
             self.recognizer.decode_stream(stream)
@@ -164,6 +174,8 @@ def get_asr_engine():
                 raise AsrError("SHERPA_MODEL_DIR kosong")
             _engine = SherpaEngine(settings.sherpa_model_dir)
         except Exception:
+            if not settings.is_dev:
+                raise AsrError("Configured ASR unavailable") from None
             log.exception("sherpa_unavailable_fallback_faster_whisper")
             _engine = FasterWhisperEngine()
     else:

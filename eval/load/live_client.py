@@ -66,6 +66,8 @@ async def run_client(idx: int, base: str, token: str, pcm: bytes) -> dict:
     meeting = api_post(base, token, "/api/v1/meetings",
                        {"title": f"Spike S2 klien {idx}", "source": "live",
                         "language": "auto", "use_kb": True})
+    api_post(base, token, "/api/v1/consents",
+             {"meeting_id": meeting["id"], "kind": "recording_notice", "version": "1"})
     ticket = api_post(base, token, "/api/v1/live/ws-ticket",
                       {"meeting_id": meeting["id"]})
     ws_url = ticket["ws_url"]

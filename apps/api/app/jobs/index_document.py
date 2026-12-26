@@ -1,10 +1,15 @@
 """Job index_document: PDF per halaman, DOCX, TXT/MD (Bagian 9.5)."""
 
-import io
+import json
+import subprocess
+import sys
+import tempfile
 import uuid
+from pathlib import Path
 
 from sqlalchemy import delete
 
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models import DocChunk, Document
 from app.observability import get_logger
@@ -24,41 +29,38 @@ class UnsupportedDocument(Exception):
     pass
 
 
+class DocumentLimitExceeded(Exception):
+    pass
+
+
 def extract_paragraphs(filename: str, data: bytes) -> list[tuple[str, int | None]]:
-    name = filename.lower()
-    if name.endswith(".pdf"):
-        from pypdf import PdfReader
-
-        reader = PdfReader(io.BytesIO(data))
-        paragraphs: list[tuple[str, int | None]] = []
-        for page_number, page in enumerate(reader.pages, start=1):
-            text = page.extract_text() or ""
-            for para in text.split("\n\n"):
-                if para.strip():
-                    paragraphs.append((para.strip(), page_number))
+    with tempfile.TemporaryDirectory(prefix="recaps-doc-") as workdir:
+        source = Path(workdir) / "source"
+        output = Path(workdir) / "result"
+        source.write_bytes(data)
+        try:
+            result = subprocess.run(
+                [sys.executable, "-m", "app.jobs.document_parser", str(source), str(output),
+                 "input" + Path(filename).suffix.lower()],
+                timeout=18,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise DocumentLimitExceeded() from exc
+        if result.returncode == 2 or result.returncode < 0:
+            raise DocumentLimitExceeded()
+        if result.returncode:
+            raise UnsupportedDocument()
+        with output.open(encoding="utf-8") as stream:
+            encoded = stream.read(4 * 1024 * 1024 + 1)
+        if len(encoded) > 4 * 1024 * 1024:
+            raise DocumentLimitExceeded()
+        paragraphs = [tuple(item) for item in json.loads(encoded)]
         if not paragraphs:
             raise NoTextLayer()
         return paragraphs
-    if name.endswith(".docx"):
-        import docx
-
-        document = docx.Document(io.BytesIO(data))
-        paragraphs = [(p.text.strip(), None) for p in document.paragraphs if p.text.strip()]
-        for table in document.tables:
-            for row in table.rows:
-                cells = [c.text.strip() for c in row.cells if c.text.strip()]
-                if cells:
-                    paragraphs.append((" | ".join(cells), None))
-        if not paragraphs:
-            raise NoTextLayer()
-        return paragraphs
-    if name.endswith((".txt", ".md", ".markdown")):
-        text = data.decode("utf-8", errors="replace")
-        paragraphs = [(p.strip(), None) for p in text.split("\n\n") if p.strip()]
-        if not paragraphs:
-            raise NoTextLayer()
-        return paragraphs
-    raise UnsupportedDocument()
 
 
 def index_document(document_id: str) -> None:
@@ -72,9 +74,14 @@ def index_document(document_id: str) -> None:
             return
         filename, file_key, user_id = document.filename, document.file_key, document.user_id
     try:
-        data = storage.read_bytes(file_key)
+        try:
+            data = storage.read_bytes(file_key, limit=get_settings().max_document_bytes)
+        except ValueError as exc:
+            raise DocumentLimitExceeded() from exc
         paragraphs = extract_paragraphs(filename, data)
         chunks = build_doc_chunks(paragraphs)
+        if len(chunks) > 500:
+            raise DocumentLimitExceeded()
         if not chunks:
             raise NoTextLayer()
         vectors = get_embedder().embed_passages([c.text for c in chunks])
@@ -100,6 +107,8 @@ def index_document(document_id: str) -> None:
             )
             document.status = "indexed"
             document.error_code = None
+    except DocumentLimitExceeded:
+        _mark_failed(doc_id, "document_limits")
     except NoTextLayer:
         _mark_failed(doc_id, "no_text_layer")
     except UnsupportedDocument:

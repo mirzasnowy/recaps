@@ -1,0 +1,37 @@
+.pixel-scene {
+  display: block;
+  height: auto;
+  pointer-events: none;
+  width: 128px;
+  max-width: 100%;
+}
+.pixel-item,
+.pixel-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pixel-item {
+    animation: pixel-arrive 0.46s steps(6) backwards;
+  }
+  .pixel-bar {
+    animation: pixel-level 0.72s steps(5) 4 alternate;
+  }
+}
+@keyframes pixel-arrive {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+}
+@keyframes pixel-level {
+  0% {
+    transform: scaleY(0.28);
+  }
+  45% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.55);
+  }
+}

@@ -5,3 +5,7 @@ node_modules/
 *.log
 next-env.d.ts
 tsconfig.tsbuildinfo
+test-results/
+playwright-report/
+
+/public/whisper-core/

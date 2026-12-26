@@ -1,6 +1,5 @@
-/** Halaman opsi: tempel token, API base, izin mikrofon,
- * auto-start per domain, jangan tanya lagi per situs (brief 11.1/11.6). */
-import { loadSettings, saveSettings, MEETING_DOMAINS } from './settings';
+import './screen.css';
+import { loadSettings, saveSettings, validateApiBase } from './settings';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -11,44 +10,62 @@ function el<T extends HTMLElement>(id: string): T {
 const tokenEl = el<HTMLInputElement>('token');
 const apiBaseEl = el<HTMLInputElement>('api-base');
 const includeMicEl = el<HTMLInputElement>('include-mic');
-const autoStartEl = el<HTMLDivElement>('auto-start-domains');
 const neverAskEl = el<HTMLDivElement>('never-ask-list');
+const saveButton = el<HTMLButtonElement>('save');
+const saveStatus = el<HTMLSpanElement>('save-status');
+const clearButton = el<HTMLButtonElement>('never-ask-clear');
 
 async function render(): Promise<void> {
   const settings = await loadSettings();
   tokenEl.value = settings.token;
   apiBaseEl.value = settings.apiBase;
   includeMicEl.checked = settings.includeMic;
-
-  autoStartEl.textContent = '';
-  for (const domain of MEETING_DOMAINS) {
-    const label = document.createElement('label');
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.value = domain;
-    box.checked = settings.autoStartDomains.includes(domain);
-    box.dataset.role = 'auto-start';
-    label.append(box, document.createTextNode(` ${domain}`));
-    autoStartEl.append(label);
-  }
-
-  neverAskEl.textContent =
-    settings.neverAskDomains.length > 0 ? settings.neverAskDomains.join(', ') : 'Tidak ada.';
+  renderReminders(settings.neverAskDomains);
 }
 
-el<HTMLButtonElement>('save').addEventListener('click', () => {
+function renderReminders(domains: string[]): void {
+  neverAskEl.textContent = domains.length ? domains.join(', ') : 'Tidak ada situs yang dibisukan.';
+  clearButton.disabled = !domains.length;
+}
+
+function displayError(error: unknown): void {
+  saveStatus.dataset.kind = 'error';
+  saveStatus.textContent = error instanceof Error ? error.message : 'Perubahan gagal disimpan.';
+}
+
+el<HTMLFormElement>('settings-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (saveButton.disabled) return;
+  saveButton.disabled = true;
+  saveStatus.textContent = '';
   void (async () => {
-    const autoStartDomains = [
-      ...autoStartEl.querySelectorAll<HTMLInputElement>('input[data-role="auto-start"]:checked'),
-    ].map((b) => b.value);
+    const apiBase = validateApiBase(apiBaseEl.value);
+    const previous = await loadSettings();
+    const token = tokenEl.value.trim();
+    if (apiBase !== previous.apiBase.replace(/\/$/, '') && token && token === previous.token) {
+      throw new Error(
+        'Masukkan token dari server baru, atau kosongkan token sebelum mengganti alamat.',
+      );
+    }
+    if (
+      token &&
+      !(await chrome.permissions.contains({ origins: [`${new URL(apiBase).origin}/*`] }))
+    ) {
+      throw new Error('Alamat API ini perlu ditambahkan ke izin host saat ekstensi dibangun.');
+    }
     await saveSettings({
-      token: tokenEl.value.trim(),
-      apiBase: apiBaseEl.value.trim().replace(/\/$/, ''),
+      token,
+      apiBase,
       includeMic: includeMicEl.checked,
-      autoStartDomains,
     });
-    el<HTMLSpanElement>('save-status').textContent = 'Tersimpan.';
-  })();
+    apiBaseEl.value = apiBase;
+    delete saveStatus.dataset.kind;
+    saveStatus.textContent = 'Pengaturan tersimpan.';
+  })()
+    .catch(displayError)
+    .finally(() => {
+      saveButton.disabled = false;
+    });
 });
 
 /** Izin mikrofon tidak bisa diminta dari dokumen offscreen; minta di
@@ -66,11 +83,10 @@ el<HTMLButtonElement>('mic-permission').addEventListener('click', () => {
   })();
 });
 
-el<HTMLButtonElement>('never-ask-clear').addEventListener('click', () => {
-  void (async () => {
-    await saveSettings({ neverAskDomains: [] });
-    await render();
-  })();
+clearButton.addEventListener('click', () => {
+  void saveSettings({ neverAskDomains: [] })
+    .then((settings) => renderReminders(settings.neverAskDomains))
+    .catch(displayError);
 });
 
-void render();
+void render().catch(displayError);

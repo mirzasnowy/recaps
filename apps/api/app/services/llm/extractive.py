@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Iterator
 
 from app.services.llm.base import LlmResult
-from app.services.prompts import REFUSAL
+from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, REFUSAL
 
 MODEL_NAME = "extractive-fallback"
 
@@ -46,18 +46,32 @@ def _parse_blocks(context: str) -> list[tuple[str, str]]:
 _ACTION_HINTS = (
     "akan ", "harus ", "perlu ", "tolong ", "deadline", "tenggat",
     "paling lambat", "sebelum hari", "action item", "tindak lanjut",
-    "mengirim", "menyiapkan", "menyelesaikan", "follow up",
+    "mengirim", "menyiapkan", "menyelesaikan", "follow up", "will send ", "will prepare ",
 )
 _DUE_RE = re.compile(
     r"(tanggal\s+\d{1,2}(?:\s+\w+)?|hari\s+(?:senin|selasa|rabu|kamis|jumat|sabtu|minggu)"
     r"|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)",
     re.IGNORECASE,
 )
-_OWNER_RE = re.compile(r"^([A-Z][a-z]+)\s+(?:akan|harus|perlu)\b")
+_OWNER_RE = re.compile(r"^([A-Z][a-z]+)\s+(?:akan|harus|perlu|will)\b")
 
 
 def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_RE.findall(text) if len(s.strip()) > 15]
+
+
+# Conservative morphological equivalents for evidence matching in ID/EN.
+_FORMS = {
+    "pengirim": "kirim", "mengirim": "kirim", "dikirim": "kirim",
+    "pengiriman": "kirim", "mengirimkan": "kirim",
+    "keputusan": "putus", "memutuskan": "putus", "diputuskan": "putus",
+    "menyetujui": "setuju", "disetujui": "setuju", "persetujuan": "setuju",
+    "approved": "approve", "approval": "approve", "sent": "send",
+}
+
+
+def evidence_terms(text: str) -> set[str]:
+    return {_FORMS.get(word, word) for word in _keywords(text)}
 
 
 def _keywords(text: str) -> set[str]:
@@ -86,6 +100,11 @@ def extract_action_items(text: str) -> list[dict]:
     seen: set[str] = set()
     for sentence in split_sentences(text):
         low = sentence.lower()
+        if re.search(
+            r"\b(?:menolak|dibatalkan|tidak jadi|tidak akan|tidak perlu|belum sepakat|"
+            r"cancelled|canceled|rejected|will not|do not|won't)\b", low
+        ):
+            continue
         if not any(hint in low for hint in _ACTION_HINTS):
             continue
         task = sentence.strip()
@@ -127,22 +146,22 @@ class ExtractiveLlmClient:
             }
             text = json.dumps(payload, ensure_ascii=False)
         elif "KONTEKS" in user:
-            text = self._answer(user)
+            text = self._answer(user, live=system == LIVE_QA_SYSTEM_PROMPT)
         else:
             text = summarize_text(user)
         return LlmResult(text=text, input_tokens=0, output_tokens=0, model=MODEL_NAME)
 
-    def _answer(self, user: str) -> str:
+    def _answer(self, user: str, *, live: bool = False) -> str:
         question = user.rsplit("PERTANYAAN:", 1)[-1].strip() if "PERTANYAAN:" in user else ""
         context = user.split("KONTEKS:", 1)[-1].split("PERTANYAAN:", 1)[0]
         blocks = _parse_blocks(context)
         if not blocks:
             return REFUSAL
-        q_words = _keywords(question)
+        q_words = evidence_terms(question)
         candidates: list[tuple[int, str, str]] = []
         for ref, block_text in blocks:
             for sentence in split_sentences(block_text) or [block_text]:
-                overlap = len(q_words & _keywords(sentence))
+                overlap = len(q_words & evidence_terms(sentence))
                 candidates.append((overlap, ref, sentence.strip()))
         candidates.sort(key=lambda x: x[0], reverse=True)
         is_suggestion = any(
@@ -164,6 +183,8 @@ class ExtractiveLlmClient:
                 break
         body = " ".join(f"{sentence} [{ref}]" for ref, sentence in picked)
         if is_suggestion:
+            if live:
+                return f"Cuplikan sumber terkait: {body}"
             return f"Saran balasan berdasarkan konteks: {body}"
         return body
 

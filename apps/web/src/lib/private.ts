@@ -15,6 +15,8 @@ export interface PrivateSession {
   id: string;
   title: string;
   created_at: string;
+  summary?: string;
+  sync?: { owner: string; revision: number; id: string };
   audio?: Blob | null;
   audio_type?: string;
   segments: PrivateSegment[];
@@ -42,14 +44,30 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
       new Promise<T>((resolve, reject) => {
         const t = db.transaction(STORE, mode);
         const req = fn(t.objectStore(STORE));
-        req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
-        t.oncomplete = () => db.close();
+        t.oncomplete = () => { resolve(req.result as T); db.close(); };
+    t.onabort = () => { reject(t.error); db.close(); };
       }),
   );
 }
 
 export const privateStore = {
+  // Update only transfer metadata. Another tab may have edited or removed the note.
+  setSync: async (id: string, sync: PrivateSession['sync']) => {
+    const db = await openDb();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE, 'readwrite');
+        const store = transaction.objectStore(STORE);
+        const request = store.get(id);
+        request.onsuccess = () => {
+          if (request.result) store.put({ ...request.result, sync });
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+  },
   list: () =>
     tx<PrivateSession[]>('readonly', (s) => s.getAll() as IDBRequest<PrivateSession[]>).then((rows) =>
       rows.sort((a, b) => b.created_at.localeCompare(a.created_at)),

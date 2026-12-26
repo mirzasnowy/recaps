@@ -6,10 +6,11 @@ import { Alert } from './ui';
 
 export default function QuotaBanner({ usage }: { usage: Usage }) {
   const pct = usage.minutes_limit > 0 ? (usage.minutes_used / usage.minutes_limit) * 100 : 0;
+  if(usage.verification_required) return <Alert kind="warn">Verifikasi email untuk memakai AI Recaps. Kamu bisa tetap merekam di perangkat ini.</Alert>;
   if (pct >= 100) {
     return (
       <Alert kind="error">
-        Kuota bulan ini habis. Kuota direset tanggal 1.{' '}
+        Menit Recaps habis. <Link href="/app/settings?tab=ai" className="underline">Gunakan kunci sendiri</Link> atau{' '}
         <Link href="/app/usage" className="font-medium underline underline-offset-2">Lihat paket Plus</Link>.
       </Alert>
     );

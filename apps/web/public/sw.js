@@ -1,134 +1,88 @@
-/* Service worker Recaps (PWA).
-   - Navigasi: network-first, fallback cache halaman lalu /offline.html.
-   - Aset hashed /_next/static: cache-first (immutable).
-   - Gambar & ikon: stale-while-revalidate.
-   - API (/api/) dan request non-GET: TIDAK pernah di-cache (data pribadi),
-     kecuali POST /share-target yang disimpan sekali ke cache khusus lalu
-     diambil halaman Upload dan dihapus.
-   Update: SW baru menunggu; halaman menampilkan toast dan mengirim
-   pesan SKIP_WAITING saat pengguna memilih muat ulang. */
-const VERSION = 'v2';
+/* Only cache the anonymous shell and public assets. Shared recordings stay in
+   memory for at most a minute and require a one-use fragment identifier. */
+const VERSION = 'v12';
 const SHELL_CACHE = `recaps-shell-${VERSION}`;
 const STATIC_CACHE = `recaps-static-${VERSION}`;
-const IMAGE_CACHE = `recaps-images-${VERSION}`;
-const SHARE_CACHE = 'recaps-share';
-const SHARE_KEY = '/shared-audio';
 const SHELL = [
-  '/', '/app/private', '/offline.html', '/manifest.webmanifest',
-  '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
+  '/', '/app', '/app/private', '/app/settings?tab=ai', '/offline.html', '/manifest.webmanifest', '/fonts/figtree/latin.woff2',
+  '/images/mira.webp', '/images/bima.webp', '/images/oka.webp', '/images/lila.webp', '/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png',
   '/icons/icon-maskable-512.png', '/apple-touch-icon.png',
 ];
 
+let shared = null;
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) =>
-      // Satu aset gagal tidak boleh menggagalkan install keseluruhan.
-      Promise.allSettled(SHELL.map((url) => cache.add(url))),
-    ),
-  );
+  event.waitUntil(caches.open(SHELL_CACHE).then((cache) =>
+    Promise.allSettled(SHELL.map((url) => cache.add(new Request(url, { credentials: 'omit' })))),
+  ));
 });
 
 self.addEventListener('activate', (event) => {
-  const keep = new Set([SHELL_CACHE, STATIC_CACHE, IMAGE_CACHE, SHARE_CACHE]);
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => !keep.has(k)).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  const keep = new Set([SHELL_CACHE, STATIC_CACHE]);
+  event.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((key) => key.startsWith('recaps-') && !keep.has(key))
+      .map((key) => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  const { type, id } = event.data || {};
+  if (type === 'SKIP_WAITING') self.skipWaiting();
+  if (type === 'CLEAR_SHARE') shared = null;
+  if (type === 'TAKE_SHARE' && event.ports[0]) {
+    const match = shared && shared.id === id && shared.expires > Date.now();
+    event.ports[0].postMessage(match ? shared.file : null);
+    if (match) shared = null;
+  }
 });
 
 async function handleShareTarget(request) {
+  shared = null;
   try {
     const form = await request.formData();
     const file = form.get('audio');
-    if (file && typeof file !== 'string' && file.size > 0) {
-      const cache = await caches.open(SHARE_CACHE);
-      await cache.put(SHARE_KEY, new Response(file, {
-        headers: {
-          'Content-Type': file.type || 'application/octet-stream',
-          'X-Recaps-Filename': encodeURIComponent(file.name || 'rekaman-bagikan.webm'),
-        },
-      }));
-      return Response.redirect('/app/new?share=1', 303);
+    if (file instanceof File && file.size > 0 && file.size <= 500_000_000) {
+      const id = crypto.randomUUID();
+      shared = { id, file, expires: Date.now() + 60000 };
+      setTimeout(() => { if (shared?.id === id) shared = null; }, 60000);
+      return Response.redirect(new URL('/app/new?share=1#' + id, self.location.origin), 303);
     }
-  } catch { /* jatuh ke redirect tanpa file */ }
-  return Response.redirect('/app/new?share=kosong', 303);
+  } catch { /* Offer the file picker if the browser lost the shared file. */ }
+  return Response.redirect(new URL('/app/new?share=kosong', self.location.origin), 303);
+}
+
+async function publicAsset(request) {
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const res = await fetch(request, { credentials: 'omit' });
+  if (res.ok && !res.redirected && !/private|no-store/i.test(res.headers.get('Cache-Control') || '')) {
+    await cache.put(request, res.clone()).catch(() => {});
+  }
+  return res;
 }
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-
   if (request.method === 'POST' && url.pathname === '/share-target') {
     event.respondWith(handleShareTarget(request));
     return;
   }
-  if (request.method !== 'GET') return;
-  if (url.pathname.startsWith('/api/')) return; // data pribadi: selalu jaringan
-
+  if (request.method !== 'GET' || request.headers.has('authorization')) return;
+  if (url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
-          }
-          return res;
-        })
-        .catch(async () =>
-          (await caches.match(request, { ignoreSearch: true })) ||
-          caches.match('/offline.html')),
-    );
+    const path = url.pathname + url.search;
+    event.respondWith(fetch(request).catch(async () => {
+      const shell = await caches.open(SHELL_CACHE);
+      const fallback = SHELL.includes(path) ? path : url.pathname === '/app/private' ? '/app/private' : null;
+      return (fallback && await shell.match(fallback)) || await shell.match('/offline.html') || Response.error();
+    }));
     return;
   }
-
-  if (url.pathname.startsWith('/_next/static/')) {
-    event.respondWith(
-      caches.match(request).then((cached) =>
-        cached ||
-        fetch(request).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
-          }
-          return res;
-        })),
-    );
-    return;
+  if (url.search) return;
+  if (/^\/(?:_next\/static|images|icons|fonts)\//.test(url.pathname) || SHELL.includes(url.pathname)) {
+    event.respondWith(publicAsset(request));
   }
-
-  if (request.destination === 'image' || /\.(?:png|svg|ico|webp|avif)$/.test(url.pathname)) {
-    event.respondWith(
-      caches.open(IMAGE_CACHE).then(async (cache) => {
-        const cached = await cache.match(request);
-        const network = fetch(request)
-          .then((res) => { if (res.ok) cache.put(request, res.clone()); return res; })
-          .catch(() => cached);
-        return cached || network;
-      }),
-    );
-    return;
-  }
-
-  // Sisanya (font, worklet, manifest): stale-while-revalidate ringan.
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const network = fetch(request)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
-    }),
-  );
 });

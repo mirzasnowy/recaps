@@ -84,6 +84,36 @@ class User(Base):
     )
 
 
+class PlanMeter(Base):
+    """Existing accounts without a meter keep their monthly allowance."""
+
+    __tablename__ = "plan_meters"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    introductory: Mapped[bool] = mapped_column(Boolean, default=True)
+    seconds: Mapped[float] = mapped_column(Numeric, default=0)
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    daily: Mapped[int] = mapped_column(Integer, default=0)
+    day: Mapped[str] = mapped_column(String(10), default="")
+
+
+class CloudNote(Base):
+    __tablename__ = "cloud_notes"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text)
+    content: Mapped[dict] = mapped_column(JSONB_OR_JSON)
+    text_bytes: Mapped[int] = mapped_column(Integer)
+    audio_key: Mapped[str | None] = mapped_column(Text)
+    audio_type: Mapped[str | None] = mapped_column(Text)
+    audio_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class SessionRow(Base):
     __tablename__ = "sessions"
 
@@ -111,6 +141,17 @@ class ApiToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class ExtensionMeeting(Base):
+    __tablename__ = "extension_meetings"
+
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("meetings.id", ondelete="CASCADE"), primary_key=True
+    )
+    token_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("api_tokens.id", ondelete="CASCADE"), nullable=False
     )
 
 
@@ -341,6 +382,17 @@ class Consent(Base):
     )
 
 
+class StripeSubscription(Base):
+    __tablename__ = "stripe_subscriptions"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    customer_id: Mapped[str] = mapped_column(Text, nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    cancelled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
 class StripeEvent(Base):
     __tablename__ = "stripe_events"
 
@@ -349,3 +401,67 @@ class StripeEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+
+
+class UploadReservation(Base):
+    """Tracks writable object keys even if their owner deletes the source record."""
+
+    __tablename__ = "upload_reservations"
+    __table_args__ = (
+        Index("uploads_expiry", "expires_at"),
+        Index("uploads_owner", "user_id"),
+    )
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    resource_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class AiSpend(Base):
+    """Aggregate independent of account deletion. All amounts in micro-USD."""
+
+    __tablename__ = "ai_spend"
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)
+    committed: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reported: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    attempts: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class GlossaryTerm(Base):
+    __tablename__ = "glossary_terms"
+    __table_args__ = (UniqueConstraint("user_id", "heard", name="uq_glossary_owner_heard"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    heard: Mapped[str] = mapped_column(String(80))
+    preferred: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(16))
+
+
+class TranscriptChange(Base):
+    """Append-only changes plus pending proposals, deleted with the source segment."""
+    __tablename__ = "transcript_changes"
+
+    id: Mapped[int] = mapped_column(BIGINT_PK, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    meeting_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("meetings.id", ondelete="CASCADE"), index=True)
+    segment_id: Mapped[int] = mapped_column(
+        BIGINT_PK, ForeignKey("transcript_segments.id", ondelete="CASCADE"), index=True)
+    previous_summary: Mapped[dict | None] = mapped_column(JSON)
+    before: Mapped[str] = mapped_column(Text)
+    proposed: Mapped[str] = mapped_column(Text)
+    confirmed: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(32))
+    reason: Mapped[str] = mapped_column(String(160))
+    confidence: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

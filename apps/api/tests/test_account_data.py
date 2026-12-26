@@ -36,7 +36,8 @@ def test_export_and_delete_all_data(user_a):
     assert body["meetings"][0]["segments"]
     assert body["documents"][0]["chunks"]
 
-    assert c.delete("/api/v1/me/data").status_code == 200
+    assert c.delete("/api/v1/me/data").status_code == 422
+    assert c.request("DELETE", "/api/v1/me/data", json={"password": "kata-sandi-kuat-123"}).status_code == 200
     assert c.get("/api/v1/meetings").json()["items"] == []
     assert c.get("/api/v1/documents").json()["items"] == []
     # Akun masih ada.
@@ -81,3 +82,22 @@ def test_logs_do_not_contain_user_content(user_a, capsys):
     assert "KalimatRahasiaUnikXYZ" not in captured.out
     assert "KalimatRahasiaUnikXYZ" not in captured.err
     assert "kata-sandi" not in captured.out
+
+
+def test_storage_outage_retains_deletion_reference_and_allows_retry(user_a, monkeypatch):
+    from app.jobs.cleanup import cleanup_retention
+    from app.services import storage
+
+    client, _ = user_a
+    with monkeypatch.context() as patch:
+        patch.setattr(storage, "delete_object", lambda key: not key)
+        mid, _ = upload_meeting(client)
+        assert cleanup_retention()["audio_deleted"] == 0
+        assert client.delete(f"/api/v1/meetings/{mid}").status_code == 503
+        response = client.request("DELETE", "/api/v1/me", json={"password": "kata-sandi-kuat-123"})
+        assert response.status_code == 503
+        with SessionLocal() as db:
+            assert db.get(Meeting, uuid.UUID(mid)).audio_key
+    assert cleanup_retention()["audio_deleted"] == 1
+    assert cleanup_retention()["audio_deleted"] == 0
+    assert client.delete(f"/api/v1/meetings/{mid}").status_code == 200

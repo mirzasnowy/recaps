@@ -8,28 +8,35 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
 		-Server
 	}
 
-	# Log akses JSON; parameter ticket (WebSocket) disamarkan agar
-	# tiket sekali pakai tidak tersimpan di log (brief 10.1).
-	# Sintaks filter bisa berbeda antar versi Caddy; cek dokumentasi
-	# versi yang terpasang bila Caddy menolak konfigurasi ini.
+	# Samarkan tiket WebSocket, tautan email dan parameter OAuth di log akses.
 	log {
 		format filter {
 			wrap json
-			request>uri query {
-				replace ticket REDACTED
-			}
+			request>uri delete
+			request>headers delete
+			request>remote_ip delete
+			request>client_ip delete
+			resp_headers delete
 		}
 	}
+
+	# This origin accepts direct connections. Only Caddy supplies the forwarded peer.
+	request_header -Forwarded
+	request_header -X-Real-IP
+	request_header -X-Forwarded-For
 
 	# /metrics hanya untuk jaringan internal: jangan diteruskan ke publik.
 	handle /metrics {
 		respond "not found" 404
 	}
 
-	handle /api/* {
+	@api path /api/* /healthz /readyz
+	handle @api {
 		reverse_proxy api:8000 {
 			# flush_interval -1: SSE diteruskan langsung tanpa buffer,
 			# jika tidak jawaban AI muncul sekaligus di akhir.

@@ -1,0 +1,18 @@
+[Unit]
+Description=Recaps external readiness and certificate monitor
+After=network-online.target
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=recaps-probe
+StateDirectory=recaps-probe
+StateDirectoryMode=0700
+EnvironmentFile=-/etc/recaps-probe.env
+ExecStart=/usr/bin/python3 -I -B /opt/recaps-monitor/external_probe.py
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=64M
+TimeoutStartSec=30

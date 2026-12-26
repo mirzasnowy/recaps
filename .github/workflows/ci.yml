@@ -1,8 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
+  workflow_dispatch:
   pull_request:
 
 permissions:
@@ -41,6 +41,7 @@ jobs:
       APP_ENV: test
       DATABASE_URL: postgresql+psycopg://recaps:recaps_ci@localhost:5432/recaps
       REDIS_URL: redis://localhost:6379/0
+      RECAPS_TEST_REDIS_URL: redis://localhost:6379/1
       # Fallback lokal untuk tes: tanpa LLM/ASR/embedding/storage asli
       # (docs/adr/004-fallback-lokal-untuk-tes.md).
       ASR_ENGINE: fake
@@ -68,12 +69,46 @@ jobs:
           uv run alembic upgrade head
           uv run alembic downgrade base
           uv run alembic upgrade head
+      - name: Restore a real PostgreSQL backup into a separate database
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker cp ../../scripts/backup.sh "$DB_CONTAINER:/tmp/backup.sh"
+          docker cp ../../scripts/rollback-check.sh "$DB_CONTAINER:/tmp/rollback-check.sh"
+          docker cp ../../scripts/restore.sh "$DB_CONTAINER:/tmp/restore.sh"
+          docker exec -e RELEASE_SHA="$GITHUB_SHA" -e PGHOST=localhost -e PGUSER=recaps -e PGPASSWORD=recaps_ci "$DB_CONTAINER" bash -euc '
+            psql -v ON_ERROR_STOP=1 -d recaps -c "CREATE TABLE recovery_probe AS SELECT 42 AS value"
+            bash /tmp/backup.sh
+            dump="$(echo /backups/recaps-*.dump)"
+            if bash /tmp/restore.sh "$dump" recaps; then exit 10; else test "$?" = 2; fi
+            createdb recaps_restore_test
+            cp "$dump" /tmp/corrupt.dump
+            cp "$dump.sha256" /tmp/corrupt.dump.sha256
+            printf bad >>/tmp/corrupt.dump
+            if bash /tmp/restore.sh /tmp/corrupt.dump recaps_restore_test; then exit 11; else test "$?" = 3; fi
+            bash /tmp/restore.sh /backups/recaps-*.dump recaps_restore_test
+            test "$(psql -At -d recaps_restore_test -c "SELECT value FROM recovery_probe")" = 42
+            if bash /tmp/restore.sh "$dump" recaps_restore_test; then exit 12; else test "$?" = 4; fi
+            export TAG="sha-$RELEASE_SHA" PGDATABASE=recaps
+            target="$(psql -At -d recaps -c "SELECT version_num FROM alembic_version")"
+            bash /tmp/rollback-check.sh "$dump" recaps_restore_test "$target"
+            if bash /tmp/rollback-check.sh "$dump" recaps_restore_test incompatible; then exit 13; else test "$?" = 5; fi
+            if TAG=latest bash /tmp/rollback-check.sh "$dump" recaps_restore_test "$target"; then exit 14; else test "$?" = 2; fi
+          '
+      - name: Compare restored tables and reject equal counts with altered data
+        env:
+          SOURCE_DSN: postgresql://recaps:recaps_ci@localhost:5432/recaps
+          TARGET_DSN: postgresql://recaps:recaps_ci@localhost:5432/recaps_restore_test
+        run: |
+          uv run python ../../scripts/verify-migration.py
+          uv run python -c 'import os, psycopg; db = psycopg.connect(os.environ["TARGET_DSN"]); db.execute("UPDATE recovery_probe SET value = 41"); db.commit()'
+          if uv run python ../../scripts/verify-migration.py; then exit 15; fi
       - name: Tes (pytest)
         run: uv run pytest -q
 
   web:
     name: Web (typecheck, build)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: apps/web
@@ -86,11 +121,40 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm run build
+        env:
+          NEXT_PUBLIC_API_BASE: http://127.0.0.1:8000
+      - name: Select browser for the UI suite
+        timeout-minutes: 5
+        run: |
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "BROWSER_CHANNEL=chrome" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps --only-shell chromium
+          fi
+      - uses: astral-sh/setup-uv@v5
+      - name: Verify product screens and isolated preview sessions
+        timeout-minutes: 18
+        env:
+          WEB_ORIGIN: http://127.0.0.1:3210
+          CHECK_A11Y: '1'
+        run: |
+          (cd ../api && uv sync --frozen --extra dev)
+          (cd ../api && exec .venv/bin/python local_preview.py) > "$RUNNER_TEMP/preview.log" 2>&1 &
+          api_pid=$!
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3210 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          curl --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/healthz
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-connrefused "$WEB_ORIGIN/login" -o /dev/null
+          npm run test:ui
+          npm run test:preview
 
   extension:
     name: Extension (typecheck, build)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: apps/extension
@@ -113,6 +177,53 @@ jobs:
           test -f dist/offscreen.html
           test -f dist/pcm-worklet.js
           test -f dist/icons/icon128.png
+          test -f dist/licenses/Inter-OFL.txt
+      - name: Verify the unpacked extension in Chromium
+        timeout-minutes: 8
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps --no-shell chromium
+          npx playwright test tests/extension.spec.mjs --workers=1 --reporter=line
+
+  infrastructure:
+    name: Terraform and release boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.5
+          terraform_wrapper: false
+      - name: Validate without cloud credentials
+        run: |
+          terraform -chdir=infra/terraform fmt -check -recursive
+          for path in infra/terraform/bootstrap infra/terraform infra/terraform/trial; do
+            terraform -chdir="$path" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$path" validate
+          done
+      - name: Check publication boundaries
+        run: |
+          file=.github/workflows/cd.yml
+          grep -Fq "if: vars.RECAPS_PUBLISH_IMAGES == 'true'" "$file"
+          test "$(grep -Fc 'platforms: linux/amd64,linux/arm64' "$file")" = 2
+          if grep -Eq 'DEPLOY_|docker-compose.small|[[:space:]]ssh[[:space:]]|pull_request' "$file"; then
+            echo "Review release approval and deployment controls first"
+            exit 1
+          fi
+
+  arm64:
+    name: ARM64 native smoke (no publish)
+    if: github.event_name == 'pull_request' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run isolated Linux ARM64 services
+        run: bash scripts/smoke-arm64.sh
 
   docker:
     name: Docker (build image, validasi compose)
@@ -124,8 +235,18 @@ jobs:
           cp .env.example .env
           cp .env.web.example .env.web
           cp .env.db.example .env.db
-          docker compose config -q
+          docker compose config --format json | python3 scripts/check-origin.py --oracle
+          docker compose up -d --wait --no-deps redis
+          docker compose exec -T redis redis-cli ping | grep -q NOAUTH
+          docker compose exec -T redis sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG'
+          docker compose down --volumes
+          docker compose -f docker-compose.yml -f docker-compose.small.yml config --format json |
+            python3 scripts/check-origin.py
+          docker compose -f eval/load/compose.qa.yml config -q
+          docker run --rm -e RECAPS_DOMAIN=:8088 -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
           docker compose -f docker-compose.dev.yml config -q
+      - name: Validasi Caddyfile
+        run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
       - name: Build image API
         run: docker build -t recaps-api:ci apps/api
       - name: Build image web

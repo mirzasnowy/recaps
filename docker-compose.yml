@@ -4,8 +4,22 @@
 # Image ditarik dari GHCR; TAG diisi CD (sha commit / tag rilis).
 # Di dalam jaringan Compose host DB = postgres, host Redis = redis
 # (bukan localhost) — sesuaikan DATABASE_URL/REDIS_URL di .env server.
+x-log: &bounded-log
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-production: &production
+  APP_ENV: prod
+  QUEUE_MODE: rq
+
 services:
   caddy:
+    networks:
+      edge:
+        ipv4_address: 172.29.81.2
+    logging: *bounded-log
     image: caddy:2
     ports: ['80:80', '443:443']
     volumes:
@@ -18,23 +32,32 @@ services:
     depends_on: [api, stream, web]
     restart: unless-stopped
   migrate:
+    networks: [data]
+    logging: *bounded-log
     # Sekali jalan: alembic upgrade head sebelum api/stream/worker start.
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: alembic upgrade head
+    command: ["sh", "-ec", 'python -c "from app.config import get_settings; get_settings()" && exec alembic upgrade head']
+    healthcheck:
+      disable: true
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
     restart: 'no'
   api:
+    networks: [edge, data]
+    volumes: ['./models:/app/models:ro']
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+    command: uvicorn app.main:app --no-access-log --proxy-headers --forwarded-allow-ips=172.29.81.2 --host 0.0.0.0 --port 8000 --workers 2
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
@@ -46,14 +69,18 @@ services:
       retries: 5
       start_period: 20s
   stream:
+    networks: [edge, data]
+    volumes: ['./models:/app/models:ro']
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: uvicorn app.stream:app --host 0.0.0.0 --port 8001
+    command: uvicorn app.stream:app --no-access-log --proxy-headers --forwarded-allow-ips=172.29.81.2 --host 0.0.0.0 --port 8001
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
@@ -65,25 +92,38 @@ services:
       retries: 5
       start_period: 20s
   worker:
+    networks: [outbound, data]
+    volumes: ['./models:/app/models:ro']
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: rq worker default --url redis://redis:6379/0
+    command: ["sh", "-ec", 'export RQ_REDIS_URL="$${REDIS_URL}"; exec rq worker default --with-scheduler']
+    healthcheck:
+      test: ['CMD', 'python', '-c', "from app.services.state import redis_ready; raise SystemExit(not redis_ready())"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
     env_file: .env
+    environment: *production
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
     mem_limit: 3g
   web:
+    networks: [edge]
+    logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-web:${TAG:-latest}
     env_file: .env.web
     depends_on: [api]
     restart: unless-stopped
     mem_limit: 512m
   postgres:
+    networks: [data]
+    logging: *bounded-log
     image: pgvector/pgvector:pg16
     env_file: .env.db
     volumes: ['pgdata:/var/lib/postgresql/data']
@@ -93,23 +133,37 @@ services:
       retries: 5
     restart: unless-stopped
   redis:
+    logging: *bounded-log
     image: redis:7
-    command: redis-server --appendonly yes
+    networks: [data]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      REDIS_MEMORY: 256mb
+    # Pass auth through stdin, never as a redis-server command argument.
+    command:
+      - sh
+      - -ec
+      - |
+        case "$${REDIS_PASSWORD}" in *[!A-Za-z0-9_-]*|'') exit 1 ;; esac
+        printf 'requirepass %s\n' "$${REDIS_PASSWORD}" |
+          /usr/local/bin/docker-entrypoint.sh redis-server - --appendonly yes --maxmemory "$${REDIS_MEMORY}" --maxmemory-policy noeviction
     volumes: ['redisdata:/data']
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$${REDIS_PASSWORD}" redis-cli ping | grep -qx PONG']
       interval: 10s
       timeout: 3s
       retries: 5
     restart: unless-stopped
   backup:
+    networks: [data]
+    logging: *bounded-log
     # Opsional: docker compose --profile backup run --rm backup
     # (jadwal harian tetap lewat cron host, lihat scripts/backup.sh).
     profiles: ['backup']
     image: pgvector/pgvector:pg16
     env_file: .env.db
     environment:
-      PGPASSWORD: ${POSTGRES_PASSWORD:-}
+      PGHOST: postgres
     volumes:
       - ./backups:/backups
       - ./scripts/backup.sh:/usr/local/bin/backup.sh:ro
@@ -123,3 +177,12 @@ volumes:
   caddy_config:
   pgdata:
   redisdata:
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.29.81.0/24
+  data:
+    internal: true
+  outbound: {}

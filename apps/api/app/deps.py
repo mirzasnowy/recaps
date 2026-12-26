@@ -5,7 +5,7 @@ Semua akses data memfilter user_id; data orang lain selalu 404.
 
 import base64
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, Request
 from sqlalchemy import select
@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.errors import not_found, unauthorized
-from app.models import ApiToken, Document, Meeting, QaLog, SessionRow, User
+from app.errors import ApiError, not_found, unauthorized
+from app.models import ApiToken, Document, ExtensionMeeting, Meeting, QaLog, SessionRow, User
 from app.observability import user_id_ctx
 from app.services.security import token_digest
 
@@ -23,14 +23,30 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+TOKEN_LIFETIME = timedelta(days=30)
+EXTENSION_ROUTES = {
+    "/api/v1/meetings", "/api/v1/consents", "/api/v1/live/ws-ticket",
+    "/api/v1/meetings/{meeting_id}/ask",
+}
+
+
+def check_extension_meeting(request: Request, db: Session, meeting_id) -> None:
+    token_id = getattr(request.state, "extension_token_id", None)
+    if token_id:
+        binding = db.get(ExtensionMeeting, meeting_id)
+        if binding is None or binding.token_id != token_id:
+            raise not_found()
+
+
 def authenticate(db: Session, request: Request) -> User | None:
     settings = get_settings()
     raw = request.cookies.get(settings.session_cookie_name)
-    if raw:
+    if raw and "authorization" not in request.headers:
         row = db.execute(
             select(SessionRow).where(SessionRow.token_hash == token_digest(raw))
         ).scalar_one_or_none()
         if row is not None and _aware(row.expires_at) > datetime.now(UTC):
+            request.state.authenticated_at = _aware(row.created_at)
             return db.get(User, row.user_id)
         return None
     auth = request.headers.get("authorization", "")
@@ -39,8 +55,13 @@ def authenticate(db: Session, request: Request) -> User | None:
         row = db.execute(
             select(ApiToken).where(ApiToken.token_hash == token_digest(raw_token))
         ).scalar_one_or_none()
-        if row is not None and row.revoked_at is None:
-            row.last_used_at = datetime.now(UTC)
+        now = datetime.now(UTC)
+        if row and row.revoked_at is None and _aware(row.created_at) + TOKEN_LIFETIME > now:
+            route = getattr(request.scope.get("route"), "path", "")
+            if request.method != "POST" or route not in EXTENSION_ROUTES:
+                raise ApiError(403, "forbidden", "Token ekstensi hanya untuk rapat live.")
+            request.state.extension_token_id = row.id
+            row.last_used_at = now
             db.commit()
             return db.get(User, row.user_id)
     return None
@@ -55,9 +76,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # Only the ASGI server may resolve forwarded addresses from trusted proxies.
     return request.client.host if request.client else "unknown"
 
 
@@ -145,6 +164,7 @@ def iso(value: datetime | None) -> str | None:
 
 def user_out(user: User) -> dict:
     return {
+        "has_password": bool(user.password_hash),
         "id": str(user.id),
         "email": user.email,
         "plan": user.plan,

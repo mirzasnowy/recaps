@@ -2,8 +2,12 @@
 
 import math
 import struct
+from itertools import count
+from types import SimpleNamespace
 
-from tests.conftest import make_user
+from app import stream
+from app.services import qa
+from tests.conftest import make_user, parse_sse
 
 
 def _pcm_frame(amplitude=10000, samples=1600):
@@ -20,6 +24,14 @@ def test_live_ws_flow(user_a, stream_client):
         "/api/v1/meetings",
         json={"title": "Live uji", "source": "live", "language": "id"},
     ).json()["id"]
+    request = {"meeting_id": meeting_id}
+    refused = c.post("/api/v1/live/ws-ticket", json=request)
+    assert refused.status_code == 403
+    assert refused.json()["error"]["code"] == "recording_consent_required"
+    consent = c.post("/api/v1/consents", json={
+        **request, "kind": "recording_notice", "version": "1",
+    })
+    assert consent.status_code == 201, consent.text
     ticket_resp = c.post("/api/v1/live/ws-ticket", json={"meeting_id": meeting_id})
     assert ticket_resp.status_code == 200, ticket_resp.text
     ticket = ticket_resp.json()["ticket"]
@@ -70,3 +82,85 @@ def test_live_ws_ticket_other_user_404():
     ).json()["id"]
     resp = b_client.post("/api/v1/live/ws-ticket", json={"meeting_id": meeting_id})
     assert resp.status_code == 404
+
+
+def test_live_decision_uses_transcript_and_owned_kb_before_stop(
+    user_a, user_b, stream_client, monkeypatch
+):
+    client, _ = user_a
+    other_client, _ = user_b
+    note = client.post("/api/v1/documents/note", json={
+        "title": "Kebijakan diskon",
+        "text": "Diskon tahunan maksimal 15 persen. Diskon lebih tinggi perlu persetujuan.",
+    })
+    assert note.status_code == 201, note.text
+    foreign = other_client.post("/api/v1/documents/note", json={
+        "title": "Kebijakan diskon akun lain",
+        "text": "Diskon tahunan maksimal 90 persen.",
+    })
+    assert foreign.status_code == 201, foreign.text
+
+    embedder = qa.get_embedder()
+
+    def embed_query(query):
+        assert query.startswith("Sebaiknya saya jawab apa?")
+        assert "Klien meminta diskon tahunan 25 persen." in query
+        return embedder.embed_query(query)
+
+    monkeypatch.setattr(qa, "get_embedder", lambda: SimpleNamespace(embed_query=embed_query))
+
+    def capture_answer(messages, **_):
+        assert "satu tindakan atau kalimat siap ucap" in messages[0]["content"]
+        context = messages[1]["content"]
+        assert "[L1]" in context and "Klien meminta diskon tahunan 25 persen." in context
+        assert "[K1]" in context and "maksimal 15 persen" in context
+        assert "maksimal 90 persen" not in context
+        yield "Tawarkan 15 persen tanpa persetujuan tambahan. [K"
+        yield "1] Klien meminta 25 persen. [L1] [K99]"
+
+    monkeypatch.setattr(qa, "get_llm_client", lambda: SimpleNamespace(stream=capture_answer))
+    monkeypatch.setattr(
+        stream, "_transcribe_utterance", lambda *_: "Klien meminta diskon tahunan 25 persen."
+    )
+    # Kirim 32 detik hening tanpa menunggu waktu nyata.
+    ticks = count(step=0.1)
+    monkeypatch.setattr(stream, "time", SimpleNamespace(monotonic=lambda: next(ticks)))
+    meeting = client.post("/api/v1/meetings", json={
+        "title": "Negosiasi", "source": "live", "use_kb": True,
+    })
+    assert meeting.status_code == 201, meeting.text
+    mid = meeting.json()["id"]
+    consent = client.post("/api/v1/consents", json={
+        "meeting_id": mid, "kind": "recording_notice", "version": "1",
+    })
+    assert consent.status_code == 201, consent.text
+    ticket = client.post("/api/v1/live/ws-ticket", json={"meeting_id": mid}).json()["ticket"]
+    with stream_client.websocket_connect(f"/ws/live?ticket={ticket}") as ws:
+        ws.send_json({"type": "start", "meeting_id": mid})
+        assert ws.receive_json() == {"type": "ready"}
+        silent_frame = _pcm_frame(amplitude=0)
+        for _ in range(320):
+            ws.send_bytes(silent_frame)
+        for _ in range(10):
+            ws.send_bytes(_pcm_frame())
+        for _ in range(10):
+            ws.send_bytes(silent_frame)
+        segment = ws.receive_json()
+        assert segment["type"] == "final", segment
+        assert segment["start_ms"] >= 31_950
+
+        response = client.post(f"/api/v1/meetings/{mid}/ask", json={
+            "question": "Sebaiknya saya jawab apa?", "mode": "live", "use_kb": True,
+        })
+        assert response.status_code == 200
+        events = parse_sse(response.text)
+        answer = "".join(value["t"] for event, value in events if event == "token")
+        assert "[K1]" in answer and "[L1]" in answer and "[K99]" not in answer
+        assert [event for event, _ in events][-2:] == ["citations", "done"]
+        citations = dict(events)["citations"]["items"]
+        assert citations[0]["document_id"] == note.json()["id"]
+        assert citations[1]["start_ms"] == segment["start_ms"]
+        assert client.get(f"/api/v1/meetings/{mid}").json()["status"] == "processing"
+
+        ws.send_json({"type": "stop"})
+        assert ws.receive_json() == {"type": "closed", "reason": "stop"}

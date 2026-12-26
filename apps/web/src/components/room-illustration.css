@@ -1,0 +1,121 @@
+.room-illustration {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+.room-illustration :is(.note-bima, .note-balloon, .note-line, .private-hat, .private-glasses) {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.room-illustration .note-balloon {
+  transform-origin: 95% 72%;
+}
+.room-illustration .note-line {
+  transform-origin: left center;
+}
+.room-illustration .lens-glint {
+  opacity: 0;
+}
+.room-illustration:not([data-art='references']) {
+  filter: drop-shadow(0 0 7px #c29bff38);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cloud-arrow {
+    animation: cloud-lift 1s var(--ease) 0.36s 2;
+  }
+  .room-illustration[data-uploading='true'] .cloud-arrow {
+    animation-iteration-count: infinite;
+  }
+  .note-bima {
+    animation: bima-hop 1.65s var(--ease) 2;
+  }
+  .note-balloon {
+    animation: note-pop 0.48s var(--spring) 0.14s backwards;
+  }
+  .note-line {
+    animation: note-write 1.65s ease 0.28s 2 backwards;
+  }
+  .note-line + .note-line {
+    animation-delay: 0.44s;
+  }
+  .private-hat {
+    animation: hat-tip 1.95s ease-in-out 2;
+  }
+  .private-glasses {
+    animation: adjust-glasses 1.95s ease-in-out 2;
+  }
+  .lens-glint {
+    animation: lens-shine 1.95s ease-in-out 2;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .room-illustration:hover
+    :is(.pixel-bar, .cloud-arrow, .note-bima, .note-line, .private-hat, .private-glasses, .lens-glint) {
+    animation-iteration-count: infinite;
+  }
+}
+@keyframes cloud-lift {
+  40% {
+    transform: translateY(-28px);
+  }
+  75% {
+    transform: translateY(4px);
+  }
+}
+@keyframes bima-hop {
+  18% {
+    transform: translateY(-25px) rotate(-5deg);
+  }
+  34% {
+    transform: scale(1.04, 0.94);
+  }
+  49% {
+    transform: none;
+  }
+}
+@keyframes note-pop {
+  from {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+}
+@keyframes note-write {
+  0% {
+    transform: scaleX(0);
+  }
+  25% {
+    transform: scaleX(1);
+  }
+}
+@keyframes hat-tip {
+  25% {
+    transform: translateY(-21px) rotate(-8deg);
+  }
+  46% {
+    transform: translateY(3px) rotate(2deg);
+  }
+  62% {
+    transform: none;
+  }
+}
+@keyframes adjust-glasses {
+  28% {
+    transform: translateY(-12px) rotate(-5deg);
+  }
+  56% {
+    transform: none;
+  }
+}
+@keyframes lens-shine {
+  23% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  39% {
+    opacity: 0.85;
+  }
+  59% {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}

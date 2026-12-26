@@ -1,12 +1,14 @@
 """Rapat: CRUD, upload presigned, transkrip, ringkasan, events SSE."""
 
+import asyncio
 import contextlib
 import json
+import random
 import time
 import uuid
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session
 
@@ -20,10 +22,11 @@ from app.deps import (
     paginate,
 )
 from app.errors import ApiError, not_found
-from app.jobs.common import rebuild_chunks_from_segments
-from app.models import Meeting, Summary, TranscriptSegment, User
-from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, UploadUrlIn
-from app.services import storage
+from app.models import ExtensionMeeting, Meeting, Summary, TranscriptSegment, User
+from app.routers.corrections import reindex, revision, save_revision
+from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
+from app.services import quota, storage, uploads
+from app.services.http_streams import LimitedStream, stream_slot
 from app.services.queue import enqueue
 
 router = APIRouter(prefix="/api/v1/meetings", tags=["meetings"])
@@ -37,9 +40,14 @@ AUDIO_CONTENT_TYPES = {
 @router.post("", status_code=201)
 def create_meeting(
     payload: MeetingCreateIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    token_id = getattr(request.state, "extension_token_id", None)
+    if token_id and (payload.source != "live" or payload.mode != "cloud"):
+        raise ApiError(403, "forbidden", "Token ekstensi hanya untuk rapat live.")
+    quota.verify_ai(user)
     meeting = Meeting(
         user_id=user.id,
         title=payload.title or "Rapat tanpa judul",
@@ -50,6 +58,9 @@ def create_meeting(
         status="created",
     )
     db.add(meeting)
+    if token_id:
+        db.flush()
+        db.add(ExtensionMeeting(meeting_id=meeting.id, token_id=token_id))
     db.commit()
     db.refresh(meeting)
     return {"id": str(meeting.id), "status": meeting.status, **meeting_out(meeting)}
@@ -59,10 +70,21 @@ def create_meeting(
 def list_meetings(
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = None,
+    q: str = Query(default="", max_length=300),
+    status: str = "",
+    mode: str = "",
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     query = select(Meeting).where(Meeting.user_id == user.id)
+    if q.strip():
+        query = query.where(Meeting.title.icontains(q.strip(), autoescape=True))
+    if status == "processing":
+        query = query.where(Meeting.status.not_in(["done", "failed"]))
+    elif status in ("done", "failed"):
+        query = query.where(Meeting.status == status)
+    if mode in ("cloud", "private"):
+        query = query.where(Meeting.mode == mode)
     decoded = decode_cursor(cursor)
     if decoded:
         created_at, row_id = decoded
@@ -112,7 +134,7 @@ def delete_meeting(
     db: Session = Depends(get_db),
 ):
     meeting = get_owned_meeting(db, user.id, meeting_id)
-    storage.delete_object(meeting.audio_key)
+    storage.require_deletion(meeting.audio_key)
     db.delete(meeting)
     db.commit()
     return {"ok": True}
@@ -125,27 +147,25 @@ def meeting_upload_url(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    meeting = get_owned_meeting(db, user.id, meeting_id)
-    if meeting.source != "upload":
-        raise ApiError(409, "invalid_state", "Rapat live tidak memakai upload file.")
-    if meeting.status != "created":
-        raise ApiError(409, "invalid_state", "Rapat sudah melewati tahap upload.")
-    if payload.content_type not in AUDIO_CONTENT_TYPES:
-        raise ApiError(400, "unsupported_format", "Format file tidak didukung.")
-    if payload.size_bytes > get_settings().max_upload_bytes:
-        raise ApiError(413, "file_too_large", "File terlalu besar.")
-    key = f"u/{user.id}/m/{meeting.id}/original"
-    meeting.audio_key = key
-    meeting.audio_bytes = payload.size_bytes
-    meeting.status = "uploading"
-    db.commit()
-    url = storage.presigned_put_url(key, payload.content_type, payload.size_bytes)
-    return {
-        "url": url,
-        "headers": {"Content-Type": payload.content_type},
-        "expires_in": 900,
-        "key": key,
-    }
+    with uploads.write_lock(db):
+        meeting = get_owned_meeting(db, user.id, meeting_id)
+        if meeting.mode == "private":
+            raise ApiError(409, "private_mode", "Rekaman Mode Privat tetap di perangkat.")
+        if meeting.source != "upload" or meeting.status != "created":
+            raise ApiError(409, "invalid_state", "Rapat tidak sedang menunggu unggahan.")
+        if payload.content_type not in AUDIO_CONTENT_TYPES:
+            raise ApiError(400, "unsupported_format", "Format file tidak didukung.")
+        if payload.size_bytes > get_settings().max_upload_bytes:
+            raise ApiError(413, "file_too_large", "File terlalu besar.")
+        quota.verify_ai(user)
+        key = f"u/{user.id}/m/{meeting.id}/original"
+        uploads.reserve(db, user.id, meeting.id, "meeting", key, payload.size_bytes)
+        result = uploads.signed_upload(key, payload.content_type, payload.size_bytes)
+        meeting.audio_key = key
+        meeting.audio_bytes = payload.size_bytes
+        meeting.status = "uploading"
+        db.commit()
+        return result
 
 
 @router.post("/{meeting_id}/complete-upload", status_code=202)
@@ -154,22 +174,31 @@ def meeting_complete_upload(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    meeting = get_owned_meeting(db, user.id, meeting_id)
-    if meeting.status != "uploading" or not meeting.audio_key:
-        raise ApiError(409, "invalid_state", "Upload belum dimulai.")
-    actual = storage.head_size(meeting.audio_key)
-    if actual is None:
-        raise ApiError(400, "upload_missing", "File belum terunggah.")
-    if actual != meeting.audio_bytes or actual > get_settings().max_upload_bytes:
-        storage.delete_object(meeting.audio_key)
-        meeting.audio_key = None
-        meeting.status = "failed"
-        meeting.error_code = "unsupported_format"
+    with uploads.confirm_lock(db):
+        meeting = get_owned_meeting(db, user.id, meeting_id)
+        if meeting.mode == "private":
+            raise ApiError(409, "private_mode", "Rekaman Mode Privat tetap di perangkat.")
+        if meeting.source == "upload" and meeting.status in ("queued", "processing", "done"):
+            return {"id": str(meeting.id), "status": meeting.status}
+        reservation = uploads.get(db, meeting.audio_key, user.id, meeting.id, "meeting")
+        db.refresh(meeting, with_for_update=True)
+        if reservation.confirmed:
+            return {"id": str(meeting.id), "status": meeting.status}
+        if meeting.status != "uploading":
+            raise ApiError(409, "invalid_state", "Upload belum dimulai.")
+        actual = storage.head_size(reservation.key)
+        if actual is None:
+            raise ApiError(400, "upload_missing", "File belum terunggah.")
+        if actual != reservation.size_bytes or actual > get_settings().max_upload_bytes:
+            meeting.audio_key = None
+            meeting.status = "failed"
+            meeting.error_code = "unsupported_format"
+            db.commit()
+            raise ApiError(413, "file_too_large", "Ukuran file tidak sesuai.")
+        reservation.confirmed = True
+        meeting.status = "queued"
+        meeting.error_code = None
         db.commit()
-        raise ApiError(413, "file_too_large", "Ukuran file tidak sesuai.")
-    meeting.status = "queued"
-    meeting.error_code = None
-    db.commit()
     enqueue("app.jobs.process_meeting.process_meeting", str(meeting.id))
     db.refresh(meeting)
     return {"id": str(meeting.id), "status": meeting.status}
@@ -193,6 +222,8 @@ def get_transcript(
     return {
         "meeting_id": str(meeting.id),
         "status": meeting.status,
+        "version": revision(db, meeting.id),
+        "can_correct": user.plan == "plus" and meeting.mode == "cloud",
         "segments": [
             {
                 "idx": s.idx, "start_ms": s.start_ms, "end_ms": s.end_ms,
@@ -212,6 +243,7 @@ def patch_segment(
     db: Session = Depends(get_db),
 ):
     meeting = get_owned_meeting(db, user.id, meeting_id)
+    db.refresh(meeting, with_for_update=True)
     segment = db.execute(
         select(TranscriptSegment).where(
             TranscriptSegment.meeting_id == meeting.id,
@@ -221,12 +253,9 @@ def patch_segment(
     ).scalar_one_or_none()
     if segment is None:
         raise not_found("Segmen")
-    segment.text = payload.text
-    segment.edited = True
+    save_revision(db, meeting, segment, payload.text)
+    reindex(db, meeting)
     db.commit()
-    # Indeks pencarian mengikuti koreksi transkrip.
-    with db.begin():
-        rebuild_chunks_from_segments(db, meeting)
     return {
         "idx": segment.idx, "start_ms": segment.start_ms, "end_ms": segment.end_ms,
         "speaker": segment.speaker, "text": segment.text, "edited": segment.edited,
@@ -249,6 +278,7 @@ def get_summary(
         raise ApiError(404, "summary_not_ready", "Ringkasan belum tersedia.")
     return {
         "meeting_id": str(meeting.id),
+        "version": revision(db, meeting.id),
         "summary_md": summary.summary_md,
         "action_items": summary.action_items,
         "model": summary.model,
@@ -256,7 +286,27 @@ def get_summary(
     }
 
 
-@router.get("/{meeting_id}/events")
+@router.patch("/{meeting_id}/tasks/{index}")
+def complete_task(
+    meeting_id: str, index: int, payload: TaskPatchIn,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    meeting = get_owned_meeting(db, user.id, meeting_id)
+    summary = db.scalar(
+        select(Summary)
+        .where(Summary.meeting_id == meeting.id, Summary.user_id == user.id)
+        .with_for_update()
+    )
+    if not summary or not 0 <= index < len(summary.action_items):
+        raise not_found("Tugas")
+    items = list(summary.action_items)
+    items[index] = {**items[index], "done": payload.done}
+    summary.action_items = items
+    db.commit()
+    return items[index]
+
+
+@router.get("/{meeting_id}/events", dependencies=[Depends(stream_slot)])
 def meeting_events(
     meeting_id: str,
     user: User = Depends(get_current_user),
@@ -265,30 +315,39 @@ def meeting_events(
     meeting = get_owned_meeting(db, user.id, meeting_id)
     mid, uid = meeting.id, user.id
 
-    def generate():
+    db.close()
+
+    def read_status():
+        with SessionLocal() as session:
+            return session.execute(
+                select(Meeting.status, Meeting.error_code)
+                .where(Meeting.id == mid, Meeting.user_id == uid)
+            ).one_or_none()
+
+    async def generate():
         last_status = None
-        deadline = time.time() + 120
-        while time.time() < deadline:
-            with SessionLocal() as session:
-                row = session.execute(
-                    select(Meeting).where(Meeting.id == mid, Meeting.user_id == uid)
-                ).scalar_one_or_none()
-                if row is None:
-                    yield 'event: error\ndata: {"code": "not_found"}\n\n'
-                    return
-                status, error_code = row.status, row.error_code
+        deadline = time.monotonic() + 120
+        delay = 0.5
+        while time.monotonic() < deadline:
+            row = await run_in_threadpool(read_status)
+            if row is None:
+                yield 'event: error\ndata: {"code": "not_found"}\n\n'
+                return
+            status, error_code = row
             if status != last_status:
                 last_status = status
-                payload = {"status": status, "error_code": error_code}
-                yield f"event: status\ndata: {json.dumps(payload)}\n\n"
-            if status in ("done", "failed"):
-                payload = {"status": status, "error_code": error_code}
-                yield f"event: done\ndata: {json.dumps(payload)}\n\n"
-                return
-            time.sleep(0.5)
+                delay = 0.5
+                payload = json.dumps({"status": status, "error_code": error_code})
+                yield f"event: status\ndata: {payload}\n\n"
+                if status in ("done", "failed"):
+                    yield f"event: done\ndata: {payload}\n\n"
+                    return
+            interval = delay * random.uniform(0.9, 1.1)
+            await asyncio.sleep(min(interval, max(0, deadline - time.monotonic())))
+            delay = min(5.0, delay * 2)
         yield 'event: error\ndata: {"code": "timeout"}\n\n'
 
-    return StreamingResponse(
+    return LimitedStream(
         generate(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
