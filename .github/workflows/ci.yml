@@ -191,7 +191,7 @@ jobs:
       - name: Validate without cloud credentials
         run: |
           terraform -chdir=infra/terraform fmt -check -recursive
-          for path in infra/terraform/bootstrap infra/terraform; do
+          for path in infra/terraform/bootstrap infra/terraform infra/terraform/trial; do
             terraform -chdir="$path" init -backend=false -input=false -lockfile=readonly
             terraform -chdir="$path" validate
           done
