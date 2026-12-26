@@ -224,6 +224,12 @@ test('rename, correct, export and delete a sample meeting', async ({ page }) => 
   await page.reload();
   await tab(page, 'Transkrip').click();
   await expect(page.locator('#transkrip')).toContainText('Kirim proposal sebelum Jumat sore.');
+  await tab(page, 'Tanya').click();
+  const question = page.getByLabel('Pertanyaan', { exact: true });
+  await question.fill('Kapan kirim proposal sebelum Jumat sore?');
+  await question.press('Enter');
+  await expect(page.locator('.answers .suggestions button').first()).toContainText('Versi terkoreksi 1');
+  await tab(page, 'Transkrip').click();
   for (const kind of ['TXT', 'MD']) {
     const file = page.waitForEvent('download');
     await button(page, kind).click();

@@ -28,6 +28,8 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    func,
+    select,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -446,6 +448,12 @@ class GlossaryTerm(Base):
 class TranscriptChange(Base):
     """Append-only changes plus pending proposals, deleted with the source segment."""
     __tablename__ = "transcript_changes"
+
+    @classmethod
+    def revision_query(cls, meeting_id: uuid.UUID):
+        return select(func.count(cls.id)).where(
+            cls.meeting_id == meeting_id, cls.confirmed.is_not(None)
+        )
 
     id: Mapped[int] = mapped_column(BIGINT_PK, primary_key=True, autoincrement=True)
     user_id: Mapped[uuid.UUID] = mapped_column(

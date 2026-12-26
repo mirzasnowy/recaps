@@ -2,6 +2,8 @@
 
 ## Posisi branch dan bukti
 
+**[Versi sitasi Q&A, issue #29](https://github.com/mirzasnowy/recaps/issues/29), 26 Desember 2026.** Teks dan versi dibaca dalam satu kueri. Versi ikut sitasi SSE dan ekspor, kecuali dokumen dan mode live. Windows, Ruff dan 24 tes API terkait lulus dengan SQLite, termasuk koreksi setelah pengambilan konteks. Typecheck, lint dan dua tes preview Edge lulus. Ulangi dengan pgvector dan dua perangkat di staging.
+
 Branch `feat/community-screens`, [PR #21](https://github.com/mirzasnowy/recaps/pull/21) menuju `main`. Delapan pemeriksaan termasuk CodeQL lulus pada `e32f49c`. Untuk setiap revisi jalankan `gh pr view 21 --json state,headRefOid,mergeable` dan `gh pr checks 21`. Hasil lama hanya berlaku untuk SHA yang diuji.
 
 **Acuan kerja** — [checklist closed beta](checklist.md). B05, B08 dan B12 telah berubah di `4c347e9` dan `db1185b`. B10 menahan jawaban sampai ada kutipan sumber (`740871a`), evaluator menolak data parsial (`be7a921`) dan kegagalan penghapusan bisa dicoba ulang (`40a4d48`). Staging tetap diperlukan. Sertakan migrasi 0004–0007. Pengujian Windows di `e9de4ef` menjalankan 125 tes API sukses dan satu dilewati. Edge lokal menjalankan tiga tes preview audio/dokumen, serta satu simulasi UI Plus/downgrade. Tiga tes preview diulang dan lulus pada `e32f49c` setelah pembaruan ranking. Empat tes Edge tambahan lulus untuk tamu tanpa API, simulasi layar ponsel, kegagalan unduh Whisper dan sinkronisasi eksplisit. Perangkat fisik belum diuji. Jangan ikutkan terjemahan lokal lain, ekspor sesi atau draft operasi tanpa peninjauan terpisah.

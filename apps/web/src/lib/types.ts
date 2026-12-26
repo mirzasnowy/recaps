@@ -59,6 +59,7 @@ export interface Summary {
 }
 
 export interface Citation {
+  transcript_version?: number;
   quote?: string;
   ref: string;
   type: 'transcript' | 'document' | 'live' | string;
