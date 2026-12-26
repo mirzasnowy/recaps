@@ -56,14 +56,28 @@ class FasterWhisperEngine:
 
     def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
         try:
+            samples = _read_samples(wav_path)
+            mixed = language == "mixed"
+            # A seed language avoids a separate initial encoder pass. In multilingual
+            # mode Whisper detects the language again for each decoding window.
             segs, _info = _get_fw_model().transcribe(
-                _read_samples(wav_path), language=language, vad_filter=True, beam_size=5
+                samples, language="id" if mixed else language, vad_filter=True, beam_size=5,
+                multilingual=mixed, condition_on_previous_text=not mixed,
             )
-            return [
-                AsrSegment(int(s.start * 1000), int(s.end * 1000), s.text.strip())
-                for s in segs
-                if s.text.strip()
-            ]
+            duration_ms = len(samples) * 1000 // 16000
+            result = []
+            for segment in segs:
+                text = segment.text.strip()
+                start = int(segment.start * 1000)
+                end = int(segment.end * 1000)
+                if mixed:
+                    start = max(0, start)
+                    end = min(duration_ms, end)
+                    if start >= end:
+                        continue
+                if text:
+                    result.append(AsrSegment(start, end, text))
+            return result
         except Exception as exc:
             raise AsrError(str(exc)) from exc
 

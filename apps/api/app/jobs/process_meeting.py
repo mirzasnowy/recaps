@@ -187,7 +187,8 @@ def process_meeting(meeting_id: str) -> None:
 
         engine = get_asr_engine()
         asr_started = time.perf_counter()
-        segments = engine.transcribe(wav, language_for(language))
+        detect_mixed = get_settings().asr_mixed_detection and engine.name == "faster_whisper"
+        segments = engine.transcribe(wav, language_for(language, detect_mixed=detect_mixed))
         if duration > 0:
             asr_rtf.labels(engine=engine.name, mode="batch").observe(
                 (time.perf_counter() - asr_started) / duration
