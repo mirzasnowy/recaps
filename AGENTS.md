@@ -2,7 +2,7 @@
 
 ## Awal dan akhir sesi
 
-1. Jalankan [skill wajib serah terima Recaps](skills/recaps-agent-handover/SKILL.md) dan baca aturan direktori terkait. Cari catatan Mem0 terbaru dan topik tugas. Baca `checklist.md`, `handover.md`, `blockers.md` dan `release.md` dari `docs/legacy` pada SHA PR beta. Jika berkas belum ada di cabang kerja, gunakan GitHub atau `git show SHA:docs/legacy/NAMA.md`.
+1. Jalankan [skill wajib serah terima Recaps](skills/recaps-agent-handover/SKILL.md) dan baca aturan direktori terkait. Cari catatan Mem0 terbaru dan topik tugas. Acuan tunggal progres beta adalah [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md). Baca `checklist.md`, `handover.md`, `blockers.md` dan `release.md` dari `docs/legacy` pada head #43. Gunakan GitHub atau `git show SHA:docs/legacy/NAMA.md` bila checkout berbeda.
 2. Periksa `git status -sb`, `git branch --show-current`, `git log -1`, `gh pr view 21 --json state,isDraft,headRefName,headRefOid,mergeStateStatus` dan `gh pr checks 21`. Cek juga PR tugas dan pastikan SHA cocok. Jika Mem0 bertentangan dengan repo, Git atau CI terkini, ikuti bukti terkini dan perbaiki Mem0. Jika akses tidak tersedia, nyatakan batas verifikasinya.
 3. Pecah pekerjaan besar menjadi PR satu tujuan yang dapat diuji, di-commit, ditinjau dan di-merge secara mandiri. Gunakan branch berumur jam atau hari. Matikan fitur belum siap melalui konfigurasi atau feature flag.
 4. Perbarui keempat dokumen saat bukti berubah. Tulis Mem0 lengkap dengan [templat bersama](skills/recaps-agent-handover/mem0-template.md), lalu baca ulang. Saat limit tersisa 10%, hentikan fitur baru dan tuntaskan serah terima.

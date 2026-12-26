@@ -11,6 +11,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import ProxyHandler, build_opener
 
 REPO = "mirzasnowy/recaps"
+EVIDENCE_PR = 43
 CHECKLIST = "docs/legacy/checklist.md"
 PUBLIC = build_opener(ProxyHandler({}))
 
@@ -107,6 +108,13 @@ def check_ci(sha):
     )
 
 
+def checklist_at(sha):
+    with PUBLIC.open(
+        f"https://raw.githubusercontent.com/{REPO}/{sha}/{CHECKLIST}", timeout=15
+    ) as response:
+        return response.read().decode("utf-8-sig").replace("\r\n", "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
@@ -122,35 +130,37 @@ def main():
         print("PERINGATAN perubahan lokal masih draf.")
     local_file = root / CHECKLIST
     local = local_file.read_text(encoding="utf-8-sig") if local_file.is_file() else None
-    print(
-        "Checklist lokal", count_tasks(local) if local is not None else "tidak tersedia"
-    )
     try:
         memory_ok = latest_memory()
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print("Mem0 belum terverifikasi.", type(error).__name__)
         memory_ok = False
-    if not (args.pr or args.branch or branch):
-        parser.error("Gunakan --pr atau --branch untuk detached HEAD")
-    remote_branch, remote_sha, pr_ok = target(args.pr, args.branch or branch)
-    print("GitHub", remote_branch, remote_sha)
-    ci_ok = check_ci(remote_sha)
+    reference, evidence_sha, pr_ok = target(EVIDENCE_PR, None)
+    print("Acuan beta", reference, evidence_sha)
+    ci_ok = check_ci(evidence_sha)
     try:
-        with PUBLIC.open(
-            f"https://raw.githubusercontent.com/{REPO}/{remote_sha}/{CHECKLIST}",
-            timeout=15,
-        ) as response:
-            official = response.read().decode("utf-8-sig").replace("\r\n", "\n")
+        official = checklist_at(evidence_sha)
     except HTTPError as error:
         if error.code != 404:
             raise
-        print("Checklist tidak tersedia di SHA GitHub ini.")
+        print("Checklist tidak tersedia pada SHA acuan.")
         return 1
-    print("Checklist GitHub", count_tasks(official))
-    if (branch, sha, local) != (remote_branch, remote_sha, official):
-        print(
-            "PERINGATAN branch, SHA atau isi lokal berbeda. Gunakan angka GitHub pada SHA di atas."
-        )
+    print(f"Checklist beta #{EVIDENCE_PR}", count_tasks(official))
+    if local == official:
+        print("Isi checklist lokal cocok dengan acuan.")
+    else:
+        print("PERINGATAN checklist lokal berbeda atau belum tersedia.")
+
+    remote_branch, remote_sha = reference, evidence_sha
+    if args.pr not in (None, EVIDENCE_PR) or args.branch not in (None, reference):
+        remote_branch, remote_sha, task_ok = target(args.pr, args.branch)
+        print("Target tugas", remote_branch, remote_sha)
+        ci_ok = check_ci(remote_sha) and ci_ok
+        pr_ok = task_ok and pr_ok
+    if (branch, sha) != (remote_branch, remote_sha):
+        print("PERINGATAN branch atau SHA checkout berbeda dari target.")
+        return 1
+    if remote_sha == evidence_sha and local != official:
         return 1
     return 0 if not changes and pr_ok and ci_ok and memory_ok else 1
 

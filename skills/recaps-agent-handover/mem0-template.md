@@ -8,7 +8,7 @@ Peluncur lokal membatasi slug sampai 23 karakter, isi sampai 760 karakter satu b
 
 | Akhiran | Bidang yang wajib terisi |
 | --- | --- |
-| `-git` | **official_status** hitungan checklist sebelum dan sesudah pada SHA yang sama dengan bukti, PR, branch, basis, head, CI, status merge dan issue. **github_green** kontribusi aktual hari ini, commit main, PR, review, issue yang dibuka atau ditutup dan alasan tertahan. |
+| `-git` | **official_status** satu hitungan beta dari head #43 berikut SHA dan CI. Cantumkan PR tugas, branch, basis, head, CI, status merge dan issue. **github_green** kontribusi aktual hari ini, commit main, PR, review, issue yang dibuka atau ditutup dan alasan tertahan. |
 | `-draft` | **local_draft** hitungan dan perbedaan per worktree, index atau berkas belum terkirim, pemetaan ke bukti GitHub, duplikasi dan alasan menahan setiap draf. **decisions** arahan pemilik, keputusan agen, alasan serta fitur yang tetap mati. |
 | `-uji` | **staging_e2e** host, layanan hidup, alur, hasil, kondisi berhenti. **evidence** SHA pengujian, lingkungan, CI, layanan nyata, perangkat, inbox, restore dan data manusia. Untuk ASR catat dataset, jumlah, bahasa, model, mode, target, WER awal dan akhir, RTF dan RAM. Untuk RAG atau koreksi catat kutipan, kesalahan dan independensi penilai. **limits** apa yang belum terbukti. |
 | `-izin` | **blockers** butir terbuka, dampak, pemilik dan bukti penutup. **permissions** batas yang diberikan, dilarang dan ditunggu. **risks** biaya aktual dan kredit, bentuk VM, PAYG, data, keamanan, vendor, privasi, rollback, tanggal migrasi dan hapus. |
