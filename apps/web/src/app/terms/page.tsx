@@ -23,7 +23,7 @@ const SECTIONS: [string, string[]][] = [
     'Penggunaan yang dapat diterima',
     [
       'Dilarang merekam pihak lain tanpa hak atau persetujuan, memakai layanan untuk pengawasan, atau mengunggah konten ilegal.',
-      'Kamu bertanggung jawab memberi tahu dan mendapat persetujuan peserta rapat. Beberapa wilayah mewajibkan persetujuan semua pihak.',
+      'Sebelum merekam atau mengunggah rekaman, beri tahu semua peserta tentang tujuan, penyimpanan, dan layanan AI yang akan digunakan. Pastikan semua peserta setuju. Jika ada yang menolak, jangan mulai atau lanjutkan rekaman.',
       'Akun yang melanggar dapat dibatasi atau ditutup.',
     ],
   ],
@@ -32,7 +32,8 @@ const SECTIONS: [string, string[]][] = [
     [
       'Ada batas menit transkripsi, dokumen, dan pertanyaan AI per paket, serta rate limit per pengguna dan per IP. Akun Gratis baru mendapat kredit sekali setelah verifikasi. Menit Plus diperbarui tanggal 1 dan batas permintaan AI Plus setiap hari (UTC).',
       'Jawaban AI bisa keliru. Periksa sitasi dan transkrip asli untuk hal penting. Jika jawaban tidak ada di konteks, sistem harus menyatakannya, bukan mengarang.',
-      'Harga dan periode Plus tampil sebelum kamu mengonfirmasi pembayaran. Pemakaian kunci API sendiri mengikuti tarif dan ketentuan penyedia yang kamu pilih.',
+      'Bantuan koreksi glosarium memerlukan Plus. Edit manual tetap tersedia setelah paket berubah. Periksa nama, angka, tanggal dan konteks sebelum menerima usulan. Ringkasan dan tugas dapat berubah ketika transkrip diperbarui.',
+      'Pembayaran langsung belum dibuka untuk beta. Bila memakai kunci API sendiri, kamu menanggung biaya dan mengikuti ketentuan penyedia pilihanmu.',
     ],
   ],
   [

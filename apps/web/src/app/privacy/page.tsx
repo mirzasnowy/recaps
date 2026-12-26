@@ -8,17 +8,18 @@ const SECTIONS: [string, string[]][] = [
   [
     'Data yang kami simpan',
     [
-      'Akun: alamat email, hash kata sandi (atau identitas Google bila kamu masuk dengan Google), paket, dan pengaturanmu.',
-      'Rapat mode Cloud: audio (sementara), transkrip, ringkasan, action items, dan indeks pencarian dari transkrip.',
-      'Knowledge base: dokumen dan catatan yang kamu upload, beserta indeks pencariannya, dan profil konteks yang kamu tulis.',
-      'Log pemakaian: jumlah menit transkripsi, pertanyaan, dan token, untuk kuota dan pengendalian biaya. Isi transkrip dan pertanyaan tidak ditulis ke log aplikasi.',
+      'Data akun meliputi email, hash kata sandi jika digunakan, paket, dan pengaturan.',
+      'Untuk rapat Cloud, kami menyimpan audio sementara, transkrip, indeks pencarian, ringkasan, tugas, pertanyaan, jawaban dan sumber kutipan.',
+      'Edit manual dan koreksi menyimpan teks sebelum dan sesudah perubahan. Bantuan koreksi Plus memakai glosarium pribadi di akun Cloud. Usulan harus kamu tinjau sebelum mengubah transkrip resmi.',
+      'Dokumen, catatan, indeks dan profil konteks yang kamu tambahkan juga disimpan di akunmu.',
+      'Penghitungan kuota memakai durasi, jumlah pertanyaan, dan pemakaian token. Riwayat tanya jawab di akun terpisah dari log teknis aplikasi.',
     ],
   ],
   [
     'Bagaimana data diproses (mode Cloud)',
     [
       'Audio diunggah ke penyimpanan objek privat dan diproses di server kami untuk transkripsi dan ringkasan.',
-      'Untuk menjawab pertanyaan dan membuat ringkasan, potongan transkrip dan konteks yang relevan dikirim ke penyedia AI (LLM) yang kami pakai. Kami memilih penyedia yang tidak memakai data pelanggan untuk melatih model, dan nama penyedianya akan kami cantumkan di halaman ini sebelum dibuka ke publik luas.',
+      'Jika AI Cloud eksternal diaktifkan, pertanyaan, bagian transkrip dan konteks terkait dapat dikirim ke penyedia AI. Penyedia, lokasi pemrosesan dan ketentuan penyimpanan harus dijelaskan sebelum fitur tersebut digunakan. Koreksi glosarium saat ini diproses di server Recaps tanpa mengirim teks ke LLM eksternal.',
       'Data pengguna tidak dipakai untuk melatih model, kecuali kamu memberi opt-in eksplisit yang terpisah.',
     ],
   ],
@@ -35,15 +36,16 @@ const SECTIONS: [string, string[]][] = [
   [
     'Retensi dan penghapusan',
     [
-      'Audio rapat yang diproses di ruang Cloud dihapus otomatis setelah transkrip selesai, kecuali kamu mengubah pengaturannya (misalnya simpan 30 hari).',
-      'Kamu bisa mengekspor semua datamu dan menghapus semua data atau akunmu kapan saja dari Pengaturan. Penghapusan juga membersihkan indeks pencarian; salinan cadangan dibersihkan dalam jangka waktu yang dinyatakan (maksimal 30 hari).',
+      'Secara default audio rapat Cloud dijadwalkan untuk dihapus setelah pemrosesan berhasil. Jika memilih penyimpanan lebih lama, periksa jumlah hari di Pengaturan.',
+      'Secara default transkrip tetap ada sampai kamu menghapusnya. Jika kamu memilih batas hari, pembersihan berkala dihitung sejak rapat dibuat dan mencakup transkrip, usulan, riwayat koreksi, indeks, ringkasan, tugas dan tanya jawab rapat. Judul rapat dan glosarium akun terpisah.',
+      'Dari Pengaturan kamu dapat mengekspor data akun, menghapus data Cloud atau menutup akun. Hapus data lokal pada setiap perangkat secara terpisah. Salinan cadangan terenkripsi dapat bertahan sampai siklus retensi berakhir. Batas waktu cadangan harus ditetapkan sebelum undangan beta.',
       'Jika proyek ini dihentikan, kamu akan diberi pemberitahuan dan waktu untuk mengekspor data.',
     ],
   ],
   [
     'Keamanan',
     [
-      'Data dienkripsi saat transit (TLS) dan saat disimpan di disk serta penyimpanan objek. Kata sandi di-hash dengan argon2id; token sesi dan token extension hanya disimpan dalam bentuk hash.',
+      'Akses Cloud memerlukan HTTPS dan penyimpanan privat. Kata sandi disimpan sebagai hash. Jangan membagikan token sesi, kunci API atau token ekstensi.',
       'Semua query data dibatasi per pengguna, dan ada tes otomatis untuk memastikan data antar pengguna tidak bocor.',
     ],
   ],

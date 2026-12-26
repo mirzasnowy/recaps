@@ -13,6 +13,7 @@ from app.models import (
     Document,
     EmailToken,
     Meeting,
+    QaLog,
     SessionRow,
     Summary,
     TranscriptChunk,
@@ -82,6 +83,8 @@ def cleanup_retention() -> dict:
                 user.transcript_retention_days is not None
                 and now - created >= timedelta(days=user.transcript_retention_days)
             ):
+                # Q&A can contain verbatim transcript quotes. Delete with source text.
+                db.execute(delete(QaLog).where(QaLog.meeting_id == meeting.id))
                 db.execute(
                     delete(TranscriptSegment).where(
                         TranscriptSegment.meeting_id == meeting.id

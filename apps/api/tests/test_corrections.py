@@ -83,6 +83,30 @@ def test_review_keeps_source_and_timing(user_a, decision):
         assert expected in db.query(TranscriptChunk).one().text
 
 
+def test_retention_expires_only_related_changes_and_answers(user_a):
+    from datetime import UTC, datetime, timedelta
+
+    from app.jobs.cleanup import cleanup_retention
+    from app.models import Meeting, QaLog, Summary, TranscriptSegment
+
+    client, account = user_a
+    mid, _ = upload_meeting(client)
+    keep, _ = upload_meeting(client)
+    for key in (mid, keep):
+        url = f"/api/v1/meetings/{key}"
+        assert client.patch(url + "/segments/0", json={"text": "Lina akan mengirim faktur."}).is_success
+        assert client.post(url + "/ask", json={"question": "Siapa pengirim faktur?"}).is_success
+    with SessionLocal() as db:
+        db.get(Meeting, uuid.UUID(mid)).created_at = datetime.now(UTC) - timedelta(days=31)
+        db.get(User, uuid.UUID(account["id"])).transcript_retention_days = 30
+        db.commit()
+    cleanup_retention()
+    with SessionLocal() as db:
+        for model in (TranscriptChange, TranscriptSegment, Summary, TranscriptChunk, QaLog):
+            assert not db.query(model).filter_by(meeting_id=uuid.UUID(mid)).count()
+            assert db.query(model).filter_by(meeting_id=uuid.UUID(keep)).count()
+
+
 def test_correction_scores_and_private_boundary(user_a):
     from types import SimpleNamespace
 
