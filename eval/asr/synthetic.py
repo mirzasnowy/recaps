@@ -3,6 +3,7 @@
 import argparse
 import ctypes as c
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -16,8 +17,6 @@ if Path("../../.taste-skill/voices").exists():
 import espeakng_loader as es
 import local_preview
 
-if not (local_preview.MODEL / "model.bin").is_file():
-    raise SystemExit("Preview model not available")
 local_preview.configure()
 import jiwer
 from app.services.asr.engines import get_asr_engine
@@ -29,7 +28,17 @@ parser.add_argument(
     default="baseline",
 )
 parser.add_argument("--extended", action="store_true")
+parser.add_argument("--model-dir", type=Path, default=local_preview.MODEL)
 args = parser.parse_args()
+if not all((args.model_dir / file).is_file() for file in ("model.bin", "config.json", "tokenizer.json")):
+    raise SystemExit("Complete local model required")
+os.environ["ASR_MODEL"] = str(args.model_dir.resolve())
+os.environ["ASR_CPU_THREADS"] = "2"
+os.environ["HF_HUB_OFFLINE"] = "1"
+from app.config import get_settings
+
+get_settings.cache_clear()
+assert get_settings().asr_model == os.environ["ASR_MODEL"]
 variant = args.variant
 
 
