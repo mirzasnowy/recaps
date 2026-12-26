@@ -1,5 +1,6 @@
 """Run from apps/api with the local preview model, ffmpeg and espeakng-loader 0.2.4."""
 
+import argparse
 import ctypes as c
 import json
 import subprocess
@@ -20,6 +21,62 @@ if not (local_preview.MODEL / "model.bin").is_file():
 local_preview.configure()
 import jiwer
 from app.services.asr.engines import get_asr_engine
+
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--variant",
+    choices=("baseline", "greedy", "language_hint", "no_vad", "windowed"),
+    default="baseline",
+)
+parser.add_argument("--extended", action="store_true")
+args = parser.parse_args()
+variant = args.variant
+
+
+def transcribe(path, lang):
+    language = "en" if lang == "en" else "id"
+    if variant == "baseline":
+        return get_asr_engine().transcribe(path, language)
+    from app.services.asr.engines import _get_fw_model, _read_samples
+
+    # Fixed style instruction only. No examples or vocabulary from references.
+    prompt = (
+        "Transkripsi percakapan dalam bahasa Indonesia."
+        if (variant == "language_hint" and language == "id")
+        else None
+    )
+    if variant == "windowed":
+        # No reference alignment. Cut at a quiet 200 ms window between 10 and 18 s.
+        import numpy as np
+
+        model = _get_fw_model()
+        audio = _read_samples(path)
+        result = []
+        while len(audio):
+            stop = len(audio)
+            if stop > 19 * 16000:
+                energy = (audio[160000:288000].reshape(-1, 3200) ** 2).mean(axis=1)
+                stop = 160000 + 3200 * int(energy.argmin()) + 1600
+            piece, audio = audio[:stop], audio[stop:]
+            chunks, _ = model.transcribe(
+                piece,
+                language=None if lang == "mix" else language,
+                vad_filter=True,
+                beam_size=5,
+                condition_on_previous_text=False,
+            )
+            result.extend(chunks)
+        return result
+
+    segments, _ = _get_fw_model().transcribe(
+        _read_samples(path),
+        language=language,
+        initial_prompt=prompt,
+        beam_size=1 if variant == "greedy" else 5,
+        vad_filter=variant != "no_vad",
+    )
+    return segments
+
 
 lib = es.load_library()
 rate = lib.espeak_Initialize(
@@ -67,11 +124,17 @@ texts = {
         "Diskon maksimal lima belas persen. | The client wants a better deal.",
     ],
 }
+if args.extended:
+    from synthetic_meetings import corpus
+
+    texts = corpus()
 with tempfile.TemporaryDirectory() as tmp:
     for lang, lines in texts.items():
         errors = words = dur = elapsed = 0
         rt = []
         for i, line in enumerate(lines):
+            if args.extended:
+                lib.espeak_SetParameter(1, [125, 140, 150, 135][i], 0)
             buf.clear()
             for j, s in enumerate(line.split("|")):
                 voice = "en-us" if lang == "en" or j else "id"
@@ -101,13 +164,12 @@ with tempfile.TemporaryDirectory() as tmp:
             )
             with wave.open(str(wav)) as f:
                 seconds = f.getnframes() / 16000
-            started = time.perf_counter()
-            hyp = " ".join(
-                x.text
-                for x in get_asr_engine().transcribe(
-                    str(wav), "en" if lang == "en" else "id"
+            if args.extended and not 60 <= seconds <= 180:
+                raise ValueError(
+                    f"Fixture {lang}/{i} outside target duration: {seconds}"
                 )
-            )
+            started = time.perf_counter()
+            hyp = " ".join(x.text for x in transcribe(str(wav), lang))
             run = time.perf_counter() - started
             out = jiwer.process_words(
                 line.replace("|", ""),
@@ -120,9 +182,12 @@ with tempfile.TemporaryDirectory() as tmp:
             elapsed += run
             dur += seconds
             rt.append(round(run / seconds, 3))
+            if args.extended:
+                print(lang, i, round(seconds, 2), round(out.wer, 4), rt[-1], flush=True)
         print(
             json.dumps(
                 {
+                    "variant": variant,
                     "lang": lang,
                     "n": len(lines),
                     "duration": round(dur, 3),
