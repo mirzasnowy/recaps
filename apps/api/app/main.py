@@ -214,13 +214,12 @@ def readyz():
     from app.services import storage
 
     checks["storage"] = storage.check_storage()
-    from app.services.embed import get_embedder
+    from app.services.embed import embedding_ready, get_embedder
     from app.services.llm import llm_model_name
 
     if not settings.is_dev:
         try:
-            get_embedder()
-            checks["embedding"] = True
+            checks["embedding"] = embedding_ready()
         except Exception:
             checks["embedding"] = False
         ready = all(checks.values())
