@@ -33,6 +33,16 @@ reservasi dan harus kedaluwarsa sebelum cutover. Inventaris lama secara baca-saj
 sebelum cleanup manual. Periksa sisa B01–B13 sebagaimana dicatat
 di [blockers](blockers.md). [Apply](oracle-terraform.md) sudah berjalan sebagian. Baca [hasil evaluasi](asr-evaluation.md) sebelum mengusulkan rilis.
 
+### Koreksi dari Whisper ke PostgreSQL, 26 Desember 2026
+
+[Issue #34](https://github.com/mirzasnowy/recaps/issues/34). API [#30](https://github.com/mirzasnowy/recaps/pull/30) `a2e018b` di E5 sementara, PostgreSQL 16 pgvector, Redis 7, mode dev, antrean inline dan embedding pengganti. Whisper Small int8 dua thread dengan model lokal hanya-baca. Edge menjalankan web lokal pada SHA yang sama lewat tunnel privat. Akun Plus sintetis, tanpa billing.
+
+- Satu unggahan WAV sintetis berbahasa Inggris dari Flite. Tiga segmen sama dengan acuan setelah mengabaikan kapitalisasi dan titik akhir. Satu klip tidak mengukur kualitas umum. Tiga usulan menguji perubahan kapitalisasi, tanpa kesalahan ASR yang perlu diperbaiki.
+- Dua sesi Edge membuka revisi 0. Tombol massal terkunci sampai konfirmasi. Tidak ada perubahan sebelum persetujuan. Sesi pertama menerima dua ejaan teknis sekaligus (200), sesi kedua ditolak (409). Satu usulan kategori nama tetap menunggu. Setelah muat ulang, versi 2 dan waktu segmen cocok. Verifikasi PostgreSQL mencakup pemilik, riwayat, indeks, ringkasan, tugas dan versi sitasi Q&A. Uji HTTP terpisah menolak akun lain (404).
+- Saat sesi masih aktif, turunkan paket uji ke Gratis. Glosarium dan persetujuan ditolak (403), edit manual mencapai versi 3. Sesudah rapat dihapus, pemeriksaan DB menemukan nol segmen, koreksi, chunk, ringkasan dan jawaban terkait.
+
+Stack dan tunnel sudah dihentikan. Ulangi pada dua perangkat fisik serta ukur kesalahan dan penerimaan dengan penutur berizin. Deteksi semantik, evaluasi confidence ASR dan perbaikan WER belum dibuktikan.
+
 ### Pemulihan sintetis 26 Desember WIB
 
 Drill operator satu kali dengan PostgreSQL 16 pgvector, Docker Windows tanpa jaringan, 500 baris sintetis dan satu baris baru sesudah pg_dump -Fc. AES-256-GCM dengan nonce acak dan kunci khusus tersimpan privat di laptop. Objek 2.513 byte dikirim terpisah ke bucket privat OCI serta direktori privat Tencent. Masing-masing diunduh kembali dan diverifikasi tag serta SHA-256 ciphertext dan dump. Prefiks checksum sama pada kedua tujuan, `8192effdf361` dan `ad9a4fe9e06d`. pg_restore ke dua DB baru, count, sum dan waktu snapshot cocok. OCI 3,596 detik dan Tencent 1,831 detik dari download sampai verifikasi lokal. Satu baris pascasnapshot tidak ikut. Ini tidak menetapkan RPO maksimum ataupun RTO layanan. Belum ada sumber DB Oracle, timer backup, pemulihan kunci saat laptop hilang, atau uji migrasi kandidat. Tidak ada data pengguna dalam drill.
