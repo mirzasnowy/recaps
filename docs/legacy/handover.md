@@ -37,6 +37,16 @@ di [blockers](blockers.md). [Apply](oracle-terraform.md) sudah berjalan sebagian
 
 Drill operator satu kali dengan PostgreSQL 16 pgvector, Docker Windows tanpa jaringan, 500 baris sintetis dan satu baris baru sesudah pg_dump -Fc. AES-256-GCM dengan nonce acak dan kunci khusus tersimpan privat di laptop. Objek 2.513 byte dikirim terpisah ke bucket privat OCI serta direktori privat Tencent. Masing-masing diunduh kembali dan diverifikasi tag serta SHA-256 ciphertext dan dump. Prefiks checksum sama pada kedua tujuan, `8192effdf361` dan `ad9a4fe9e06d`. pg_restore ke dua DB baru, count, sum dan waktu snapshot cocok. OCI 3,596 detik dan Tencent 1,831 detik dari download sampai verifikasi lokal. Satu baris pascasnapshot tidak ikut. Ini tidak menetapkan RPO maksimum ataupun RTO layanan. Belum ada sumber DB Oracle, timer backup, pemulihan kunci saat laptop hilang, atau uji migrasi kandidat. Tidak ada data pengguna dalam drill.
 
+### Latihan rollback B07 di E5, 26 Desember 2026
+
+[Issue #33](https://github.com/mirzasnowy/recaps/issues/33). Jaringan Docker internal tanpa port host, PostgreSQL 16 pgvector dan Redis 7 sementara. API, stream dan worker berganti dari `45c9f0e` ke [#30](https://github.com/mirzasnowy/recaps/pull/30) `a2e018b` lalu kembali. Web tetap di `45c9f0e`. Arsip API kandidat dari Git lolos SHA-256 sebelum build privat. Konfigurasi dev dan data sintetis, tanpa koneksi penyedia atau penyimpanan produksi.
+
+1. Sesudah migrasi awal, siapkan baris uji bernilai 42. Jalankan [backup](../../scripts/backup.sh) sebelum migrasi kandidat, lalu [restore](../../scripts/restore.sh) ke DB kosong terpisah. Nilai 42 pulih. Kedua image memakai `0007_transcript_changes`, sehingga migrasi kandidat tidak mengubah skema.
+2. Tambahkan nilai 43 di sumber dan terima dua koreksi. Simulasikan versi Alembic berbeda hanya di salinan. [Pemeriksaan rollback](../../scripts/rollback-check.sh) berhenti dengan kode 5 sebelum pergantian image. Kembalikan penanda versi salinan. Tidak ada downgrade di sumber.
+3. Hentikan Redis uji dan periksa readiness API 503. Setelah pemeriksaan kompatibilitas lulus, hidupkan kembali Redis dan kembalikan image sebelumnya. Cocokkan ID image API. Readiness, health stream dan web memberi 200, worker terdaftar, jumlah nilai sumber 85, salinan 42, dua koreksi tetap ada. Empat detik dari awal pemeriksaan kompatibilitas terakhir hingga verifikasi. Ini waktu satu latihan, belum RTO layanan.
+
+Semua kontainer uji dan aturan SSH sementara sudah dicabut. Satu E5 masih berjalan. Jangan buat VM kedua. Staging permanen belum terpasang. Sebelum rilis, uji backup terenkripsi di luar host, penguncian deploy, perubahan skema nyata, rollback web serta penyimpanan objek privat.
+
 ### Urutan lanjut
 
 1. Tencent Jakarta 2 vCPU/2 GB ditujukan untuk pemantauan eksternal, peringatan, status, backup sekunder terenkripsi dan tugas ringan. Menurut inventaris sesi terdahulu, Caddy dan NATS di sana milik layanan relay terpisah. Perlakukan port 80/443 sebagai milik relay. Inventaris bersihkan hanya stack QA terisolasi bila masih aktif dan disetujui. Jangan menyentuh proyek Compose relay.

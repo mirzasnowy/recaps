@@ -12,7 +12,8 @@
 - [ ] B01–B03 uji batas ARM, RAM, disk, upload S3 kondisional, CORS, retensi, orphan, kegagalan antara commit dan enqueue, ekspor besar dan putus koneksi.
 - [ ] B04–B06 buktikan billing tertutup, pembatasan melalui Caddy, isolasi akun, expiry dan revoke saat ekstensi aktif.
 - [x] B07 nonaktifkan deploy SSH lama dan wajibkan persetujuan publikasi image lewat konfigurasi repository.
-- [ ] B07 uji sinkronisasi SHA, backup sebelum migrasi, rollback image kompatibel dan penghentian aman jika skema berbeda.
+- [x] B07 [latihan E5 #33](https://github.com/mirzasnowy/recaps/issues/33) dari `45c9f0e` ke `a2e018b` dan kembali. Checksum, backup, restore terpisah, penolakan skema dan rollback API, stream serta worker lulus.
+- [ ] B07 uji penguncian deploy, backup luar host, migrasi yang mengubah skema, rollback web dan penyimpanan objek di staging permanen.
 - [ ] B08–B12 uji gangguan Redis, restart worker, lease kedaluwarsa, cache lintas profil, kebocoran data, integrasi nyata, ketepatan kutipan dan log sintetis.
 - [ ] B13 buktikan image API dan web amd64/arm64 serta runtime ML native di ARM.
 - [ ] Periksa CI dan CodeQL pada SHA kandidat, migrasi, dependensi, kebocoran rahasia dan lampiran. Merge memerlukan izin.
