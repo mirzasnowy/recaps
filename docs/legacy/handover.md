@@ -1,12 +1,23 @@
 # Serah terima
 
+## Acuan 51 butir
+
+Gunakan satu [checklist #43](checklist.md) untuk laporan beta. Dari 51 butir, 29 memiliki bukti dan 22 masih terbuka. Rincian per bagian adalah kode 9/14, Oracle 7/12, operasi 2/7, evaluasi 11/16 dan sesudah staging 0/2. Setiap bukti mencantumkan lingkup pengujiannya. Perubahan susunan pada [versi 41 butir](https://github.com/mirzasnowy/recaps/blob/287a8b95cc0f1bd9656a7e1046a730f34d0217ba/docs/legacy/checklist.md) mempertahankan seluruh kriteria lama. Selisih sembilan centang berasal dari bukti yang sebelumnya dirangkum atau tersimpan di PR terpisah.
+
+### Bukti uji per lingkungan
+
+- E5 privat, 26 Desember. Docker 29.1.3, Compose 2.40.3 dan Buildx 0.30.1. Checksum arsip sumber `45c9f0e` cocok. Build API dan web amd64, web 200 serta health API dan stream 200. Pengujian health memakai TestClient dengan konfigurasi dev. Pemeriksaan baru tetap perlu mencocokkan identitas host.
+- Uji gabungan terdahulu memakai tree lokal `008cb6d` dari #23–26. Dua mount model hanya-baca dengan UID 10001, SQLite dan mode dev. Kueri dan 17 dokumen menghasilkan vektor satuan 384 dimensi. Whisper Small int8 memproses satu klip sintetis 4,335 detik dalam 2,654 dan 1,762 detik. Pendaftaran email ditolak 403. Hasil CI di bawah berlaku per PR. Tree lokal itu belum menjadi satu rilis.
+- [Regresi RAG](../../apps/api/tests/test_rag_benchmark.py) pada `287a8b9` mengulang tiga tes Windows dengan SQLite, hashing-384, 42 soal sintetis dan jawaban ekstraktif. Hit@6 95,83%, kutipan valid literal 25/27 (92,59%), penolakan benar 100% dan recall klaim 91,67%. Dua celah tersisa pada jawaban parsial dan angka. Belum ada penilai semantik independen.
+- [#33](https://github.com/mirzasnowy/recaps/issues/33) dan [#34](https://github.com/mirzasnowy/recaps/issues/34) ditutup sesuai cakupan latihan. [#42](https://github.com/mirzasnowy/recaps/pull/42) menguji enam rekaman Google FLEURS lokal. Pada regresi tujuh teks sintetis `e9de4ef`, dua dari enam usulan salah. Penerimaan pengguna, koreksi semantik dan konflik antarperangkat fisik masih terbuka.
+
 ## Rekonsiliasi 27 Desember 2026
 
 **Staging #22 masih 2/7.** Pemeriksaan OCI sekitar 00.38 WIB menemukan satu E5 Flex aktif di Singapore, 2 OCPU, RAM 12 GB, boot 80 GB dan nol volume blok tambahan. SSH dari operator mengalami timeout. Sumber 14 permintaan operator di audit OCI belum cocok dengan aturan tunggal SSH /32. Dua daftar host lokal belum mengenali VM. Verifikasi identitas lewat OCI sebelum login. Satu sesi privat memerlukan pembatasan SSH ke IP operator, tunnel, data uji terisolasi, penghentian stack dan pemulihan aturan. Cek catatan izin terbaru sebelum bertindak.
 
 Pemakaian Desember yang telah dilaporkan mencapai 12,8825 OCPU-jam dan 77,2956 GB-jam. COST mencatat Compute SGD 0,747699258944, Block Storage dan Object Storage SGD 0. CREDIT harian, bulanan dan ALLCREDIT bulanan kosong. API langganan dan ledger masing-masing mengembalikan 401 dan 404. Saldo promosi belum diketahui. Kedua bucket privat memakai versioning. Metadata state menunjukkan 51 versi, 207.547 byte, dua objek aktif. Backup memuat satu versi 2.513 byte. Isi belum diuji ulang. Trial aktif sampai 24 Januari 2027 pukul 06.59.59 WIB. Targetkan migrasi dan pemulihan sebelum tenggat E5 dan boot pada 20 Januari pukul 12.00 WIB. Penghapusan memerlukan izin.
 
-[PR #43](https://github.com/mirzasnowy/recaps/pull/43) berbasis #41 `1e39eea`. [CI sebelumnya](https://github.com/mirzasnowy/recaps/actions/runs/51961865487) pada `eb82053` lulus 6/6 dengan 19/41. Revisi ini mencatat 20/41 dari bukti latihan privat B07. Lihat [hasil untuk head terbaru](https://github.com/mirzasnowy/recaps/pull/43/checks). #21 `efdcefa` tetap 18/41 dengan 9/9. #42 `53d201a` tetap 20/42 dengan 6/6. Semua hitungan terikat pada berkas dan SHA masing-masing. [Workflow #44](https://github.com/mirzasnowy/recaps/pull/44) `ae6e454` berbasis main `5d16445`, 7/7. Main belum memiliki checklist. Penghapusan branch otomatis dan CD main menahan merge. Gunakan panduan serta pemeriksa baca-saja dari #44.
+[PR #43](https://github.com/mirzasnowy/recaps/pull/43) berbasis #41 `1e39eea`. [CI sebelumnya](https://github.com/mirzasnowy/recaps/actions/runs/51961865487) pada `eb82053` lulus 6/6 dengan 19/41. [Revisi sebelumnya](https://github.com/mirzasnowy/recaps/actions/runs/51984619036) `287a8b9` lulus 6/6 dan mencatat 20/41 sesudah verifikasi latihan B07. Lihat [hasil untuk head terbaru](https://github.com/mirzasnowy/recaps/pull/43/checks). #21 `efdcefa` tetap 18/41 dengan 9/9. #42 `53d201a` tetap 20/42 dengan 6/6. Semua hitungan terikat pada berkas dan SHA masing-masing. [Workflow #44](https://github.com/mirzasnowy/recaps/pull/44) `ae6e454` berbasis main `5d16445`, 7/7. Main belum memiliki checklist. Penghapusan branch otomatis dan CD main menahan merge. Gunakan panduan serta pemeriksa baca-saja dari #44.
 
 ### Latihan rollback terbatas
 
@@ -16,9 +27,9 @@ Perbandingan Git dari `45c9f0e` ke `eb82053` menunjukkan API, web, skrip backup,
 
 ### Pemetaan draf lokal
 
-Nomor berikut mengikuti urutan baris tugas pada 27 Desember. Draf root 29/51 memisahkan bukti parsial dari syarat akhir. Dua index lama di `45c9f0e` memuat 25 dan 12 perubahan gabungan. Pertahankan keduanya beserta terjemahan dan rancangan operasi lokal. Verifikasi isi aplikasi pada masing-masing PR sebelum integrasi.
+Nomor berikut menghubungkan 51 butir yang berasal dari draf root dengan 41 butir pada `287a8b9`. Gunakan kolom kiri untuk mencari bukti terkini. Dua index lama di `45c9f0e` memuat 25 dan 12 perubahan gabungan. Pertahankan keduanya beserta terjemahan dan rancangan operasi lokal. Verifikasi isi aplikasi pada masing-masing PR sebelum integrasi.
 
-| Baris draf | Baris #43 | Dasar keputusan |
+| Baris acuan | Baris pada `287a8b9` | Dasar keputusan |
 | --- | --- | --- |
 | 1–8, 11, 14 | 1–8, 10, 12 | Status sama, termasuk pemeriksaan #21 yang berlaku untuk `efdcefa`. |
 | 9–10 | 9 | Latihan #35 terverifikasi. Syarat operasi lanjutan tercatat di B07 dan baris 23. |
