@@ -1,6 +1,6 @@
 # Checklist closed beta Recaps
 
-**29 dari 51 butir memiliki bukti, 22 masih terbuka.** Gunakan [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md) dan [CI pada head yang sama](https://github.com/mirzasnowy/recaps/pull/43/checks) sebagai acuan. [Pemetaan versi lama](handover.md#pemetaan-draf-lokal) menjelaskan perubahan cakupan. Setiap centang berlaku untuk lingkungan dan revisi yang disebutkan.
+**29 dari 51 butir memiliki bukti, 22 masih terbuka.** Gunakan [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md) dan [CI pada head yang sama](https://github.com/mirzasnowy/recaps/pull/43/checks) sebagai acuan. [Jejak setiap butir](handover.md#pemetaan-draf-lokal) menjelaskan perubahan cakupan. Setiap centang berlaku untuk lingkungan dan revisi yang disebutkan.
 
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).
 
@@ -32,7 +32,7 @@
 - [x] E5 trial terpisah (`61bd190`, [issue #22](https://github.com/mirzasnowy/recaps/issues/22)). Pembuatan VM, SSH operator, Docker dan Compose pernah dibuktikan. [Batas akses dan tenggat](handover.md#rekonsiliasi-27-desember-2026).
 - [x] [Uji privat E5](handover.md#bukti-uji-per-lingkungan) memeriksa inventaris, SSH, aturan masuk dan Buildx. Build API dan web amd64 `45c9f0e`, web dan health API/stream lulus terisolasi.
 - [x] [Uji privat gabungan #23–26](handover.md#bukti-uji-per-lingkungan) pada E5 tree `008cb6d`. Dua model hanya-baca, ONNX kueri dan 17 dokumen, inferensi readiness, Whisper sintetis, pendaftaran email ditolak 403. CI tiap PR 6/6. Belum merge.
-- [ ] Uji overlay privat di stack staging, termasuk readiness produksi, pendaftaran tertutup dari UI sampai DB, storage privat dan pembatasan akses. DNS hanya oleh operator yang ditunjuk.
+- [ ] Uji overlay privat di stack staging, termasuk readiness produksi, pendaftaran tertutup dari UI sampai DB, storage privat dan pembatasan akses. DNS hanya oleh operator yang ditunjuk. [Regresi lokal #25](handover.md#penutupan-pendaftaran) lulus di Edge dan SQLite pada `43a13a3`. Bukti staging masih diperlukan.
 - [ ] Siapkan migrasi satu penulis dan rollback menuju A1 atau alternatif GCP/AWS. Setelah salinan terbukti pulih dan ada izin, hapus E5 beserta boot paling lambat **20 Januari 2027 pukul 12.00 WIB**. Cek kembali inventaris serta biaya.
 - [ ] Setelah izin DNS staging, periksa TLS, migrasi dan smoke web, API, stream, worker, DB, Redis, bucket, SMTP, upload, live, Q&A, ekspor dan penghapusan. Domain utama tetap ditahan.
 

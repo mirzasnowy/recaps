@@ -2,7 +2,7 @@
 
 **Tahan rilis publik.** Gunakan [acuan 51 butir](handover.md#acuan-51-butir) dan [blocker teknis](blockers.md). [Evaluasi ASR](handover.md#prioritas-asr) masih gagal pada campuran panjang sintetis. [RAG lokal](handover.md#bukti-uji-per-lingkungan) melampaui ambang literal pada 42 soal, dengan dua celah dan tanpa penilaian semantik independen. Koreksi Plus memakai glosarium dengan persetujuan. Harga Rp99.000. Provider QRIS belum ditetapkan, sehingga sandbox, webhook dan entitlement QRIS belum terbukti. SMTP aplikasi tetap diperlukan untuk akun, reset, undangan dan billing.
 
-Lacak hasil di [checklist beta](checklist.md). [Audit E5 dan latihan B07](handover.md#rekonsiliasi-27-desember-2026) mencakup satu rollback privat dengan skema yang sama. Sebelum undangan, buktikan akses tertutup, pemulihan luar host, notifikasi gangguan origin dan kapasitas nyata. Target undangan 15–30 pengguna tidak menentukan jumlah sesi bersamaan.
+Lacak hasil di [checklist beta](checklist.md). [Audit E5 dan latihan B07](handover.md#rekonsiliasi-27-desember-2026) mencakup satu rollback privat dengan skema yang sama. Sebelum undangan, buktikan akses tertutup, pemulihan luar host, notifikasi gangguan origin dan kapasitas nyata. Target undangan 15–30 pengguna tidak menentukan jumlah sesi bersamaan. [Uji #25](handover.md#penutupan-pendaftaran) memverifikasi form dan login lokal pada `43a13a3`. Undangan tetap ditahan sampai kontrol akses terbukti pada layanan staging.
 
 ## Produk yang harus tetap berfungsi
 

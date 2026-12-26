@@ -2,6 +2,8 @@
 
 Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum dites** berarti ada kontrol tetapi belum terbukti pada konfigurasi target. Pindahkan ke **selesai** hanya setelah regresi dan bukti tercatat di handover. Link menunjuk kode pada snapshot, bukan langkah mengeksploitasi sistem.
 
+**Akses beta masih ditahan.** [#25 pada `43a13a3`](handover.md#penutupan-pendaftaran) membatasi pendaftaran lewat UI dan API pada uji lokal. Untuk butir 24, periksa ulang di origin privat dengan TLS, cookie Secure, PostgreSQL, storage privat dan readiness produksi. Pastikan penolakan tidak membuat akun, meter, persetujuan, sesi atau permintaan email.
+
 | ID dan status | Dampak / bukti | Perbaikan minimum dan regresi wajib |
 |---|---|---|
 | B01 sedang | CPU, RAM, disk parser dan media. [Index](../../apps/api/app/jobs/index_document.py), [parser](../../apps/api/app/jobs/document_parser.py), [transkripsi](../../apps/api/app/jobs/process_meeting.py). | Dokumen membatasi byte input, PDF 200 halaman, teks 500.000 karakter, DOCX 64 MiB ekspansi, 500 chunk dan subprocess 18 detik. Audio membatasi unduhan, probe sebelum decode, format/protokol, durasi/kanal/sample rate/output, thread dan timeout. Kuota dicadangkan sebelum decode jika metadata memuat durasi dan dicek ulang sebelum ASR. WebM tanpa durasi melewati decode terbatas dahulu. [Regresi audio](../../apps/api/tests/test_audio_limits.py) dan [dokumen](../../apps/api/tests/test_document_limits.py) lulus lokal. Profil memori/CPU ARM, cleanup saat worker mati dan batas proses FFmpeg masih perlu dibuktikan. |
