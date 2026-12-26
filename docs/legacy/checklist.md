@@ -45,7 +45,8 @@
 - [x] [Baseline sintetis lokal](asr-evaluation.md) pada `722b104`, `e5fd3bd` dan `e9de4ef`. WER/RTF tiga bahasa, 1 lalu 2 live dengan batch, 42 pertanyaan RAG, ringkasan dan tugas. Beberapa ambang gagal.
 - [ ] Corpus peserta berizin dan validasi independen di ARM. Ukur failure mode, biaya per jam, sesi stabil, latensi akhir ucapan, klaim dan dukungan kutipan.
 - [x] **Hanya Plus** untuk bantuan glosarium Cloud. API `5f0849c`, UI `abe6834`, pytest dan Edge dengan simulasi downgrade. Edit manual tetap tersedia. Perubahan baru disimpan terpisah. Mode Privat tidak disertakan.
-- [ ] Retensi dan penghapusan riwayat serta uji isolasi perangkat nyata, downgrade saat sesi aktif di staging.
+- [x] [Uji Plus #34](https://github.com/mirzasnowy/recaps/issues/34) `a2e018b`. Whisper Small, persetujuan massal dari Edge ke PostgreSQL E5, konflik dua sesi, downgrade aktif dan penghapusan riwayat lulus dengan data sintetis.
+- [ ] Verifikasi retensi terjadwal dan isolasi pada perangkat fisik serta ulangi downgrade di staging permanen.
 - [ ] Deteksi confidence rendah, kejanggalan semantik, konteks sekitar dan glossary per pengguna. Usulan JSON tervalidasi berisi segmen, waktu, sebelum/sesudah, alasan, keyakinan dan sumber. Tolak fabrikasi. Tanpa persetujuan spesifik tidak ada pengiriman eksternal. BYOK mengikuti pilihan dan biaya pengguna.
 - [x] Review glosarium, diff, terima/tolak/edit dan konfirmasi massal untuk ejaan teknis berkeyakinan tinggi. Nama, angka dan tanggal ditinjau satu per satu. Tidak ada perubahan resmi sebelum konfirmasi. Uji API lokal untuk keputusan individual dan penolakan massal berisiko.
 - [ ] Uji penerimaan massal sukses dari UI sampai DB staging dan konflik antarperangkat.
