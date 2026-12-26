@@ -1,6 +1,10 @@
 # Checklist closed beta Recaps
 
+**[Status cabang, CI dan bukti per SHA](handover.md#audit-26-desember-2026)** · [PR aktif](https://github.com/mirzasnowy/recaps/pulls) · [Staging #22](https://github.com/mirzasnowy/recaps/issues/22). Gunakan daftar teknis ini sesuai revisinya. Jumlah centang tidak menentukan kesiapan akses publik.
+
 **Tahan undangan.** Target 15–30 pengguna undangan. Jumlah sesi live bersamaan ditentukan oleh pengukuran. Ini acuan kerja lintas sesi. Untuk setiap centang, simpan SHA atau bukti, lingkungan dan batas uji di [handover](handover.md). Centang lokal tidak menutup uji staging. Perbarui halaman ini dan [B01–B13](blockers.md) dalam PR terkait. [Kriteria produk, P0 dan P1](release.md) merinci skenario.
+
+Prioritas [#37](https://github.com/mirzasnowy/recaps/issues/37). [#39](https://github.com/mirzasnowy/recaps/pull/39) `c791cbc` mengukur Small ARM dengan suara sintetis. WER campuran panjang 61,02% dan pendek 67,35% gagal. [#40](https://github.com/mirzasnowy/recaps/pull/40) `78e8887` memperbaiki pengenalan Inggris di mode mixed pada sampel manusia satu bahasa. [Uji Indonesia dan batas bukti](handover.md#prioritas-asr). Deteksi baru tetap mati. Validasi rapat campuran masih terbuka.
 
 ## 1 · Kode dan regresi
 
@@ -14,19 +18,19 @@
 - [x] B07 nonaktifkan deploy SSH lama dan wajibkan persetujuan publikasi image lewat konfigurasi repository.
 - [ ] B07 uji sinkronisasi SHA, backup sebelum migrasi, rollback image kompatibel dan penghentian aman jika skema berbeda.
 - [ ] B08–B12 uji gangguan Redis, restart worker, lease kedaluwarsa, cache lintas profil, kebocoran data, integrasi nyata, ketepatan kutipan dan log sintetis.
-- [ ] B13 buktikan image API dan web amd64/arm64 serta runtime ML native di ARM.
+- [ ] B13 build API dan web serta impor ML native lulus di CI `45c9f0e`. Verifikasi digest kandidat dan transkripsi dengan worker dan stream bersama pada host target.
 - [ ] Periksa CI dan CodeQL pada SHA kandidat, migrasi, dependensi, kebocoran rahasia dan lampiran. Merge memerlukan izin.
 
 ## 2 · Oracle dan staging
 
 - [x] Keputusan arsitektur. Oracle Singapore sebagai origin, Tencent Jakarta untuk pemantauan eksternal, alert dan pemulihan, status/maintenance, backup kedua terenkripsi dan job ringan. Relay Caddy/NATS yang sudah ada adalah layanan terpisah.
 - [x] Tanggal trial, inventory dan kuota melalui CLI Singapore. Trial berakhir 24 Januari 2027 pukul 06.59.59,999 WIB. [Rincian 401 dan jalur alternatif](oracle-terraform.md).
-- [ ] Usage API belum memiliki baris saat pemeriksaan. Cocokkan tagihan, pemakaian bulanan, IAM state dan biaya semua versi sebelum menambah beban.
+- [ ] COST sudah mencatat Compute setelah E5. Cocokkan saldo, tagihan, pemakaian bulanan, IAM state dan biaya semua versi sebelum menambah beban.
 - [x] Terraform 1.14.5, fmt dan validate lulus. Bootstrap +1 dan workload +13 tanpa update/delete dengan input operator nyata. Bucket state dan backup privat, versioning aktif. Backend OCI dipakai.
 - [ ] Buktikan penolakan akses tanpa izin, kontensi lock dua klien, pemulihan versi dan kebijakan lifecycle terkontrol. Tidak ada penghapusan otomatis.
-- [x] Apply terbatas disetujui dan dijalankan. State workload memuat 12 resource termasuk budget dan alarm. Nama budget diperbaiki di `bda6a26`. Kredit trial dan PAYG tidak digunakan untuk mengatasi kapasitas.
+- [x] Apply A1 terbatas menghasilkan 12 resource termasuk budget dan alarm. Nama budget diperbaiki di `bda6a26`. E5 trial terpisah di [#22](https://github.com/mirzasnowy/recaps/issues/22).
 - [x] Kegagalan alokasi terbukti pada Core Instance Singapore, `500-InternalError, Out of host capacity.` Enam upaya, plan terakhir hanya +1 VM.
-- [ ] VM, boot, alamat publik, SSH, firewall, Docker dan biaya aktual. Tunggu kapasitas A1. Hanya Luna mengatur DNS setelah mendapat IP yang benar.
+- [ ] E5 sementara sudah diuji privat. Verifikasi staging permanen, migrasi satu penulis dan rollback. Jangan ulangi apply. Hanya Luna mengatur DNS.
 - [ ] Setelah izin DNS staging, periksa TLS, migrasi dan smoke web, API, stream, worker, DB, Redis, bucket, SMTP, upload, live, Q&A, ekspor dan penghapusan. Domain utama tetap ditahan.
 
 ## 3 · Operasi dan keselamatan pengguna

@@ -1,6 +1,6 @@
 # ASR, RAG dan kapasitas
 
-Browser memakai Whisper Tiny ONNX [kode](../../apps/web/src/lib/browser-whisper.ts). Server [faster-whisper CPU int8](../../apps/api/app/services/asr/engines.py) default `ASR_MODEL=small`, overlay Tencent memilih tiny satu thread. Oracle mulai dengan kandidat tiny/base/small dan pilih hasil yang lulus. ASR live mendeteksi ucapan lalu decode per potongan. ASR upload berjalan di worker. Kedua proses dapat memuat model masing-masing. Uji cold/warm dan persaingan sumber daya. Hasil offline browser sintetis terdahulu membuktikan jalur berjalan, WER Bahasa Indonesia dan ARM nyata belum terukur.
+Browser memakai Whisper Tiny ONNX [kode](../../apps/web/src/lib/browser-whisper.ts). Server [faster-whisper CPU int8](../../apps/api/app/services/asr/engines.py) default `ASR_MODEL=small`, overlay Tencent memilih tiny satu thread. Oracle mulai dengan kandidat tiny/base/small dan pilih hasil yang lulus. ASR live mendeteksi ucapan lalu decode per potongan. ASR upload berjalan di worker. Kedua proses dapat memuat model masing-masing. Uji cold/warm dan persaingan sumber daya. Hasil offline browser sintetis terdahulu membuktikan jalur berjalan, [pengukuran ARM di CI](handover.md#prioritas-asr) memakai audio sintetis. Validasi peserta di host target masih terbuka.
 
 ## Hasil lokal 26 Desember 2026 WIB
 
