@@ -95,6 +95,14 @@ jobs:
             if bash /tmp/rollback-check.sh "$dump" recaps_restore_test incompatible; then exit 13; else test "$?" = 5; fi
             if TAG=latest bash /tmp/rollback-check.sh "$dump" recaps_restore_test "$target"; then exit 14; else test "$?" = 2; fi
           '
+      - name: Compare restored tables and reject equal counts with altered data
+        env:
+          SOURCE_DSN: postgresql://recaps:recaps_ci@localhost:5432/recaps
+          TARGET_DSN: postgresql://recaps:recaps_ci@localhost:5432/recaps_restore_test
+        run: |
+          uv run python ../../scripts/verify-migration.py
+          uv run python -c 'import os, psycopg; db = psycopg.connect(os.environ["TARGET_DSN"]); db.execute("UPDATE recovery_probe SET value = 41"); db.commit()'
+          if uv run python ../../scripts/verify-migration.py; then exit 15; fi
       - name: Tes (pytest)
         run: uv run pytest -q
 
