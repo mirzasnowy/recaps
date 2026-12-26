@@ -386,9 +386,9 @@ function MeetingDetailInner() {
               </button>
             ))}
           </div>
-          {done && transcript.data?.version != null && (
+          {done && tab !== 'tanya' && transcript.data?.version != null && (
             <p className="my-2 text-sm">
-              {tab === 'ringkasan' || tab === 'aksi' ? 'Ringkasan dan aksi' : tab === 'tanya' ? 'Tanya jawab' : 'Transkrip'}
+              {tab === 'ringkasan' || tab === 'aksi' ? 'Ringkasan dan aksi' : 'Transkrip'}
               {' · '}
               {((tab === 'ringkasan' || tab === 'aksi') ? summary.data?.version : transcript.data.version)
                 ? 'Versi terkoreksi ' + ((tab === 'ringkasan' || tab === 'aksi') ? summary.data?.version : transcript.data.version)
@@ -624,7 +624,7 @@ function MeetingDetailInner() {
               </section>
               <section className="dialogue">
                 <h2>Tanya Recaps</h2>
-                <AskBox key={transcript.data?.version}
+                <AskBox key={id}
                   endpoint={`/meetings/${id}/ask`}
                   mode="post"
                   useKbDefault={m.use_kb !== false}

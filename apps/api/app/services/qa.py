@@ -166,6 +166,8 @@ def build_context(
                     score=item.score,
                     citation={
                         "type": "transcript",
+                        **({"transcript_version": item.transcript_version}
+                           if item.transcript_version is not None else {}),
                         "start_ms": item.start_ms,
                         "end_ms": item.end_ms,
                     },

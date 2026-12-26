@@ -7,6 +7,7 @@ import docx
 
 from app.db import SessionLocal
 from app.models import TranscriptSegment
+from app.services import qa
 from tests.conftest import parse_sse, upload_meeting
 
 
@@ -41,6 +42,37 @@ def test_ask_meeting_sse_valid_citations(user_a):
     feedback = c.post(f"/api/v1/qa/{done['qa_id']}/feedback", json={"feedback": 1})
     assert feedback.status_code == 200
     assert feedback.json()["feedback"] == 1
+
+
+def test_answer_keeps_revision_when_an_edit_commits_after_retrieval(user_a, monkeypatch):
+    client, _ = user_a
+    mid, _ = upload_meeting(client)
+    path = f"/api/v1/meetings/{mid}"
+    search = qa.search_transcript
+
+    def search_then_edit(*args, **kwargs):
+        hits = search(*args, **kwargs)
+        edited = client.patch(path + "/segments/1", json={
+            "text": "Klien bilang deadline proyek adalah tanggal 8 Desember.",
+        })
+        assert edited.status_code == 200
+        return hits
+
+    def ask():
+        response = client.post(path + "/ask", json={"question": "Kapan deadline proyek?"})
+        return dict(parse_sse(response.text))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(qa, "search_transcript", search_then_edit)
+        first = ask()
+    second = ask()
+    archive = client.get("/api/v1/me/export").json()
+    saved = {row["id"]: row["citations"] for row in archive["qa_logs"]}
+    for version, events, date in [(0, first, "5 Desember"), (1, second, "8 Desember")]:
+        assert date in events["token"]["t"]
+        citations = events["citations"]["items"]
+        assert citations[0]["transcript_version"] == version
+        assert saved[events["done"]["qa_id"]] == citations
 
 
 def test_ask_refusal_when_no_evidence(user_a):
@@ -80,6 +112,7 @@ def test_kb_note_then_ask(user_a):
     assert "14 hari" in answer
     citations = [data for kind, data in events if kind == "citations"][0]["items"]
     assert citations and citations[0]["type"] == "document"
+    assert "transcript_version" not in citations[0]
 
 
 def test_live_ask_finds_older_transcript_and_respects_meeting_kb_setting(user_a):
@@ -117,6 +150,7 @@ def test_live_ask_finds_older_transcript_and_respects_meeting_kb_setting(user_a)
     sources = dict(events)["citations"]["items"]
     assert any(item["type"] == "transcript" and item["start_ms"] == 0 for item in sources)
     assert not any(item["type"] == "document" for item in sources)
+    assert all("transcript_version" not in item for item in sources)
 
 
 def test_document_upload_txt_and_docx_and_pdf_no_text(user_a):

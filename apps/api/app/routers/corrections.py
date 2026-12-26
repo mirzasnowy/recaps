@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -36,8 +36,7 @@ def locked(db, user, mid):
 
 
 def revision(db, mid):
-    return db.scalar(select(func.count(TranscriptChange.id)).where(
-        TranscriptChange.meeting_id == mid, TranscriptChange.confirmed.is_not(None))) or 0
+    return db.scalar(TranscriptChange.revision_query(mid))
 
 
 class Term(BaseModel):

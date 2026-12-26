@@ -196,6 +196,10 @@ export function citationLabel(c: Citation): string {
   if (c.type === 'document' || c.filename) {
     return c.page ? `${c.filename || 'Dokumen'}, hal ${c.page}` : c.filename || 'Dokumen';
   }
-  if (c.start_ms != null) return formatMs(c.start_ms);
+  if (c.start_ms != null) {
+    const time = formatMs(c.start_ms);
+    if (c.transcript_version == null) return time;
+    return time + ' · ' + (c.transcript_version === 0 ? 'Versi asli' : 'Versi terkoreksi ' + c.transcript_version);
+  }
   return c.ref;
 }

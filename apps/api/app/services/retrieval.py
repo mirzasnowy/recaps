@@ -4,10 +4,10 @@ import re
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select, text
+from sqlalchemy import Float, select, text
 from sqlalchemy.orm import Session
 
-from app.models import DocChunk, Document, TranscriptChunk, TranscriptSegment
+from app.models import DocChunk, Document, TranscriptChange, TranscriptChunk, TranscriptSegment
 from app.services.chunking import build_chunks
 from app.services.embed import cosine
 
@@ -26,6 +26,7 @@ class Retrieved:
     document_id: uuid.UUID | None = None
     filename: str | None = None
     page: int | None = None
+    transcript_version: int | None = None
 
 
 def _is_postgres(db: Session) -> bool:
@@ -43,32 +44,28 @@ def search_transcript(
     query_vec: list[float],
     limit: int = 6,
 ) -> list[Retrieved]:
+    # Read the revision and text in one statement, even under READ COMMITTED.
+    version = TranscriptChange.revision_query(meeting_id).where(
+        TranscriptChange.user_id == user_id
+    ).scalar_subquery()
+    query = select(
+        TranscriptChunk.start_ms, TranscriptChunk.end_ms, TranscriptChunk.text,
+        version.label("revision"),
+    ).where(TranscriptChunk.user_id == user_id, TranscriptChunk.meeting_id == meeting_id)
     if _is_postgres(db):
-        rows = db.execute(
-            text(
-                "SELECT start_ms, end_ms, text, "
-                "1 - (embedding <=> CAST(:q AS vector)) AS score "
-                "FROM transcript_chunks "
-                "WHERE user_id = :uid AND meeting_id = :mid "
-                "ORDER BY embedding <=> CAST(:q AS vector) LIMIT :lim"
-            ),
-            {"q": _vector_literal(query_vec), "uid": str(user_id),
-             "mid": str(meeting_id), "lim": limit},
-        ).all()
-        return [
-            Retrieved("transcript", r.text, float(r.score), r.start_ms, r.end_ms)
-            for r in rows
-        ]
-    chunks = db.execute(
-        select(TranscriptChunk).where(
-            TranscriptChunk.user_id == user_id,
-            TranscriptChunk.meeting_id == meeting_id,
+        distance = TranscriptChunk.embedding.op("<=>", return_type=Float)(
+            text("CAST(:q AS vector)")
         )
-    ).scalars().all()
+        query = query.add_columns(distance.label("distance")).order_by(distance).limit(limit)
+        return [
+            Retrieved("transcript", r.text, 1 - r.distance, r.start_ms, r.end_ms,
+                      transcript_version=r.revision)
+            for r in db.execute(query, {"q": _vector_literal(query_vec)})
+        ]
     scored = [
         Retrieved("transcript", c.text, cosine(query_vec, list(c.embedding or [])),
-                  c.start_ms, c.end_ms)
-        for c in chunks
+                  c.start_ms, c.end_ms, transcript_version=c.revision)
+        for c in db.execute(query.add_columns(TranscriptChunk.embedding))
     ]
     return sorted(scored, key=lambda r: r.score, reverse=True)[:limit]
 
