@@ -227,6 +227,9 @@ jobs:
       - name: Measure Whisper Base on synthetic speech (native ARM64)
         if: contains(github.event.pull_request.title, '[arm-asr]')
         run: bash scripts/eval-arm-asr.sh
+      - name: Measure the default API model on synthetic speech (native ARM64)
+        if: contains(github.event.pull_request.title, '[arm-small]')
+        run: bash scripts/eval-arm-asr.sh small
 
   docker:
     name: Docker (build image, validasi compose)

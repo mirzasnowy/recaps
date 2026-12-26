@@ -39,6 +39,29 @@ EN = [
 ]
 
 
+def holdout():
+    """Separate from the rotating long clips. Alternate voices at each pipe."""
+    return {
+        "id": [
+            "Perpustakaan desa menerima kiriman buku baru kemarin sore. "
+            "Petugas akan mencatat judul dan jumlah buku sebelum membuka layanan besok.",
+            "Peserta lomba diminta membawa botol minum sendiri. "
+            "Panitia menyediakan air bersih di dekat pintu masuk lapangan.",
+        ],
+        "en": [
+            "The train leaves at noon. We should buy tickets online and meet outside the station.",
+        ],
+        "mix": [
+            "Kita belum menerima hasil penelitian dari kampus. | "
+            "The committee will discuss the findings next month. "
+            "Please do not publish the figures until we hear from the researchers.",
+            "Petani membutuhkan tambahan benih untuk musim hujan. | "
+            "The seeds will arrive next week. | "
+            "Sementara itu warga sedang menyiapkan lahan di sebelah sungai.",
+        ],
+    }
+
+
 def corpus():
     def rotate(lines, n):
         return " ".join(lines[n:] + lines[:n])

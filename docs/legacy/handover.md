@@ -17,6 +17,8 @@ Untuk latihan pertama, jalankan [preview lokal](runbook.md#preview-lokal) lalu i
 
 **Uji ARM #31.** Tambahkan `[arm-asr]` di judul PR sebelum dibuka untuk mengaktifkan [evaluasi](../../scripts/eval-arm-asr.sh) di runner publik. Model Base int8 dan 10 klip sintetis dari `synthetic_meetings.py`. Baca WER dan RTF per bahasa di log. Job hijau hanya membuktikan eksekusi. Uji peserta dan kapasitas origin tetap terpisah.
 
+**Perbandingan #38.** [Run Base](https://github.com/mirzasnowy/recaps/actions/runs/51948710466/job/160615494675) di `4b08618` memberi RTF 0,119/0,073/0,201 untuk ID/EN/campuran. Gunakan `[arm-small]` untuk Small, model bawaan API. Pisahkan hasil sepuluh klip panjang dan lima klip baru. Pengujian memakai pemetaan bahasa aplikasi dan audio sintetis, tanpa data pengguna.
+
 ## Infrastruktur dan urutan lanjut
 
 Setelah commit dokumentasi awal, perbaikan pertama B01 memisahkan parser dokumen

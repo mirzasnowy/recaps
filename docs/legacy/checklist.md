@@ -43,7 +43,7 @@
 
 - [x] [Uji awal](asr-evaluation.md) satu WAV sintetis Inggris pada laptop dan Whisper Tiny offline di browser.
 - [x] [Baseline sintetis lokal](asr-evaluation.md) pada `722b104`, `e5fd3bd` dan `e9de4ef`. WER/RTF tiga bahasa, 1 lalu 2 live dengan batch, 42 pertanyaan RAG, ringkasan dan tugas. Beberapa ambang gagal.
-- [ ] [Uji ARM sintetis #31](https://github.com/mirzasnowy/recaps/issues/31) per bahasa. Catat WER dan RTF, lalu bandingkan dengan ambang beta.
+- [x] [Uji ARM sintetis #31](https://github.com/mirzasnowy/recaps/issues/31) Base `4b08618`. WER Indonesia 54,50%, Inggris 1,82%, campuran 50,49%. Indonesia dan campuran gagal. [Perbandingan Small](https://github.com/mirzasnowy/recaps/issues/38) terpisah.
 - [ ] Corpus peserta berizin dan validasi independen di ARM. Ukur failure mode, biaya per jam, sesi stabil, latensi akhir ucapan, klaim dan dukungan kutipan.
 - [x] **Hanya Plus** untuk bantuan glosarium Cloud. API `5f0849c`, UI `abe6834`, pytest dan Edge dengan simulasi downgrade. Edit manual tetap tersedia. Perubahan baru disimpan terpisah. Mode Privat tidak disertakan.
 - [ ] Retensi dan penghapusan riwayat serta uji isolasi perangkat nyata, downgrade saat sesi aktif di staging.
