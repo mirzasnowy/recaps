@@ -47,7 +47,6 @@ def transcribe(path, lang):
     )
     if variant == "windowed":
         # No reference alignment. Cut at a quiet 200 ms window between 10 and 18 s.
-        import numpy as np
 
         model = _get_fw_model()
         audio = _read_samples(path)

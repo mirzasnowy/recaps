@@ -205,6 +205,18 @@ jobs:
             exit 1
           fi
 
+  arm64:
+    name: ARM64 native smoke (no publish)
+    if: github.event_name == 'pull_request' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run isolated Linux ARM64 services
+        run: bash scripts/smoke-arm64.sh
+
   docker:
     name: Docker (build image, validasi compose)
     runs-on: ubuntu-latest
