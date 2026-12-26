@@ -24,7 +24,8 @@ _STOPWORDS = frozenset([
     "who", "where", "how", "why", "do", "does", "pada", "dalam",
     "akan", "sudah", "juga", "atau", "bisa", "harus", "tentang", "tersebut",
 ])
-_SENTENCE_RE = re.compile(r"[^.!?\n]+[.!?]?")
+# Preserve Indonesian thousands separators and decimal points in source sentences.
+_SENTENCE_RE = re.compile(r"[^.!?\n]+(?:(?<=\d)\.(?=\d)[^.!?\n]+)*[.!?]?")
 _WORD_RE = re.compile(r"[a-z0-9]+", re.IGNORECASE)
 _BLOCK_HEAD_RE = re.compile(r"^\[([TKL]\d+)\](.*)$")
 
@@ -43,10 +44,13 @@ def _parse_blocks(context: str) -> list[tuple[str, str]]:
         elif blocks:
             blocks[-1][1].append(line)
     return [(ref, " ".join(parts).strip()) for ref, parts in blocks]
-_ACTION_HINTS = (
-    "akan ", "harus ", "perlu ", "tolong ", "deadline", "tenggat",
-    "paling lambat", "sebelum hari", "action item", "tindak lanjut",
-    "mengirim", "menyiapkan", "menyelesaikan", "follow up", "will send ", "will prepare ",
+
+
+# "akan" is a word here, not the ending of "merupakan" or "digunakan".
+_ACTION_HINT = re.compile(
+    r"\b(?:(?:akan|harus|perlu|tolong|will send|will prepare)\s+|"
+    r"deadline|tenggat|paling lambat|sebelum hari|action item|tindak lanjut|"
+    r"mengirim|menyiapkan|menyelesaikan|follow up)"
 )
 _DUE_RE = re.compile(
     r"(tanggal\s+\d{1,2}(?:\s+\w+)?|hari\s+(?:senin|selasa|rabu|kamis|jumat|sabtu|minggu)"
@@ -105,7 +109,7 @@ def extract_action_items(text: str) -> list[dict]:
             r"cancelled|canceled|rejected|will not|do not|won't)\b", low
         ):
             continue
-        if not any(hint in low for hint in _ACTION_HINTS):
+        if not _ACTION_HINT.search(low):
             continue
         task = sentence.strip()
         if task in seen:

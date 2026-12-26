@@ -19,6 +19,16 @@ Untuk latihan pertama, jalankan [preview lokal](runbook.md#preview-lokal) lalu i
 
 ## Infrastruktur dan urutan lanjut
 
+### Konfirmasi Plus dengan rekaman manusia
+
+26 Desember 2026, basis #30 `992913a`. Windows, Whisper Small int8 dua thread offline, FFmpeg, SQLite, storage lokal, worker inline, indeks hashing dan ringkasan ekstraktif. Enam rekaman [Google FLEURS](https://huggingface.co/datasets/google/fleurs) CC BY 4.0. Urutan berbasis nol dalam arsip dev, id_id 0, 4, 8, 9 dan 15 serta en_us 31. Referensi diuji terpisah dari audio. Uji fungsi aplikasi, tanpa browser atau layanan cloud.
+
+- Enam alur dari unggahan lokal hingga konfirmasi, indeks, ringkasan, tugas, Q&A, ekspor dan penghapusan lulus. Sebelum konfirmasi, teks dan waktu tetap. Klip kurang dari 50 kata menghasilkan status terlalu singkat pada proses awal. Sesudah konfirmasi, ringkasan dihitung ulang. Angka 1.400 tetap utuh. Uji juga nama, istilah teknis dan kategori tanggal dengan ejaan hari Tuesday. Keputusan memakai referensi dan aturan format, tanpa mengukur penerimaan pengguna.
+- Usulan istilah diperiksa satu per satu. Akun lain tidak melihat glosarium, usulan atau data ekspor dan mendapat 404 untuk review. Mode Privat ditolak 409. Keputusan dengan versi lama dari sesi DB lain ditolak 409. Versi sitasi 0 dan 1 bertahan di ekspor. Pertanyaan tanpa bukti ditolak tanpa kutipan. Segmen, indeks, riwayat, ringkasan dan Q&A bersih setelah penghapusan.
+- Tiga kalimat yang memicu tugas palsu karena akhiran “akan” tidak lagi menghasilkan tugas saat koreksi. Satu instruksi dengan “harus” tetap ada, merujuk 4.940 ms di segmen kedua. Status selesai bertahan melewati revisi kedua. Ruff dan lima regresi terarah lulus. Konflik simultan dua perangkat fisik, retensi terjadwal dan staging permanen tetap terbuka.
+
+### Riwayat perbaikan parser dan media
+
 Setelah commit dokumentasi awal, perbaikan pertama B01 memisahkan parser dokumen
 ke subprocess dan membatasi input, teks, halaman, ekspansi DOCX dan jumlah chunk.
 `uv run pytest -q -p no:cacheprovider tests/test_document_limits.py` menjalankan
