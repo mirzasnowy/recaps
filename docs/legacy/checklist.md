@@ -19,7 +19,7 @@ Prioritas [#37](https://github.com/mirzasnowy/recaps/issues/37). [#39](https://g
 - [ ] B07 uji sinkronisasi SHA, backup sebelum migrasi, rollback image kompatibel dan penghentian aman jika skema berbeda.
 - [ ] B08–B12 uji gangguan Redis, restart worker, lease kedaluwarsa, cache lintas profil, kebocoran data, integrasi nyata, ketepatan kutipan dan log sintetis.
 - [ ] B13 build API dan web serta impor ML native lulus di CI `45c9f0e`. Verifikasi digest kandidat dan transkripsi dengan worker dan stream bersama pada host target.
-- [ ] Periksa CI dan CodeQL pada SHA kandidat, migrasi, dependensi, kebocoran rahasia dan lampiran. Merge memerlukan izin.
+- [x] Periksa CI dan CodeQL pada SHA kandidat, migrasi, dependensi, kebocoran rahasia dan lampiran. Merge memerlukan izin. [Bukti #21 `efdcefa`](handover.md#pemeriksaan-kandidat-community). Ulangi pada setiap perubahan SHA kandidat.
 
 ## 2 · Oracle dan staging
 

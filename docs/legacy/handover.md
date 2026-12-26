@@ -2,6 +2,8 @@
 
 ## Audit 26 Desember 2026
 
+**Progres 26 Desember 2026.** [#21](https://github.com/mirzasnowy/recaps/pull/21) `efdcefa` masih 18/41. Cabang dokumentasi ini berbasis [#41](https://github.com/mirzasnowy/recaps/pull/41) `1e39eea` dan mencatat pemeriksaan #21 sehingga menjadi 19/41. [#42](https://github.com/mirzasnowy/recaps/pull/42) `53d201a` berbasis #30 mencatat koreksi Plus sehingga menjadi 20/42. [CI #42](https://github.com/mirzasnowy/recaps/pull/42/checks). Draf root berisi kedua bukti dan berubah dari 27/51 menjadi 29/51. Perbedaan jumlah berasal dari rincian bukti lokal. Semua angka berlaku untuk revisi masing-masing.
+
 **Tahan beta dan rilis.** [#21](https://github.com/mirzasnowy/recaps/pull/21) `efdcefa` OPEN, CLEAN, [CI](https://github.com/mirzasnowy/recaps/actions/runs/51957082264) dan [CodeQL](https://github.com/mirzasnowy/recaps/actions/runs/51957082136) 9/9 lulus. Cabang ini sudah memuat `main` di `5d16445`. Selisih terhadap head lama `45c9f0e` hanya dua baris README. Semua PR produk di bawah masih terbuka dan memuat basisnya. CI berlaku per SHA. Belum ada hasil untuk satu kandidat gabungan.
 
 | PR | Head | Basis | Lingkup | CI | Checklist di head |
@@ -42,7 +44,17 @@
 
 Ruff dan dua tes pemilihan bahasa lulus. Dua rekaman melalui fungsi aplikasi lokal dari reservasi, penyimpanan, konfirmasi, FFmpeg, worker inline hingga ringkasan ekstraktif, Q&A dengan satu sitasi per contoh, ekspor dan hapus lulus. SQLite dan embedding hashing. Belum melalui browser, login atau layanan cloud. [#37](https://github.com/mirzasnowy/recaps/issues/37) masih terbuka. Uji rekaman panjang berizin dengan pergantian bahasa dalam satu percakapan. Periksa nama, angka, bahasa keliru, waktu dan beban ARM sebelum mengaktifkan fitur. Live belum berubah.
 
+### Pemeriksaan kandidat Community
+
+**Berlaku hanya untuk [#21](https://github.com/mirzasnowy/recaps/pull/21) pada `efdcefa1cab75d108a9faccd189422293321fca5` terhadap main `5d16445`.** Diperiksa 26 Desember 2026. Ulangi sebelum merge jika basis atau head berubah, termasuk sesudah integrasi PR turunan. Pemeriksaan ini tidak menyetujui merge, staging atau rilis.
+
+- [CI](https://github.com/mirzasnowy/recaps/actions/runs/51957082264) dan [CodeQL](https://github.com/mirzasnowy/recaps/actions/runs/51957082136) memakai head yang sama. Sembilan check lulus. [API PostgreSQL](https://github.com/mirzasnowy/recaps/actions/runs/51957082264/job/160641733411) menjalankan migrasi 0001–0007, turun sampai awal dan naik lagi. Restore ke DB terpisah dan pemeriksaan isi yang diubah dengan jumlah baris sama lulus.
+- API memakai lock uv dengan instalasi frozen. Kedua npm ci lulus. Dependensi langsung web dan ekstensi cocok dengan lock masing-masing. Dari 477 entri web dan 72 ekstensi, enam tanpa integrity terpisah merupakan paket opsional bawaan Tailwind WASI yang sudah ada di main. Tiga lock Terraform menetapkan OCI 7.32.0. Upgrade Dependabot #5, #14 dan #16 yang gagal terpisah dari kandidat.
+- Secret scanning GitHub aktif, nol peringatan terbuka saat pemeriksaan. Tinjauan jalur 321 berkas tidak menemukan state, plan, kunci, dump, rekaman atau direktori kerja lokal. Tidak ada tautan lampiran GitHub di isi PR, komentar atau review dan tidak ada artefak terunggah pada dua run. Dari 244 berkas dalam diff, 14 biner berupa tujuh PNG, enam WebP dan satu WOFF2. Format cocok. Tidak ditemukan penanda EXIF, XMP atau chunk teks PNG. Pemeriksaan metadata dan peringatan ini tidak menjamin seluruh isi bebas rahasia atau seluruh dependensi aman.
+
 ### Batas staging
+
+Pemeriksaan baca-saja OCI pada 26 Desember mengonfirmasi satu E5 aktif dan satu boot volume. COST memuat penggunaan Compute. CREDIT harian dan bulanan tidak mengembalikan baris. Identitas host belum terkonfirmasi melalui berkas SSH tepercaya sehingga status Docker dan disk belum diperbarui. Tidak ada perubahan infrastruktur.
 
 Satu E5 trial terpisah tercatat di #22. Latihan privat #33 dan #34 sudah selesai dan stack sementara dibersihkan. Dua email TEST dikonfirmasi pemilik. Izin sementara sudah terpakai. Belum ada staging permanen, uji gangguan origin, SMTP aplikasi, backup terjadwal luar host atau uji perangkat fisik. Setelah izin baru, verifikasi konfigurasi produksi, pendaftaran tertutup, bucket, TLS, unggah dan live hingga transkrip, Q&A, ringkasan, tugas, ekspor, retensi dan hapus. Uji rollback saat skema berubah. Saldo pasca-E5 belum terverifikasi. Target penghentian E5 dan boot 20 Januari 2027 pukul 12.00 WIB setelah verifikasi pemulihan dan izin. Jangan aktifkan retry A1 atau membuat VM kedua. DNS milik Luna.
 
