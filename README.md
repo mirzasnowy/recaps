@@ -1,5 +1,7 @@
 # Recaps
 
+> **Status 26 Desember 2026** — Recaps masih dalam persiapan closed beta. Pendaftaran publik dan pembayaran belum aktif. VM staging Oracle sudah tersedia. Pengujian layanan, pemulihan data, dan TLS masih berlangsung. [Pantau persiapan staging dan migrasi](https://github.com/mirzasnowy/recaps/issues/22).
+
 Asisten rapat real-time dengan konteks pribadi. Rekam rapat (Google
 Meet, Zoom web, Teams web, atau tatap muka lewat mikrofon), dapatkan
 transkrip bahasa Indonesia/Inggris/campurannya, ringkasan dan action
