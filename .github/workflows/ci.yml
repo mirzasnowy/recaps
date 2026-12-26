@@ -224,6 +224,9 @@ jobs:
           persist-credentials: false
       - name: Build and run isolated Linux ARM64 services
         run: bash scripts/smoke-arm64.sh
+      - name: Measure Whisper Base on synthetic speech (native ARM64)
+        if: contains(github.event.pull_request.title, '[arm-asr]')
+        run: bash scripts/eval-arm-asr.sh
 
   docker:
     name: Docker (build image, validasi compose)

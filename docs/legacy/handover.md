@@ -15,6 +15,8 @@ Untuk latihan pertama, jalankan [preview lokal](runbook.md#preview-lokal) lalu i
 | Tencent | 168 respons sukses pada QA internal, 4 pengguna simulasi p95 27,6 ms (43,1 request/detik). FakeASR, belum ada pengukuran transkripsi, trafik publik atau kapasitas Oracle. Restore PostgreSQL sintetis memulihkan empat akun, empat rapat dan 12 segmen beserta kepemilikan dan teks. Satu run gagal karena CRLF, lalu berhasil dengan LF. Tes Postgres mengizinkan tepat 2 dari 12 reservasi biaya bersamaan pada batas dua permintaan. |
 | Workflow | [CI](../../.github/workflows/ci.yml) membangun web/API/extension, menjalankan migrasi serta drill restore di Postgres dan Playwright. [CodeQL](../../.github/workflows/codeql.yml) analisis statis, bukan audit menyeluruh. [CD](../../.github/workflows/cd.yml) membatasi publikasi image lewat variabel repository dan tidak lagi melakukan deploy SSH. Deploy Oracle masih tertahan B07 dan B13. |
 
+**Uji ARM #31.** Tambahkan `[arm-asr]` di judul PR sebelum dibuka untuk mengaktifkan [evaluasi](../../scripts/eval-arm-asr.sh) di runner publik. Model Base int8 dan 10 klip sintetis dari `synthetic_meetings.py`. Baca WER dan RTF per bahasa di log. Job hijau hanya membuktikan eksekusi. Uji peserta dan kapasitas origin tetap terpisah.
+
 ## Infrastruktur dan urutan lanjut
 
 Setelah commit dokumentasi awal, perbaikan pertama B01 memisahkan parser dokumen
