@@ -58,6 +58,38 @@ def test_no_provider_traffic_when_over_limit(budget, monkeypatch):
         list(client.stream(MESSAGES, model="test", max_tokens=1))
 
 
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("status", [429, 503])
+def test_budget_stops_third_provider_attempt(budget, monkeypatch, streaming, status):
+    calls = []
+
+    def unavailable(self, request, **kwargs):
+        calls.append(request.method)
+        return httpx.Response(status, request=request)
+
+    monkeypatch.setattr(httpx.Client, "send", unavailable)
+    monkeypatch.setattr("app.services.llm.openai_client.time.sleep", lambda _: None)
+    client = get_llm_client()
+    with pytest.raises(LlmUnavailable, match="bulan ini habis"):
+        if streaming:
+            list(client.stream(MESSAGES, model="test", max_tokens=50))
+        else:
+            client.complete(MESSAGES, model="test", max_tokens=50)
+    assert calls == ["POST", "POST"]
+    with SessionLocal() as db:
+        row = db.scalar(select(AiSpend))
+        assert (row.attempts, row.reported, row.committed) == (2, 0, 400)
+
+
+def test_provider_overage_blocks_further_calls(budget):
+    reserve(MESSAGES, 50).settle({"prompt_tokens": 350, "completion_tokens": 50})
+    with pytest.raises(LlmUnavailable, match="bulan ini habis"):
+        reserve(MESSAGES, 1)
+    with SessionLocal() as db:
+        row = db.scalar(select(AiSpend))
+        assert (row.attempts, row.reported, row.committed) == (1, 450, 450)
+
+
 def test_paid_production_requires_explicit_limits():
     with pytest.raises(RuntimeError, match="LLM_MONTHLY_USD"):
         production(llm_api_key="test").validate_production()
