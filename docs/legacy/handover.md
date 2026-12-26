@@ -2,7 +2,7 @@
 
 ## Acuan 51 butir
 
-Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 29 memiliki bukti sesuai lingkupnya dan 22 masih terbuka. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Hanya perubahan bukti pada daftar ini yang mengubah hitungan. Hasil di cabang tugas tetap terikat pada SHA dan lingkungan uji masing-masing.
+Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 30 memiliki bukti sesuai lingkupnya dan 21 masih terbuka. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Hanya perubahan bukti pada daftar ini yang mengubah hitungan. Hasil di cabang tugas tetap terikat pada SHA dan lingkungan uji masing-masing.
 
 ### Bukti uji per lingkungan
 
@@ -13,11 +13,24 @@ Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 29 memiliki b
 
 ## Rekonsiliasi 27 Desember 2026
 
-**Staging #22 belum tersedia untuk pengguna.** Pemeriksaan OCI sekitar 00.38 WIB menemukan satu E5 Flex aktif di Singapore, 2 OCPU, RAM 12 GB, boot 80 GB dan nol volume blok tambahan. SSH dari operator mengalami timeout. Sumber 14 permintaan operator di audit OCI belum cocok dengan aturan tunggal SSH /32. Dua daftar host lokal belum mengenali VM. Verifikasi identitas lewat OCI sebelum login. Akses sementara dibatasi satu IP operator dan tunnel privat dengan data uji terisolasi. Hentikan stack dan pulihkan aturan sesudah uji. Pastikan persetujuan masih berlaku sebelum bertindak.
+**Butir 24 lulus dalam sesi privat. Akses pengguna masih ditahan.** [#22](https://github.com/mirzasnowy/recaps/issues/22) memakai satu E5 Flex di Singapore, 2 OCPU, RAM 12 GB dan boot 80 GB. Timeout awal teratasi dengan verifikasi identitas melalui OCI dan satu aturan SSH /32 sementara khusus operator. Stack uji sudah dihentikan. VM tetap aktif. Jangan memakai ulang izin atau data sesi yang sudah ditutup.
 
-Pemakaian Desember yang telah dilaporkan mencapai 12,8825 OCPU-jam dan 77,2956 GB-jam. COST mencatat Compute SGD 0,747699258944, Block Storage dan Object Storage SGD 0. CREDIT harian, bulanan dan ALLCREDIT bulanan kosong. API langganan dan ledger masing-masing mengembalikan 401 dan 404. Saldo promosi belum diketahui. Kedua bucket privat memakai versioning. Metadata state menunjukkan 51 versi, 207.547 byte, dua objek aktif. Backup memuat satu versi 2.513 byte. Isi belum diuji ulang. Trial aktif sampai 24 Januari 2027 pukul 06.59.59 WIB. Targetkan migrasi dan pemulihan sebelum tenggat E5 dan boot pada 20 Januari pukul 12.00 WIB. Penghapusan memerlukan izin.
+Pemakaian Desember yang dilaporkan OCI hingga 26 Desember UTC mencapai 27,3825 OCPU-jam dan 164,2956 GB-jam. Compute SGD 1,589276358944, Block Storage dan Object Storage SGD 0. Angka merupakan biaya terlapor bulan berjalan, termasuk penggunaan sebelum sesi. CREDIT harian dan bulanan kosong. ALLCREDIT yang sebelumnya kosong mengembalikan 429 pada pemeriksaan ulang. API langganan dan ledger masing-masing mengembalikan 401 dan 404. Saldo promosi belum diketahui. Pada audit awal kedua bucket privat memakai versioning. Metadata state menunjukkan 51 versi, 207.547 byte, dua objek aktif. Backup memuat satu versi 2.513 byte. Isi belum diuji ulang. Trial aktif sampai 24 Januari 2027 pukul 06.59.59 WIB. Targetkan migrasi dan pemulihan sebelum tenggat E5 dan boot pada 20 Januari pukul 12.00 WIB. Penghapusan memerlukan izin.
 
 [PR #43](https://github.com/mirzasnowy/recaps/pull/43) berbasis #41 `1e39eea`. [Hasil CI](https://github.com/mirzasnowy/recaps/pull/43/checks) harus cocok dengan head GitHub. [Workflow #44](https://github.com/mirzasnowy/recaps/pull/44) `0d224a5` berbasis main `5d16445` lulus 7/7. Pemeriksa baca-saja mencocokkan isi checklist lokal dan remote pada `39cd99b` serta membaca ulang kelima bagian Mem0. Main belum memiliki checklist. Penghapusan branch otomatis dan CD main menahan merge.
+
+### Sesi privat #22 pada 27 Desember
+
+Sumber aplikasi di atas #21 `efdcefa` memakai #23 `046b45d`, #24 `6326eec`, #25 `43a13a3` dan #26 `78c8d6d`. Arsip 209 berkas cocok di kedua sisi, awalan SHA-256 `b5296e29f261ed4b`. Konfigurasi awal gagal karena stream mengambil alamat tetap Caddy, inferensi ONNX melampaui 1 GiB dan direktori sumber web 0700 menolak akses font. [#45](https://github.com/mirzasnowy/recaps/pull/45) `2e957ac` memisahkan alokasi alamat dan memakai satu proses API dengan batas 3 GiB pada overlay privat. Web dibangun ulang dengan izin direktori yang sesuai. [CI #45](https://github.com/mirzasnowy/recaps/actions/runs/51997704725) lulus 6/6. Gabungan itu diuji di E5 amd64 dan belum masuk ke #21 atau main.
+
+- **Akses dan layanan.** Kunci ED25519 dipastikan lewat konsol OCI sebelum SSH. Tunnel loopback, TLS 1.3 internal dan nol port host terpublikasi. Sembilan layanan berjalan dengan enam mount model hanya-baca. PostgreSQL 16.16 bermigrasi ke 0007. Redis, RQ, Caddy, web, API, stream, MinIO serta Postfix internal dengan STARTTLS diuji. Readiness produksi 200 tiga kali, respons pertama 13,11 detik. Puncak memori API saat itu 1.978.728.448 byte, tanpa OOM baru. Health API dan stream 200. Metrik melalui gateway 404 dan akses langsung anonim 403.
+- **Akun dan privasi.** Di Edge, formulir dan tautan daftar tertutup. API menolak dengan 403 tanpa cookie. Dua akun uji dan dua meter tetap sama, tanpa sesi, token email, persetujuan atau pengiriman email baru. Login memberi cookie Secure, HttpOnly, SameSite=Lax dan `/me` 200. Checkout ditolak sebelum provider. Akun kedua menerima 404 untuk rapat, teks dan ringkasan. Catatan teks Mode Privat ditemukan di IndexedDB tanpa permintaan tulis atau WebSocket selama pengamatan. Audio Privat dan dua perangkat fisik belum diuji.
+- **Unggah dan hasil.** Satu WAV manusia berbahasa Indonesia berdurasi 90 detik. URL bertanda tangan 200, PUT bersyarat 200, konfirmasi 202, HEAD anonim 403. Tombol buka rapat muncul sebelum antrean selesai. Setelah RQ selesai ada 8 segmen, 97 kata, tanpa label pembicara. Ringkasan ekstraktif 477 karakter, satu tugas tersimpan setelah muat ulang. Ekspor TXT dan MD berhasil. Satu sitasi literal cocok dengan rentang waktu dan klik membuka transkrip. Ekspor akun JSON mencakup segmen, ringkasan, Q&A dan sitasi. Ini belum mengukur WER, kualitas semantik independen, versi setelah koreksi Plus atau percakapan campuran.
+- **Pemulihan sebelum hapus.** Cadangan PostgreSQL dan salinan terpisah objek QA disimpan terenkripsi dengan DPAPI di profil Windows operator di luar repo dan host. Pemulihan ke PostgreSQL dan MinIO terisolasi tanpa jaringan luar mencocokkan semua baris 23 tabel, skema, nama objek, tipe dan SHA-256 atas 2.880.078 byte. PostgreSQL 1,76 detik, kedua layanan 3,12 detik sejak mulai lingkungan pemulihan. Waktu ini tidak mencakup pengiriman dan dekripsi. Audio uji terpisah dari dump dan tidak mengubah kebijakan audio pengguna. Salinan masih terikat profil Windows. Jadwal, salinan kedua, RTO/RPO operasional dan pemulihan lintas operator tetap terbuka.
+- **Penghapusan.** Edge menghapus rapat, lalu detail, teks dan ringkasan mengembalikan 404 dan daftar kosong. Setelah dua akun uji dihapus, masing-masing mendapat 401. Satu reservasi terkonfirmasi yang kedaluwarsa hilang melalui `cleanup_uploads()`. Seluruh 22 tabel data aplikasi kosong, tabel versi migrasi tetap ada. Aplikasi melihat nol objek dan versi. Daftar multipart ditolak untuk aplikasi dan dikonfirmasi kosong melalui operator MinIO uji.
+- **Log.** Pencocokan terbatas pada sepuluh kontainer tidak menemukan nilai akun uji, kata sandi uji, cookie, URL bertanda tangan atau isi sampel yang dicari. Worker mencatat ID rapat dua kali di antara lima UUID. Jangan menyatakan log bebas PII. Perbaiki deskripsi job dan verifikasi log sebelum staging publik.
+
+Pada 02.40 WIB aturan sesi pertama telah dipulihkan. Penyelesaian atas instruksi pemilik memakai pemeriksaan SSH ketat yang sama mulai 06.44. Setelah penghapusan dan penghentian, nol kontainer, jaringan atau volume proyek uji tersisa. Direktori sementara uji dibersihkan. Pukul 06.53.57 WIB tunnel ditutup, seluruh ID dan isi aturan NSG cocok dengan sebelum akses. Tersisa satu aturan SSH /32 dan nol ingress tambahan di daftar keamanan. Belum ada DNS publik, pengiriman email keluar, uji live lewat origin ini, pemulihan terjadwal atau persetujuan undangan.
 
 ### Penutupan pendaftaran
 
@@ -25,7 +38,7 @@ Pemakaian Desember yang telah dilaporkan mencapai 12,8825 OCPU-jam dan 77,2956 G
 
 Windows lokal dengan Edge, Next produksi, FastAPI dan SQLite di memori melalui proxy satu origin mengembalikan 403 tanpa cookie untuk pendaftaran baru. Satu akun dan satu meter uji tetap sama, tanpa token email atau persetujuan tambahan. Login akun lama menghasilkan satu sesi HttpOnly SameSite=Lax dan `/me` 200. Penggantian port langsung di Playwright sempat menghasilkan 401 pada `/me`. Hasil 200 diperoleh melalui proxy satu origin.
 
-Regresi lokal mencakup 38 tes API, 32 tes web Edge dengan API simulasi, lint dan build. Termasuk tautan verifikasi, kegagalan opsi, pembatalan pendaftaran saat kirim, tampilan 320 piksel dan keyboard. [CI #25](https://github.com/mirzasnowy/recaps/actions/runs/51988857273) 6/6. Uji lokal belum membuktikan cookie Secure melalui TLS, PostgreSQL di staging, OAuth nyata atau email masuk. Butir 24 tetap terbuka.
+Regresi lokal mencakup 38 tes API, 32 tes web Edge dengan API simulasi, lint dan build. Termasuk tautan verifikasi, kegagalan opsi, pembatalan pendaftaran saat kirim, tampilan 320 piksel dan keyboard. [CI #25](https://github.com/mirzasnowy/recaps/actions/runs/51988857273) 6/6. [Sesi E5](#sesi-privat-22-pada-27-desember) melengkapi bukti cookie Secure dan PostgreSQL. OAuth nyata dan email masuk belum diuji.
 
 ### Latihan rollback terbatas
 
@@ -43,7 +56,7 @@ Nomor berikut menghubungkan 51 butir yang berasal dari draf root dengan arsip pa
 | 9–10 | 9 | Latihan #35 terverifikasi. Syarat operasi lanjutan tercatat di B07 dan baris 23. |
 | 12–13 | 11 | Build ARM64 lulus. Digest dan beban worker bersama stream di origin masih terbuka. |
 | 15–19, 20 | 13–17, 18–19 | Bukti dasar sama. Satu butir A1 lokal merangkum pembuatan resource dan kegagalan alokasi. |
-| 21–25, 26 | 20, 21 | Inventaris dan percobaan privat #23–26 belum membuktikan operasi permanen, migrasi, TLS atau seluruh alur. |
+| 21–25, 26 | 20, 21 | Butir 24 lulus melalui uji privat #22. Operasi permanen, migrasi ke origin berikutnya dan TLS publik tetap terbuka. |
 | 27–35 | 22–30 | Status sama. Pemulihan sintetis dan pesan TEST terbatas pada latihan masing-masing. |
 | 36–37 | 5, 31 | Regresi RAG mengulang cakupan B10. Pengukuran ARM #32 dan #39 sintetis. Validasi independen dengan peserta tetap terbuka. |
 | 38–42 | 31–35 | Status sama. Retensi, perangkat fisik dan confidence masih memerlukan bukti. |
@@ -51,13 +64,13 @@ Nomor berikut menghubungkan 51 butir yang berasal dari draf root dengan arsip pa
 | 46–47 | 37 | #30 dan #42 membuktikan revisi sitasi dan konfirmasi lokal pada cabang masing-masing. Kode API dan web berbeda di #43. |
 | 48–51 | 38–41 | Hasil teks sintetis tetap terbatas. Evaluasi pengguna, observability lanjutan dan pilot menunggu bukti atau izin. |
 
-Penutupan pendaftaran mengubah produk, UX, web, API dan kontrol akses. Kluster 1–5, 9 dan 12–14 memperoleh implementasi atau bukti. Uji ini belum mencakup kluster 6–8, 10–11 dan 15–16. Prioritas berikutnya adalah alur privat [#22](https://github.com/mirzasnowy/recaps/issues/22) dari login hingga penghapusan data uji. [#37](https://github.com/mirzasnowy/recaps/issues/37) memerlukan percakapan campuran manusia dan pengukuran ARM.
+Bukti #22 menggerakkan kluster 1–10, 12–14 dan 16 sebatas uji yang disebutkan. Analitik produk dan pilot (11 dan 15) belum dijalankan. Prioritaskan log worker, cadangan terjadwal dan pemulihan dua tujuan serta alarm origin sebelum staging terbatas. [#37](https://github.com/mirzasnowy/recaps/issues/37) masih memerlukan percakapan campuran manusia dan pengukuran ARM.
 
 ## Basis dan CI per PR
 
 Pakai tabel ini untuk menemukan kode dan hasil uji. Setiap PR menyumbang bukti ke [daftar resmi](checklist.md). Cabang tugas boleh memuat salinan dokumen lama. Hindari menghitung ulang progres dari salinan tersebut.
 
-**Tahan beta dan rilis.** [#21](https://github.com/mirzasnowy/recaps/pull/21) `efdcefa` OPEN, CLEAN, [CI](https://github.com/mirzasnowy/recaps/actions/runs/51957082264) dan [CodeQL](https://github.com/mirzasnowy/recaps/actions/runs/51957082136) 9/9 lulus. Cabang ini sudah memuat `main` di `5d16445`. Selisih terhadap head lama `45c9f0e` hanya dua baris README. Semua PR produk di bawah masih terbuka dan memuat basisnya. CI berlaku per SHA. Belum ada hasil untuk satu kandidat gabungan.
+**Tahan beta dan rilis.** [#21](https://github.com/mirzasnowy/recaps/pull/21) `efdcefa` OPEN, CLEAN, [CI](https://github.com/mirzasnowy/recaps/actions/runs/51957082264) dan [CodeQL](https://github.com/mirzasnowy/recaps/actions/runs/51957082136) 9/9 lulus. Cabang ini sudah memuat `main` di `5d16445`. Selisih terhadap head lama `45c9f0e` hanya dua baris README. Semua PR produk di bawah masih terbuka dan memuat basisnya. CI berlaku per SHA. Uji gabungan privat belum membuktikan satu SHA rilis dengan CI, rollback, backup dan alarm lengkap.
 
 | PR | Head | Basis | Lingkup | CI |
 |---|---|---|---|---|
@@ -73,6 +86,7 @@ Pakai tabel ini untuk menemukan kode dan hasil uji. Setiap PR menyumbang bukti k
 | [#39](https://github.com/mirzasnowy/recaps/pull/39) | `c791cbc` | #32 | Evaluasi Small ARM | 6/6 |
 | [#40](https://github.com/mirzasnowy/recaps/pull/40) | `78e8887` | #39 | Deteksi bahasa opsional | [6/6](https://github.com/mirzasnowy/recaps/actions/runs/51958203104) |
 | [#42](https://github.com/mirzasnowy/recaps/pull/42) | `53d201a` | #30 | Koreksi Plus dan revisi tugas | 6/6 |
+| [#45](https://github.com/mirzasnowy/recaps/pull/45) | `2e957ac` | #26 | Startup privat dan memori ONNX | 6/6 |
 
 Gunakan [issue #22](https://github.com/mirzasnowy/recaps/issues/22) untuk melacak rincian operasional staging. Perbarui bukti di #43 ketika kriteria terpenuhi.
 
@@ -108,9 +122,9 @@ Ruff dan dua tes pemilihan bahasa lulus. Dua rekaman melalui fungsi aplikasi lok
 
 ### Batas staging
 
-Pemeriksaan baca-saja OCI pada 26 Desember mengonfirmasi satu E5 aktif dan satu boot volume. COST memuat penggunaan Compute. CREDIT harian dan bulanan tidak mengembalikan baris. Identitas host belum terkonfirmasi melalui berkas SSH tepercaya sehingga status Docker dan disk belum diperbarui. Tidak ada perubahan infrastruktur.
+Gunakan [bukti dan biaya sesi terbaru](#rekonsiliasi-27-desember-2026). Perubahan jaringan untuk uji bersifat sementara. Tidak ada endpoint aktif untuk pengguna setelah penghentian stack.
 
-Satu E5 trial terpisah tercatat di #22. Latihan privat #33 dan #34 sudah selesai dan stack sementara dibersihkan. Dua email TEST dikonfirmasi pemilik. Izin kedua latihan itu telah habis. Belum ada staging permanen, uji gangguan origin, SMTP aplikasi, backup terjadwal luar host atau uji perangkat fisik. Dalam sesi terpisah yang disetujui, verifikasi konfigurasi produksi, pendaftaran tertutup, bucket, TLS, unggah dan live hingga transkrip, Q&A, ringkasan, tugas, ekspor, retensi dan hapus. Uji rollback saat skema berubah. Saldo pasca-E5 belum terverifikasi. Target penghentian E5 dan boot 20 Januari 2027 pukul 12.00 WIB setelah verifikasi pemulihan dan izin. Jangan aktifkan retry A1 atau membuat VM kedua. DNS milik Luna.
+Latihan #33 dan #34 sudah berakhir. Dua email TEST dikonfirmasi pemilik. Tunggu bukti cadangan terjadwal luar host, alert saat gangguan dan pemulihan, SMTP aplikasi, uji perangkat fisik, rollback perubahan skema dan layanan live. Target penghentian E5 dan boot 20 Januari 2027 pukul 12.00 WIB setelah verifikasi pemulihan dan izin. DNS hanya oleh operator yang ditunjuk.
 
 ## Posisi branch dan bukti
 

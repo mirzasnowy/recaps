@@ -1,6 +1,6 @@
 # Checklist closed beta Recaps
 
-**29 dari 51 butir memiliki bukti, 22 masih terbuka.** Gunakan [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md) dan [CI pada head yang sama](https://github.com/mirzasnowy/recaps/pull/43/checks) sebagai acuan. [Jejak setiap butir](handover.md#pemetaan-draf-lokal) menjelaskan perubahan cakupan. Setiap centang berlaku untuk lingkungan dan revisi yang disebutkan.
+**30 dari 51 butir memiliki bukti, 21 masih terbuka.** Gunakan [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md) dan [CI pada head yang sama](https://github.com/mirzasnowy/recaps/pull/43/checks) sebagai acuan. [Jejak setiap butir](handover.md#pemetaan-draf-lokal) menjelaskan perubahan cakupan. Setiap centang berlaku untuk lingkungan dan revisi yang disebutkan.
 
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).
 
@@ -25,21 +25,21 @@
 
 - [x] Keputusan arsitektur. Oracle Singapore sebagai origin, Tencent Jakarta untuk pemantauan eksternal, alert dan pemulihan, status/maintenance, backup kedua terenkripsi dan job ringan. Relay Caddy/NATS yang sudah ada adalah layanan terpisah.
 - [x] Tanggal trial, inventory dan kuota melalui CLI Singapore. Trial berakhir 24 Januari 2027 pukul 06.59.59,999 WIB. [Rincian 401 dan jalur alternatif](oracle-terraform.md).
-- [ ] Cocokkan saldo sesudah E5, tagihan, IAM state dan biaya semua versi. [Audit 27 Desember](handover.md#rekonsiliasi-27-desember-2026) mencatat Compute SGD 0,747699258944, Block Storage SGD 0. Saldo promosi belum terverifikasi.
+- [ ] Cocokkan saldo sesudah E5, tagihan, IAM state dan biaya semua versi. [Audit 27 Desember](handover.md#rekonsiliasi-27-desember-2026) mencatat Compute SGD 1,589276358944, Block Storage SGD 0. Saldo promosi belum terverifikasi.
 - [x] Terraform 1.14.5, fmt dan validate lulus. Bootstrap +1 dan workload +13 tanpa update/delete dengan input operator nyata. Bucket state dan backup privat, versioning aktif. Backend OCI dipakai.
 - [ ] Buktikan penolakan akses tanpa izin, kontensi lock dua klien, pemulihan versi dan kebijakan lifecycle terkontrol. Tidak ada penghapusan otomatis.
 - [x] Workload A1 memiliki 12 resource termasuk budget dan alarm. Nama budget diperbaiki di `bda6a26`. Beberapa percobaan +1 VM A1 gagal dengan `Out of host capacity`. Scheduler retry A1 teramati nonaktif pada 26 Desember. Jangan mengulang apply dari catatan lama.
 - [x] E5 trial terpisah (`61bd190`, [issue #22](https://github.com/mirzasnowy/recaps/issues/22)). Pembuatan VM, SSH operator, Docker dan Compose pernah dibuktikan. [Batas akses dan tenggat](handover.md#rekonsiliasi-27-desember-2026).
 - [x] [Uji privat E5](handover.md#bukti-uji-per-lingkungan) memeriksa inventaris, SSH, aturan masuk dan Buildx. Build API dan web amd64 `45c9f0e`, web dan health API/stream lulus terisolasi.
 - [x] [Uji privat gabungan #23–26](handover.md#bukti-uji-per-lingkungan) pada E5 tree `008cb6d`. Dua model hanya-baca, ONNX kueri dan 17 dokumen, inferensi readiness, Whisper sintetis, pendaftaran email ditolak 403. CI tiap PR 6/6. Belum merge.
-- [ ] Uji overlay privat di stack staging, termasuk readiness produksi, pendaftaran tertutup dari UI sampai DB, storage privat dan pembatasan akses. DNS hanya oleh operator yang ditunjuk. [Regresi lokal #25](handover.md#penutupan-pendaftaran) lulus di Edge dan SQLite pada `43a13a3`. Bukti staging masih diperlukan.
+- [x] [Overlay privat E5 #22](handover.md#sesi-privat-22-pada-27-desember) dengan [#45](https://github.com/mirzasnowy/recaps/pull/45) `2e957ac`. Readiness produksi, pendaftaran tertutup dari UI sampai DB, TLS privat, pembatasan akses akun, storage privat dan penghentian stack terverifikasi. Staging publik terbatas masih menunggu butir 26.
 - [ ] Siapkan migrasi satu penulis dan rollback menuju A1 atau alternatif GCP/AWS. Setelah salinan terbukti pulih dan ada izin, hapus E5 beserta boot paling lambat **20 Januari 2027 pukul 12.00 WIB**. Cek kembali inventaris serta biaya.
 - [ ] Setelah izin DNS staging, periksa TLS, migrasi dan smoke web, API, stream, worker, DB, Redis, bucket, SMTP, upload, live, Q&A, ekspor dan penghapusan. Domain utama tetap ditahan.
 
 ## 3 · Operasi dan keselamatan pengguna
 
 - [x] Drill PostgreSQL 16 sintetis lokal ke bucket OCI dan Tencent, checksum dan restore terpisah 500/501 baris. [Batas uji dan bukti](handover.md).
-- [ ] [Runbook](runbook.md) diuji untuk deploy, rollback, backup terjadwal, enkripsi, dua tujuan, checksum, dekripsi dan restore DB terisolasi. Catat waktu pulih, kehilangan data maksimum dan pemeriksaan owner.
+- [ ] [Runbook](runbook.md) diuji untuk deploy, rollback, backup terjadwal, enkripsi, dua tujuan, checksum, dekripsi dan restore DB terisolasi. Catat waktu pulih, kehilangan data maksimum dan pemeriksaan owner. [Pemulihan privat #22](handover.md#sesi-privat-22-pada-27-desember) mencocokkan 23 tabel dan satu objek uji. Jadwal, tujuan kedua dan batas kehilangan belum diuji bersama.
 - [x] Timer Tencent dan audit privat, uji 12 pasang kondisi buatan. Dua email otomatis origin TEST `TCN-1225-232354` serta pengulangan setelah pengetatan policy `TCN-1225-233435` diterima dan dikonfirmasi pemilik. [Rincian](observability.md), `c42203e`.
 - [ ] Buktikan pemantauan origin aktif dan alarm/pemulihan tiap jenis, termasuk Grafana ke email dan inbox Tencent. Periksa log berdasarkan request ID tanpa PII. Siklus TEST `TCN-1226-123624` sampai inbox dikonfirmasi pemilik. Jangan ulangi.
 - [ ] Kuota menit, upload, storage, limit global dan per akun, tarif provider, alarm biaya, kondisi gagal dan penghentian pengeluaran teruji.
