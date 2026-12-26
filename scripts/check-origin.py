@@ -1,8 +1,10 @@
 """Read the effective Docker Compose configuration without logging secrets."""
 import json
 import sys
+from ipaddress import ip_address, ip_network
 
-services = json.load(sys.stdin)["services"]
+config = json.load(sys.stdin)
+services = config["services"]
 bindings = []
 for name, service in services.items():
     if service.get("network_mode") == "host":
@@ -45,6 +47,9 @@ for name in ("caddy", "web"):
     if set(services[name]["networks"]) != {"edge"}:
         sys.exit("Edge must stay isolated from data services")
 gateway = services["caddy"]["networks"]["edge"]["ipv4_address"]
+for pool in config["networks"]["edge"]["ipam"]["config"]:
+    if ip_address(gateway) in ip_network(pool.get("ip_range", pool["subnet"])):
+        sys.exit("Caddy's trusted address must be outside the dynamic allocation range")
 for name in ("api", "stream"):
     if "--forwarded-allow-ips=" + gateway not in services[name]["command"]:
         sys.exit("Only the internal Caddy address can be a trusted proxy")

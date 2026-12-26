@@ -33,6 +33,9 @@ services:
       RECAPS_DOMAIN: ":8088"
   api:
     <<: *inference
+    # Each process loads its own E5 ONNX model on the first readiness probe.
+    command: uvicorn app.main:app --no-access-log --proxy-headers --forwarded-allow-ips=172.29.81.2 --host 0.0.0.0 --port 8000 --workers 1
+    mem_limit: 3g
     volumes: !override [*embedding, *speech]
   stream:
     <<: *inference
