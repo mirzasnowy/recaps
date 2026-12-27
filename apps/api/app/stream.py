@@ -129,7 +129,7 @@ async def ws_live(websocket: WebSocket):
     )
     finalized = False
 
-    async def save_final(start_ms: int, end_ms: int, text: str) -> None:
+    async def save_final(start_ms: int, end_ms: int, text: str, *, notify: bool) -> None:
         nonlocal next_idx
         if not text:
             return
@@ -143,12 +143,13 @@ async def ws_live(websocket: WebSocket):
                 )
             )
             db.commit()
-        await websocket.send_json(
-            {"type": "final", "idx": idx, "start_ms": start_ms,
-             "end_ms": end_ms, "text": text}
-        )
+        if notify:
+            await websocket.send_json(
+                {"type": "final", "idx": idx, "start_ms": start_ms,
+                 "end_ms": end_ms, "text": text}
+            )
 
-    async def process_utterances(utterances) -> None:
+    async def process_utterances(utterances, *, notify: bool = True) -> None:
         nonlocal last_warning_at
         loop = asyncio.get_running_loop()
         for start_ms, end_ms, pcm in utterances:
@@ -158,9 +159,10 @@ async def ws_live(websocket: WebSocket):
             )
             now = time.monotonic()
             asr_seconds = now - utter_started
-            live_final_latency.observe(asr_seconds)
-            await save_final(start_ms, end_ms, text)
-            if asr_seconds > 5 and now - last_warning_at > 5:
+            await save_final(start_ms, end_ms, text, notify=notify)
+            if notify:
+                live_final_latency.observe(asr_seconds)
+            if notify and asr_seconds > 5 and now - last_warning_at > 5:
                 last_warning_at = now
                 await websocket.send_json(
                     {"type": "warning", "code": "asr_lagging",
@@ -175,7 +177,7 @@ async def ws_live(websocket: WebSocket):
         tail = segmenter.flush()
         if tail is not None:
             try:
-                await process_utterances([tail])
+                await process_utterances([tail], notify=reason != "disconnect")
             except Exception:
                 log.exception("live_tail_transcribe_failed")
         duration_sec = max(received_ms / 1000.0, 0.0)
