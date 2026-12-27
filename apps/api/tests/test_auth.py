@@ -140,6 +140,10 @@ def test_forgot_and_reset_password(user_a):
     )
     assert resp.status_code == 200
     # Sesi lama dicabut.
+    replay = c.post("/api/v1/auth/reset-password", json={
+        "token": token, "password": "other-example-password",
+    })
+    assert replay.status_code == 400 and replay.json()["error"]["code"] == "invalid_token"
     assert c.get("/api/v1/me").status_code == 401
     fresh = TestClient(app)
     assert fresh.post(

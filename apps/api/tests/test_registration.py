@@ -1,11 +1,17 @@
 """Closing registration must leave established accounts usable."""
 
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
 from unittest.mock import MagicMock
 
-from sqlalchemy import select
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
 
 from app.config import Settings, get_settings
 from app.db import SessionLocal
+from app.main import app
 from app.models import EmailToken, PlanMeter, SessionRow, User
 from app.routers import auth
 
@@ -16,6 +22,90 @@ def test_production_registration_requires_explicit_opt_in(monkeypatch):
     assert Settings(_env_file=None, app_env="dev").registration_open
     monkeypatch.setenv("REGISTRATION_ENABLED", "true")
     assert Settings(_env_file=None, app_env="prod").registration_open
+
+
+def test_last_seat_is_claimed_only_once(client):
+    with SessionLocal() as db:
+        old = datetime.now(UTC) - timedelta(hours=2)
+        db.add_all([User(email=f"seat{i}@example.org", email_verified_at=old,
+                         created_at=old) for i in range(18)])
+        db.add(User(email="pending@example.org"))
+        db.add(User(email="internal@example.org", is_internal=True, created_at=old))
+        db.add(User(email="expired@example.org", created_at=old))
+        db.commit()
+    options = client.get("/api/v1/auth/options").json()
+    assert (options["registration_remaining"], options["registration_limit"]) == (1, 20)
+    start = Barrier(2)
+
+    def register(i):
+        with TestClient(app) as browser:
+            start.wait(timeout=5)
+            return browser.post("/api/v1/auth/register", json={
+                "email": f"last{i}@example.org", "password": "seat-test-password",
+            })
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(register, range(2)))
+    assert sorted(r.status_code for r in results) == [201, 409]
+    rejected = next(r for r in results if r.status_code == 409)
+    assert rejected.json()["error"]["code"] == "registration_full"
+    options = client.get("/api/v1/auth/options").json()
+    assert options["registration_open"] is False and options["registration_remaining"] == 0
+
+
+def test_expired_registration_releases_email_and_seat(client):
+    account = {"email": "renew@example.org", "password": "example-password"}
+    original = client.post("/api/v1/auth/register", json=account).json()
+    with SessionLocal() as db:
+        db.execute(update(User).where(User.email == account["email"]).values(
+            created_at=datetime.now(UTC) - timedelta(hours=1)))
+        db.commit()
+    assert client.get("/api/v1/auth/options").json()["registration_remaining"] == 20
+    assert client.post("/api/v1/auth/verify-email", json={
+        "token": original["dev_verify_token"],
+    }).status_code == 400
+    renewed = client.post("/api/v1/auth/register", json=account)
+    assert renewed.status_code == 201
+    assert renewed.json()["user"]["id"] != original["user"]["id"]
+
+
+def test_scheduled_cleanup_removes_only_expired_public_accounts():
+    from app.jobs.expire_registrations import main
+
+    old = datetime.now(UTC) - timedelta(minutes=61)
+    with SessionLocal() as db:
+        db.add_all([
+            User(email="expired@example.org", created_at=old),
+            User(email="active@example.org", created_at=old, email_verified_at=old),
+            User(email="new@example.org"),
+            User(email="qa@example.org", created_at=old, is_internal=True),
+        ])
+        db.commit()
+    main()
+    with SessionLocal() as db:
+        assert set(db.scalars(select(User.email))) == {
+            "active@example.org", "new@example.org", "qa@example.org",
+        }
+
+
+@pytest.mark.parametrize("kind", ["verify", "reset"])
+def test_email_link_expires_before_account_change(client, kind):
+    account = {"email": "link@example.org", "password": "test-initial-password"}
+    registered = client.post("/api/v1/auth/register", json=account).json()
+    if kind == "reset":
+        raw = client.post("/api/v1/auth/forgot-password", json={
+            "email": account["email"],
+        }).json()["dev_reset_token"]
+        path, body = "reset-password", {"password": "test-replaced-password"}
+    else:
+        raw = registered["dev_verify_token"]
+        path, body = "verify-email", {}
+    with SessionLocal() as db:
+        db.execute(update(EmailToken).where(EmailToken.kind == kind).values(
+            expires_at=datetime.now(UTC) - timedelta(seconds=1)))
+        db.commit()
+    result = client.post(f"/api/v1/auth/{path}", json={"token": raw, **body})
+    assert result.status_code == 400 and result.json()["error"]["code"] == "invalid_token"
 
 
 def test_closed_registration_has_no_side_effects(client, monkeypatch):

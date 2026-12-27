@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -21,18 +21,15 @@ from app.deps import (
 from app.errors import ApiError, rate_limited
 from app.models import (
     ApiToken,
-    CloudNote,
     Consent,
     Document,
-    GlossaryTerm,
-    Meeting,
-    QaLog,
     UsageEvent,
     User,
 )
 from app.plans import plan_for
 from app.schemas import ApiTokenCreateIn, ConsentIn, DeleteMeIn, MePatchIn, WsTicketIn
-from app.services import quota, storage, uploads
+from app.services import quota, uploads
+from app.services.account_cleanup import delete_user_data
 from app.services.account_export import export_json
 from app.services.http_streams import LimitedStream, stream_slot
 from app.services.security import new_token, token_digest, verify_password
@@ -67,31 +64,6 @@ def patch_me(
     return {"user": user_out(user)}
 
 
-def _collect_storage_keys(db: Session, user_id) -> list[str]:
-    keys = [
-        m.audio_key
-        for m in db.execute(select(Meeting).where(Meeting.user_id == user_id)).scalars()
-        if m.audio_key
-    ]
-    keys += [
-        d.file_key
-        for d in db.execute(select(Document).where(Document.user_id == user_id)).scalars()
-        if d.file_key
-    ]
-    keys += [k for k in db.scalars(select(CloudNote.audio_key).where(
-        CloudNote.user_id == user_id)) if k]
-    return keys
-
-
-def _delete_user_data(db: Session, user: User) -> None:
-    # Objek storage dulu, baru baris database (Bagian 6).
-    for key in _collect_storage_keys(db, user.id):
-        storage.require_deletion(key)
-    for model in (GlossaryTerm, CloudNote, QaLog, Consent, UsageEvent, Document, Meeting, ApiToken):
-        db.execute(delete(model).where(model.user_id == user.id))
-    db.commit()
-
-
 def confirm_removal(
     request: Request, payload: DeleteMeIn, user: User = Depends(get_current_user),
 ) -> User:
@@ -109,7 +81,7 @@ def confirm_removal(
 
 @router.delete("/me/data")
 def delete_my_data(user: User = Depends(confirm_removal), db: Session = Depends(get_db)):
-    _delete_user_data(db, user)
+    delete_user_data(db, user)
     user.profile_text = ""
     db.commit()
     return {"ok": True}
@@ -121,7 +93,7 @@ def delete_me(
     user: User = Depends(confirm_removal),
     db: Session = Depends(get_db),
 ):
-    _delete_user_data(db, user)
+    delete_user_data(db, user)
     db.delete(user)
     db.commit()
     response.delete_cookie(get_settings().session_cookie_name, path="/")

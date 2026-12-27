@@ -15,7 +15,7 @@ function RegisterForm() {
   const router = useRouter();
   const params = useSearchParams();
   const qc = useQueryClient();
-  const options = useOptions();
+  const options = useOptions(true);
   const verified = React.useRef('');
   const verifyToken = params.get('verify_token') || params.get('token');
   const [email, setEmail] = React.useState('');
@@ -62,8 +62,10 @@ function RegisterForm() {
         setNotice('Akun dibuat. Cek kotak masukmu untuk verifikasi email, lalu masuk.');
       }
     } catch (err) {
-      if (errorCodeOf(err) === 'registration_closed') {
-        qc.setQueryData(['options'], { ...options.data, registration_open: false });
+      const code = errorCodeOf(err);
+      if (code === 'registration_closed' || code === 'registration_full') {
+        qc.setQueryData(['options'], { ...options.data, registration_open: false,
+          registration_remaining: code === 'registration_full' ? 0 : null });
         setPassword('');
       } else {
         setError(messageForError(err));
@@ -105,9 +107,11 @@ function RegisterForm() {
   if (options.isPending) return <Spinner label="Memeriksa pendaftaran…" />;
   if (!options.isSuccess || options.data.registration_open !== true) {
     const closed = options.isSuccess && options.data.registration_open === false;
+    const full = closed && options.data.registration_remaining === 0;
     return (
       <div className="step auth">
-        <h1>{closed ? 'Pendaftaran ditutup' : 'Status pendaftaran belum tersedia'}</h1>
+        <h1>{full ? 'Kursi beta penuh' : closed ? 'Pendaftaran ditutup' : 'Status pendaftaran belum tersedia'}</h1>
+        {full && <p>Sisa 0 dari {options.data.registration_limit} kursi</p>}
         <p className="auth-lead">
           {closed
             ? 'Masuk dengan akun yang sudah ada atau gunakan Mode Privat tanpa akun.'
@@ -129,7 +133,10 @@ function RegisterForm() {
   return (
     <div className="step auth">
       <h1>Buat akun Recaps</h1>
-      <p className="auth-lead">Verifikasi email untuk mendapat 300 menit transkripsi dan 50 permintaan AI satu kali.</p>
+      {options.data.registration_remaining != null && (
+        <p role="status">Sisa {options.data.registration_remaining} dari {options.data.registration_limit} kursi</p>
+      )}
+      <p className="auth-lead">Verifikasi email dalam 1 jam untuk mengamankan kursimu dan mendapat 300 menit transkripsi serta 50 permintaan AI satu kali.</p>
       {error ? (
         <div className="mt-4">
           <Alert kind="error">{error}</Alert>

@@ -1,0 +1,10 @@
+[Unit]
+Description=Remove expired public beta registrations every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
