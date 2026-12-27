@@ -5,7 +5,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -20,9 +20,14 @@ from app.services import prices, quota
 from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
 from app.services.llm.base import LlmUnavailable
-from app.services.llm.extractive import evidence_terms
+from app.services.llm.extractive import evidence_terms, question_parts
 from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
-from app.services.retrieval import search_documents, search_live_history, search_transcript
+from app.services.retrieval import (
+    Retrieved,
+    search_documents,
+    search_live_history,
+    search_transcript,
+)
 from app.services.summary import estimate_tokens
 
 log = get_logger("recaps.qa")
@@ -85,6 +90,28 @@ class CitationSanitizer:
 def _fmt_ms(ms: int) -> str:
     minutes, seconds = divmod(ms // 1000, 60)
     return f"{minutes:02d}:{seconds:02d}"
+
+
+def _segment_hits(db: Session, user: User, meeting: Meeting, hits: list[Retrieved]):
+    """Use chunks for ranking, but give each source segment its own timed reference."""
+    if not hits:
+        return
+    segments = db.scalars(
+        select(TranscriptSegment).where(
+            TranscriptSegment.user_id == user.id,
+            TranscriptSegment.meeting_id == meeting.id,
+            or_(*(and_(TranscriptSegment.start_ms >= hit.start_ms,
+                       TranscriptSegment.end_ms <= hit.end_ms) for hit in hits)),
+        ).order_by(TranscriptSegment.idx)
+    ).all()
+    seen = set()
+    for hit in hits:
+        for seg in segments:
+            if seg.idx in seen or not (hit.start_ms <= seg.start_ms and seg.end_ms <= hit.end_ms):
+                continue
+            if seg.text and seg.text in hit.text:
+                seen.add(seg.idx)
+                yield Retrieved("transcript", seg.text, hit.score, seg.start_ms, seg.end_ms)
 
 
 def build_context(
@@ -156,7 +183,7 @@ def build_context(
             )
         else:
             transcript_hits = []
-        for item in transcript_hits:
+        for item in _segment_hits(db, user, meeting, transcript_hits):
             candidates.append(
                 ContextBlock(
                     ref="",
@@ -250,7 +277,7 @@ def supported_response(question: str, draft: str, blocks: list[ContextBlock]) ->
     """The model selects refs. Only original, complete sentences may reach the client."""
     if REFUSAL.casefold() in draft.casefold():
         return REFUSAL, []
-    questions = [part.strip() for part in question.split("?") if part.strip()][:3] or [question]
+    questions = question_parts(question)[:3]
     terms = [evidence_terms(part) for part in questions]
     advice = any(p in question.casefold() for p in ("jawab apa", "sebaiknya", "should i say"))
     if advice:
@@ -414,7 +441,7 @@ def ask_stream(
 
     if error_code is None:
         yield "citations", {"items": citations}
-        clauses = [part for part in question.split("?") if part.strip()]
+        clauses = question_parts(question)
         outcome = "answered" if citations else "refusal"
         if citations and len(clauses) > len(citations):
             outcome = "partial"

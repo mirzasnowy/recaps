@@ -12,6 +12,23 @@ const meeting = {
   created_at: date,
   use_kb: true,
 };
+test('final transcript and export appear without reloading after processing', async ({ page }) => {
+  let processing = true;
+  await page.route('**/meetings/demo', route => route.fulfill({
+    json: { ...meeting, source: 'upload', status: processing ? 'processing' : 'done' },
+  }));
+  await page.route('**/meetings/demo/transcript', route => route.fulfill({
+    json: processing ? { segments: [] } : transcript,
+  }));
+  const initial = page.waitForResponse('**/meetings/demo/transcript');
+  await page.goto('/app/m/demo');
+  await initial;
+  processing = false;
+  await page.getByRole('tab', { name: 'Transkrip' }).click();
+  await expect(page.getByRole('button', { name: 'TXT', exact: true })).toBeEnabled({ timeout: 12000 });
+  await expect(page.locator('#transkrip')).toContainText(transcript.segments[0].text);
+});
+
 test('Plus correction requires explicit review and disappears after downgrade', async ({ page }) => {
   let plus = true;
   let reviewed = false;

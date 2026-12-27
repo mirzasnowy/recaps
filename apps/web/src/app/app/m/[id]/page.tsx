@@ -75,7 +75,8 @@ function MeetingDetailInner() {
   });
   const done = meeting.data?.status === 'done';
   const transcript = useQuery({
-    queryKey: ['transcript', id],
+    // A late processing response must never replace the final transcript.
+    queryKey: ['transcript', id, done],
     queryFn: () => apiFetch<{ segments: Segment[]; version: number; can_correct: boolean }>(`/meetings/${id}/transcript`),
     enabled: !!meeting.data && meeting.data.status !== 'failed',
     refetchInterval: done ? false : 3000,
@@ -143,7 +144,8 @@ function MeetingDetailInner() {
     find('');
     const idx =
       segIdx ??
-      segments.find((s) => ms >= s.start_ms && ms <= s.end_ms)?.idx ??
+      segments.find((s) => ms === s.start_ms)?.idx ??
+      segments.find((s) => ms >= s.start_ms && ms < s.end_ms)?.idx ??
       segments.reduce<number | null>(
         (best, s) =>
           best === null ||
@@ -615,7 +617,12 @@ function MeetingDetailInner() {
                       </button>
                     </Utterance>
                   ))}
-                  {!segments.length && <p className="hint">Belum ada transkrip.</p>}
+                  {transcript.isError ? (
+                    <ErrorState error={transcript.error} onRetry={() => transcript.refetch()} />
+                  ) : !segments.length && (
+                    <p className="hint">{transcript.isPending ? 'Memuat transkrip…' :
+                      done ? 'Belum ada transkrip.' : 'Transkrip sedang dibuat…'}</p>
+                  )}
                 </div>
                 <div className="source-line">
                   <span>{m.source === 'live' ? 'Rekam langsung' : 'Unggahan'}</span>
