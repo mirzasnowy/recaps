@@ -35,15 +35,6 @@ const TABS = [
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function MeetingDetailInner() {
   const params = useParams<{ id: string }>();
   const id = params.id;
@@ -200,42 +191,42 @@ function MeetingDetailInner() {
     }
   }
 
-  function exportFile(kind: 'txt' | 'md' | 'pdf') {
+  async function exportFile(kind: 'txt' | 'md' | 'pdf' | 'json') {
     const title = meeting.data?.title || 'Rapat';
-    if (kind === 'pdf') {
-      const win = window.open('', '_blank');
-      if (!win) {
-        setActionError('Jendela cetak diblokir browser. Izinkan pop-up, lalu coba lagi.');
-        return;
-      }
-      const rows = segments
-        .map(
-          (s) =>
-            `<p><strong>[${escapeHtml(formatMs(s.start_ms))}]</strong> ${s.speaker ? `<em>${escapeHtml(s.speaker)}:</em> ` : ''}${escapeHtml(s.text)}</p>`,
-        )
-        .join('');
-      const summaryHtml = summary.data?.summary_md
-        ? `<h2>Ringkasan</h2><pre style="white-space:pre-wrap;font-family:inherit">${escapeHtml(summary.data.summary_md)}</pre>`
-        : '';
-      win.document.write(
-        `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)} — Recaps</title>` +
-          `<style>body{font-family:system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem;line-height:1.6}h1{font-size:1.4rem}</style></head>` +
-          `<body><h1>${escapeHtml(title)}</h1>${summaryHtml}<h2>Transkrip</h2>${rows}` +
-          `<p style="color:#666;font-size:.85rem">Diekspor dari Recaps. Jawaban dan ringkasan AI bisa keliru.</p></body></html>`,
-      );
-      win.document.close();
-      win.focus();
-      setTimeout(() => win.print(), 300);
+    const filename = (title.replace(/[^\w\- ]+/g, '').trim() || 'rapat') + '.' + kind;
+    const overview = summary.data?.summary_md || '';
+    const actions = actionItems.map((a) =>
+      '- ' + [a.task, a.owner, a.due].filter(Boolean).join(' · ')).join('\n');
+    if (kind === 'json') {
+      const data = { meeting: meeting.data, summary: summary.data ?? null, segments };
+      downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), filename);
       return;
     }
-    const body =
-      kind === 'md'
-        ? `# ${title}\n\n${summary.data?.summary_md ? `## Ringkasan\n\n${summary.data.summary_md}\n\n` : ''}## Transkrip\n\n${segments.map((s) => `- **[${formatMs(s.start_ms)}]** ${s.speaker ? `*${s.speaker}:* ` : ''}${s.text}`).join('\n')}\n`
-        : `${title}\n\n${transcriptText()}\n`;
-    downloadBlob(
-      new Blob([body], { type: 'text/plain;charset=utf-8' }),
-      `${title.replace(/[^\w\- ]+/g, '').trim() || 'rapat'}.${kind}`,
-    );
+    const sections = [title, overview && 'Ringkasan\n' + overview,
+      actions && 'Tindak lanjut\n' + actions, 'Transkrip\n' + transcriptText()].filter(Boolean);
+    if (kind === 'pdf') {
+      try {
+        const { jsPDF } = await import('jspdf');
+        const doc = new jsPDF();
+        doc.setProperties({ title });
+        doc.setFontSize(11);
+        let y = 18;
+        for (const section of sections) {
+          for (const line of doc.splitTextToSize(section, 174) as string[]) {
+            if (y > 279) { doc.addPage(); y = 18; }
+            doc.text(line, 18, y);
+            y += 5;
+          }
+          y += 5;
+        }
+        downloadBlob(doc.output('blob'), filename);
+      } catch {
+        setActionError('PDF gagal dibuat. Coba lagi atau unduh dalam format lain.');
+      }
+      return;
+    }
+    const body = (kind === 'md' ? '# ' : '') + sections.join('\n\n') + '\n';
+    downloadBlob(new Blob([body], { type: 'text/plain;charset=utf-8' }), filename);
   }
 
   if (meeting.isPending) return <Skeleton rows={5} />;
@@ -489,8 +480,15 @@ function MeetingDetailInner() {
                   >
                     PDF
                   </button>
+                  <button type="button" className={btnSecondary}
+                    onClick={() => void exportFile('json')} disabled={!segments.length}>
+                    JSON
+                  </button>
                 </span>
               </div>
+              {segments.length > 0 && segments.every((segment) => !segment.speaker) && (
+                <p className="hint">Pemisahan pembicara otomatis belum tersedia pada transkrip ini.</p>
+              )}
               {transcript.isPending ? <Skeleton rows={5} /> : null}
               {transcript.isError ? (
                 <ErrorState error={transcript.error} onRetry={() => transcript.refetch()} />

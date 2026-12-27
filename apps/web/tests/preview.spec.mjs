@@ -224,11 +224,17 @@ test('rename, correct, export and delete a sample meeting', async ({ page }) => 
   await page.reload();
   await tab(page, 'Transkrip').click();
   await expect(page.locator('#transkrip')).toContainText('Kirim proposal sebelum Jumat sore.');
-  for (const kind of ['TXT', 'MD']) {
+  for (const kind of ['TXT', 'MD', 'PDF', 'JSON']) {
     const file = page.waitForEvent('download');
     await button(page, kind).click();
     const path = await (await file).path();
-    expect(readFileSync(path, 'utf8')).toContain('Kirim proposal sebelum Jumat sore.');
+    const content = readFileSync(path, 'utf8');
+    if (kind === 'PDF') expect(content.startsWith('%PDF-')).toBe(true);
+    if (kind === 'JSON') {
+      const data = JSON.parse(content);
+      expect(data.meeting.title).toBe('Rencana Jumat');
+      expect(data.segments[0].text).toBe('Kirim proposal sebelum Jumat sore.');
+    } else expect(content).toContain('Kirim proposal sebelum Jumat sore.');
   }
   await button(page, 'Hapus rapat').click();
   await button(page, 'Hapus permanen').click();
