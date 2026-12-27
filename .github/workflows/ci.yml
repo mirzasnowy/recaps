@@ -247,6 +247,20 @@ jobs:
           docker compose -f eval/load/compose.qa.yml config -q
           docker run --rm -e RECAPS_DOMAIN=:8088 -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
           docker compose -f docker-compose.dev.yml config -q
+      - name: Validate the isolated monitoring manifest
+        env:
+          RECAPS_MONITOR_SIGNALS: /tmp/recaps-monitor-signals
+          RECAPS_GRAFANA_SMTP_HOST: smtp.example.invalid:587
+          RECAPS_GRAFANA_SMTP_USER: compose-check
+          RECAPS_GRAFANA_SMTP_FROM: compose-check@example.invalid
+          RECAPS_GRAFANA_EMAIL: compose-check@example.invalid
+          RECAPS_GRAFANA_PASSWORD_FILE: /tmp/recaps-compose-check
+          RECAPS_GRAFANA_SECRET_FILE: /tmp/recaps-compose-check
+          RECAPS_GRAFANA_SMTP_PASSWORD_FILE: /tmp/recaps-compose-check
+        run: |
+          docker compose -f docker-compose.monitoring.yml config --quiet
+          docker compose -f docker-compose.monitoring.yml -f docker-compose.monitoring.email.yml config --quiet
+          python3 -B -m unittest discover -s ops/tests -v
       - name: Validasi Caddyfile
         run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
       - name: Build image API

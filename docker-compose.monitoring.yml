@@ -1,0 +1,86 @@
+# Use a separate project and explicit private operator configuration.
+x-service: &service
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "3"
+services:
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.5.1@sha256:38c3b05c3bc744ff1b0b7b4eb82196026442845e62a1e2073795565da506d7a2
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=48h
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./ops/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    networks: [monitor]
+    mem_limit: 512m
+  exporter:
+    <<: *service
+    image: quay.io/prometheus/node-exporter:v1.10.2@sha256:337ff1d356b68d39cef853e8c6345de11ce7556bb34cda8bd205bcf2ed30b565
+    command: [--collector.disable-defaults, --collector.textfile, --collector.textfile.directory=/signals]
+    volumes:
+      - type: bind
+        source: ${RECAPS_MONITOR_SIGNALS:?Set the private signal directory}
+        target: /signals
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [monitor]
+    mem_limit: 64m
+  loki:
+    <<: *service
+    image: grafana/loki:3.6.7@sha256:3c8fd3570dd9219951a60d3f919c7f31923d10baee578b77bc26c4a0b32d092d
+    command: [-config.file=/etc/loki/recaps.yaml]
+    ports: ['127.0.0.1:13100:3100']
+    volumes:
+      - ./ops/monitoring/loki.yml:/etc/loki/recaps.yaml:ro
+      - loki:/loki
+    networks: [monitor, ingress]
+    mem_limit: 512m
+  grafana:
+    <<: *service
+    image: grafana/grafana:12.4.1@sha256:e932bd6ed0e026595b08483cd0141e5103e1ab7ff8604839ff899b8dc54cabcb
+    ports: ['127.0.0.1:13000:3000']
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_SECURITY_SECRET_KEY__FILE: /run/secrets/grafana_secret
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_SMTP_ENABLED: "false"
+      RECAPS_GRAFANA_EMAIL: pending@example.invalid
+    secrets: [grafana_password, grafana_secret]
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./ops/monitoring/grafana:/etc/grafana/provisioning:ro
+    networks: [monitor, mail]
+    mem_limit: 512m
+
+networks:
+  monitor:
+    internal: true
+  ingress:
+    name: ${COMPOSE_PROJECT_NAME:-recaps-monitor}-loki-loopback
+  mail: {}
+
+volumes:
+  prometheus: {}
+  loki: {}
+  grafana: {}
+
+secrets:
+  grafana_password:
+    file: ${RECAPS_GRAFANA_PASSWORD_FILE:?Set the Grafana admin password file}
+  grafana_secret:
+    file: ${RECAPS_GRAFANA_SECRET_FILE:?Set the Grafana encryption secret file}
