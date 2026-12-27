@@ -2,7 +2,7 @@
 
 Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum dites** berarti ada kontrol tetapi belum terbukti pada konfigurasi target. Pindahkan ke **selesai** hanya setelah regresi dan bukti tercatat di handover. Link menunjuk kode pada snapshot, bukan langkah mengeksploitasi sistem.
 
-**Akses beta masih ditahan.** [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus lewat TLS privat, UI, PostgreSQL, MinIO dan readiness. [#46](https://github.com/mirzasnowy/recaps/pull/46) mengoreksi temuan ID rapat di log worker dan lulus uji lokal. [Butir 28](handover.md#butir-28-pemulihan-luar-host) lulus satu siklus terjadwal E5 dengan pemulihan dari OCI dan Tencent. Validasi timer berulang dan mekanisme kredensial layanan permanen sebelum mengandalkannya. Alarm origin, audit log kandidat dan rollback dengan perubahan skema tetap terbuka.
+**Akses beta masih ditahan.** [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus lewat TLS privat, UI, PostgreSQL, MinIO dan readiness. [#46](https://github.com/mirzasnowy/recaps/pull/46) mengoreksi temuan ID rapat di log worker dan lulus uji lokal. [Butir 28](handover.md#butir-28-pemulihan-luar-host) lulus satu siklus terjadwal E5. Validasi timer berulang dan mekanisme kredensial layanan permanen masih diperlukan. [Butir 30](handover.md#butir-30-alarm-origin-privat) memiliki bukti dua pesan origin sampai inbox. Pantauan tanpa jembatan operator, jenis alarm lain, Grafana, audit log kandidat dan rollback dengan perubahan skema tetap terbuka.
 
 | ID dan status | Dampak / bukti | Perbaikan minimum dan regresi wajib |
 |---|---|---|

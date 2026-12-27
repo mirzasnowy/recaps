@@ -17,7 +17,15 @@ Docker Linux tanpa jaringan menjalankan PostgreSQL 16, age dan rclone nyata deng
 - RTO QA dari mulai unduh sampai smoke API 11,246 detik untuk OCI dan 10,142 detik untuk Tencent. Titik tulis terakhir yang kembali berjarak 281,197 detik dari insiden QA, dengan satu segmen pascasnapshot yang sengaja tidak terpulihkan. Ukuran ini berlaku untuk fixture dan host pemulihan yang sudah disiapkan. Pengujian belum menetapkan SLA produksi.
 - Timer dan stack QA berhenti. Nol kontainer, network, atau volume proyek tersisa. Folder RAM dibersihkan dan aturan NSG kembali identik pukul 08.17.44 WIB. Salinan terenkripsi tetap tersedia. Laju Compute indikatif SGD 0,116 per jam. Jendela SSH sekitar 21 menit memberi perkiraan Compute SGD 0,042. Cost API tetap melaporkan Compute bulan berjalan SGD 1,705355958944 dan nol untuk Block Storage serta Object Storage. Saldo promosi dan biaya akhir siklus belum dikonfirmasi API. Izin biaya uji SGD 1.
 
-Butir 28 lulus untuk satu siklus terjadwal. Butir 30 berikutnya memerlukan origin kandidat dan bukti alarm serta pemulihan sampai inbox Tencent.
+Butir 28 lulus untuk satu siklus terjadwal. Bukti gangguan origin pada butir 30 dicatat di bawah.
+
+### Butir 30 alarm origin privat
+
+[#51](https://github.com/mirzasnowy/recaps/pull/51) `48f588c` menambah probe TLS yang hanya mengakses loopback. Tes lokal memeriksa sehat, 503, pulih, mismatch nama TLS dan penolakan input publik. Origin kandidat E5 memakai image API privat yang sama dengan uji #45, model E5 dan Whisper hanya-baca, PostgreSQL skema 0007, Redis, storage privat, Caddy dan Postfix internal. Gateway terikat ke loopback. Probe Tencent memeriksa `/readyz` lewat dua forward SSH loopback yang dijembatani laptop operator, dengan CA khusus sesi. DNS dan pemantau produksi tetap pada kondisi awal.
+
+Probe melihat readiness sehat, melihat gangguan setelah API QA dihentikan, lalu melihat sehat setelah API dinyalakan. OCI Notifications menerima tepat satu ALARM origin sekitar 08.33.48 WIB dan satu RECOVERED origin sekitar 08.34.24 WIB, keduanya HTTP 202. Pemilik mengonfirmasi dua pesan diterima di inbox. Audit mencatat dua percobaan dan dua penerimaan. Tidak ada pengulangan pesan TEST. Kedua forward berhenti, stack QA dibersihkan dan aturan NSG kembali identik pada 08.35.30 WIB.
+
+Cakupan ini membuktikan alarm origin menuju inbox di jalur privat. Probe permanen Tencent tetap maintenance. Cakupan jenis alarm lain, Grafana ke email, inspeksi log request ID, dan probe yang tidak bergantung pada jembatan operator masih terbuka. Checklist tetap 31 dari 51.
 
 ### Bukti uji per lingkungan
 
