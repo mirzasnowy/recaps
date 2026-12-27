@@ -2,7 +2,7 @@ import type { PrivateSegment } from './private';
 
 const revision = 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7';
 const model = 'onnx-community/whisper-tiny';
-const runtime = '/whisper-core/4.3.2/';
+const runtime = '/whisper-core/3.8.1/';
 const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
 const cacheName = 'whisper-local-v1-' + revision;
 const files = [

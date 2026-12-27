@@ -21,7 +21,9 @@ self.onmessage = async ({ data }) => {
     env.backends.onnx.wasm.numThreads = 1;
     env.backends.onnx.wasm.proxy = false;
     env.backends.onnx.wasm.wasmPaths = { mjs: await moduleUrl('ort-wasm-simd-threaded.jsep.mjs') };
-    env.backends.onnx.wasm.wasmBinary = await read('ort-wasm-simd-threaded.jsep.wasm');
+    env.backends.onnx.wasm.wasmPaths.wasm = URL.createObjectURL(
+      new Blob([await read('ort-wasm-simd-threaded.jsep.wasm')], { type: 'application/wasm' }),
+    );
     env.backends.onnx.wasm.initTimeout = 45000;
     // Only use the pinned files already in Cache Storage, including optional resources.
     const localFetch = self.fetch.bind(self);
