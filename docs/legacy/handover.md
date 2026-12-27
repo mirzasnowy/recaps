@@ -4,6 +4,16 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 31 memiliki bukti sesuai lingkupnya dan 20 masih terbuka. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Hanya perubahan bukti pada daftar ini yang mengubah hitungan. Hasil di cabang tugas tetap terikat pada SHA dan lingkungan uji masing-masing.
 
+### Preflight butir 30
+
+27 Desember 2026. Kandidat #52 tetap pada `876a7ef` dengan CI 9/9. Arsip pemindaian cocok byte demi byte dengan Git dan SHA-256 `67a6b8819f986d9650fd3fbe8a1371af6544dcaf3708978e29e988e2c0df57c3`. Gitleaks 8.30.0 menemukan satu fixture kata sandi yang sengaja ditolak dalam `test_auth.py`, tanpa temuan lain. Arsip sumber runner `3b6e62b1672fb7f1258cfc5189a41f2025b40a20942eea175b9f52b7d73bd41c` lolos verifikasi bundel.
+
+Validasi Bash, Python, browser runner dan Compose lokal lulus. Manifest QA mengunci tag kandidat, jaringan data internal, tanpa port aplikasi yang dipublikasikan. Grafana dan Loki hanya mengikat loopback dan SMTP QA mati. Perbaikan runner privat mencakup argumen shell, guard restore terhadap ID image yang berjalan, timer pembersih dan latihan rollback API ke image kompatibel. Langkah tersebut masih perlu dijalankan di target.
+
+Satu snapshot console OCI berisi fingerprint ED25519 dengan satu kunci yang cocok. Aturan saat dicek memuat satu SSH /32 dan subnet tanpa ingress. Tidak ada SSH, perubahan aturan, atau sesi QA baru. Cost API menampilkan SGD 2,576 untuk seri Compute bulanan. Estimasi lama untuk 40 menit sebesar SGD 0,078 masih perlu dicocokkan dengan kredit yang tersedia. Layanan yang tercatat melaporkan saldo tersedia 0 dan kueri commitment tidak memberi bukti kredit tambahan. Satu E5 tercatat RUNNING dan tidak ada instance Always Free aktif di kompartemen Recaps. Izin satu sesi masih tersedia dan belum dipakai.
+
+Dua resolver publik mengembalikan SERVFAIL untuk apex, www dan CNAME DKIM. DNS di tangan Luna. Belum ada pengiriman ALARM atau RECOVERED, pengujian kandidat di E5, bukti monitoring permanen, TLS publik atau undangan. Pertahankan 31/51 dan butir 30 terbuka. Setelah kredit dan DNS tersedia, uji target privat, lalu buktikan pemantauan permanen, alarm dan pemulihan per sinyal serta semua P0 sebelum rilis.
+
 ### Kandidat closed beta dan monitoring
 
 [Draft #52](https://github.com/mirzasnowy/recaps/pull/52) sekarang memakai `876a7ef68916d09c1c0f921f096ec683fd216979` dengan CI 9/9. Kandidat memuat #21, #23–26, #43 hingga `5077370`, #45, #46, #48–51, #53 dan #54. #53 dan #54 masing-masing lulus 6/6 dan telah digabung ke cabang kandidat. Main tetap `5d16445`. #21 dan #52 tetap terbuka. #44 dan #47 berada di luar cakupan kandidat.
