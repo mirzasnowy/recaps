@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: Recaps
+    folder: Recaps
+    type: file
+    disableDeletion: false
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/provisioning/dashboards/json

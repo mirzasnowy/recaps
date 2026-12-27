@@ -14,6 +14,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 HOST = "staging.recaps.id"
+PRODUCTION_HOSTS = ("recaps.id", "www.recaps.id")
 ISSUES = {
     "origin",
     "dns",
@@ -37,6 +38,17 @@ def probe(address, host=HOST):
     except OSError:
         return {"dns"}
     return _probe_https(address, 443, host, ssl.create_default_context())
+
+
+def probe_origin(address, primary_host):
+    if primary_host == HOST:
+        return probe(address, HOST)
+    if primary_host != PRODUCTION_HOSTS[0]:
+        raise ValueError("Choose an approved Recaps origin")
+    findings = set()
+    for host in PRODUCTION_HOSTS:
+        findings.update(probe(address, host))
+    return findings
 
 
 def probe_private(port: int, host: str, ca_file: Path) -> set[str]:
@@ -225,7 +237,8 @@ if __name__ == "__main__":
         drill(target)
     else:
         address = os.getenv("RECAPS_ORIGIN_IP")
-        findings = probe(address) if address else set()
+        primary_host = os.getenv("RECAPS_ORIGIN_HOST", HOST)
+        findings = probe_origin(address, primary_host) if address else set()
         stats_path = args.root / "origin.json"
         if address:
             try:

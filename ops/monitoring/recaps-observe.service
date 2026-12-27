@@ -1,0 +1,15 @@
+[Unit]
+Description=Collect Recaps origin metrics and approved audit fields
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/recaps
+ExecStart=/usr/bin/python3 /srv/recaps/ops/monitoring/collect.py --signals /var/lib/recaps-monitoring --disk / --disk /var/lib/docker --backup /var/lib/recaps-backup/last-success --cost /var/lib/recaps-cost/verified-sgd.json -- -f docker-compose.yml
+StateDirectory=recaps-monitoring
+StateDirectoryMode=0755
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+TimeoutStartSec=50s
