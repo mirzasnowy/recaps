@@ -25,6 +25,10 @@ Setelah IP staging ditetapkan dan DNS Luna cocok, isi RECAPS_ORIGIN_IP di /etc/r
 
 ## Preview lokal
 
+Setelah dependensi API dan web terpasang, jalankan `powershell.exe -NoProfile -File scripts/preview-windows.ps1` dari root repo. Skrip menyiapkan aset Whisper, menunggu health API dan halaman web, lalu menampilkan URL. Tekan Ctrl+C untuk menutup proses preview. Tambahkan `-Smoke` untuk memeriksa startup dan langsung menutup kedua proses.
+
+Jika port default sudah dipakai, tambahkan `-ApiPort 8326 -WebPort 3326`. Setiap port API nondefault memiliki folder data preview sendiri. Log startup tersimpan di `apps/api/data/preview-launch/`. Preview memakai data lokal dan terikat ke loopback.
+
 Gunakan dua terminal PowerShell dari root repo. Siapkan Python 3.11+, uv, Node.js 22 dan npm. Di checkout baru, jalankan baris instalasi sekali. Jika dependensi sudah tersedia, langsung jalankan server. Gunakan profil browser uji dan data sintetis. [Preview](../../apps/api/local_preview.py) mengikat API dan WebSocket ke loopback, menonaktifkan email keluar, Google, Stripe dan LLM eksternal. Gunakan alamat `127.0.0.1` di kedua terminal dan browser agar origin cocok.
 
 **Terminal API**
