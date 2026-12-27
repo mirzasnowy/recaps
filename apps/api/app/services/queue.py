@@ -42,6 +42,7 @@ def enqueue(job_path: str, *args) -> str:
         queue.enqueue(
             job_path,
             *args,
+            description=job_path,
             retry=Retry(max=2, interval=[30, 120]),
             job_timeout=JOB_TIMEOUT_SEC,
         )

@@ -113,8 +113,8 @@ def index_document(document_id: str) -> None:
         _mark_failed(doc_id, "no_text_layer")
     except UnsupportedDocument:
         _mark_failed(doc_id, "unsupported_format")
-    except Exception:
-        log.exception("index_document_failed", document_id=str(doc_id))
+    except Exception as error:
+        log.error("index_document_failed", error_type=type(error).__name__)
         _mark_failed(doc_id, "internal_error")
         raise
 

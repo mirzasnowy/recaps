@@ -96,7 +96,7 @@ services:
     volumes: ['./models:/app/models:ro']
     logging: *bounded-log
     image: ghcr.io/mirzasnowy/recaps-api:${TAG:-latest}
-    command: ["sh", "-ec", 'export RQ_REDIS_URL="$${REDIS_URL}"; exec rq worker default --with-scheduler']
+    command: ["sh", "-ec", 'export RQ_REDIS_URL="$${REDIS_URL}"; exec rq worker default --worker-class app.services.rq_worker.PrivateWorker --with-scheduler']
     healthcheck:
       test: ['CMD', 'python', '-c', "from app.services.state import redis_ready; raise SystemExit(not redis_ready())"]
       interval: 30s
