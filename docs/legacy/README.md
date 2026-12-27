@@ -1,6 +1,6 @@
 # Legacy Recaps
 
-**Tahan rilis.** Mulai dari [checklist](checklist.md). Oracle Singapore sudah memiliki jaringan dan bucket privat. A1 gagal dialokasikan karena kapasitas. Tencent Jakarta mengirim alarm uji otomatis melalui OCI Notifications dan menyimpan salinan drill terenkripsi. Evaluasi awal lokal menemukan kegagalan kualitas. Belum ada origin ARM, DNS staging, TLS, atau undangan. Relay Caddy/NATS tetap terpisah.
+**Tahan rilis.** Mulai dari [checklist](checklist.md) dan [bukti dan CI per PR](handover.md#basis-dan-ci-per-pr). A1 gagal dialokasikan karena kapasitas. E5 trial hanya menjalani latihan privat. Staging permanen, TLS dan kualitas ASR campuran belum terbukti. Tencent Jakarta mengirim alarm uji otomatis dan menyimpan salinan drill terenkripsi. Relay Caddy/NATS tetap terpisah.
 
 ## Mulai di laptop
 
