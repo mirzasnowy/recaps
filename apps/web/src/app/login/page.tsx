@@ -184,9 +184,11 @@ function LoginForm() {
           >
             Lupa kata sandi?
           </button>
-          <p className="auth-switch">
-            Belum punya akun? <Link href="/register">Buat akun</Link>
-          </p>
+          {options.isSuccess && options.data.registration_open === true && (
+            <p className="auth-switch">
+              Belum punya akun? <Link href="/register">Buat akun</Link>
+            </p>
+          )}
         </>
       ) : (
         <button

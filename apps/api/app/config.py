@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     app_env: str = "dev"
+    registration_enabled: bool | None = None
     database_url: str = "postgresql+psycopg://recaps:recaps_dev@localhost:5432/recaps"
     redis_url: str = "redis://localhost:6379/0"
     s3_endpoint: str = "http://localhost:9000"
@@ -86,6 +87,10 @@ class Settings(BaseSettings):
     @property
     def is_dev(self) -> bool:
         return self.app_env in ("dev", "test", "local")
+
+    @property
+    def registration_open(self) -> bool:
+        return self.is_dev if self.registration_enabled is None else self.registration_enabled
 
     def validate_production(self) -> None:
         """Reject accidental preview settings without logging configuration values."""

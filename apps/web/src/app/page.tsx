@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, AudioLines, Check, Plus } from 'lucide-react';
 import { PublicHeader, PublicFooter } from '@/components/chrome';
+import { RegistrationAction } from '@/components/Access';
 import { Friend } from '@/components/Cast';
 import { RoomDemo } from '@/components/RoomDemo';
 import { Team } from '@/components/Team';
@@ -16,7 +17,7 @@ const faq = [
 
   [
     'Perlu kartu kredit untuk mencoba?',
-    'Tidak. Kamu bisa mulai tanpa akun di Mode Privat. Rekaman dan catatan tersimpan di browser ini. Untuk memakai layanan cloud Recaps, buat akun gratis.',
+    'Tidak. Kamu bisa mulai tanpa akun di Mode Privat. Rekaman dan catatan tersimpan di browser ini. Untuk memakai layanan cloud, masuk dengan akun Recaps.',
   ],
   [
     'Bagaimana kalau rapatnya campur dua bahasa?',
@@ -96,9 +97,7 @@ export default function Landing() {
                   50 permintaan AI per akun Gratis
                 </li>
               </ul>
-              <Link href="/register" className="button primary">
-                Buat akun gratis <ArrowRight />
-              </Link>
+              <RegistrationAction />
               <Link href="/pricing" className="compare-plans">
                 Bandingkan paket
               </Link>

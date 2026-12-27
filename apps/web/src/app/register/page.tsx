@@ -6,8 +6,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
-import { messageForError } from '@/lib/errors';
-import { SignInChoices } from '@/components/Access';
+import { errorCodeOf, messageForError } from '@/lib/errors';
+import { SignInChoices, useOptions } from '@/components/Access';
 import { Entry } from '@/components/chrome';
 import { Alert, btnPrimary, btnSecondary, Field, inputCls, Spinner } from '@/components/ui';
 
@@ -15,6 +15,7 @@ function RegisterForm() {
   const router = useRouter();
   const params = useSearchParams();
   const qc = useQueryClient();
+  const options = useOptions();
   const verified = React.useRef('');
   const verifyToken = params.get('verify_token') || params.get('token');
   const [email, setEmail] = React.useState('');
@@ -61,7 +62,12 @@ function RegisterForm() {
         setNotice('Akun dibuat. Cek kotak masukmu untuk verifikasi email, lalu masuk.');
       }
     } catch (err) {
-      setError(messageForError(err));
+      if (errorCodeOf(err) === 'registration_closed') {
+        qc.setQueryData(['options'], { ...options.data, registration_open: false });
+        setPassword('');
+      } else {
+        setError(messageForError(err));
+      }
     } finally {
       setBusy(false);
     }
@@ -92,6 +98,30 @@ function RegisterForm() {
             </Link>
           </>
         ) : null}
+      </div>
+    );
+  }
+
+  if (options.isPending) return <Spinner label="Memeriksa pendaftaran…" />;
+  if (!options.isSuccess || options.data.registration_open !== true) {
+    const closed = options.isSuccess && options.data.registration_open === false;
+    return (
+      <div className="step auth">
+        <h1>{closed ? 'Pendaftaran ditutup' : 'Status pendaftaran belum tersedia'}</h1>
+        <p className="auth-lead">
+          {closed
+            ? 'Masuk dengan akun yang sudah ada atau gunakan Mode Privat tanpa akun.'
+            : 'Kami belum bisa memeriksa apakah pendaftaran dibuka.'}
+        </p>
+        {!closed && (
+          <button className={btnSecondary} onClick={() => void options.refetch()} disabled={options.isFetching}>
+            Coba lagi
+          </button>
+        )}
+        <Link href="/login" className={`${btnPrimary} mt-4 w-full`}>Masuk ke akun</Link>
+        <p className="auth-switch">
+          <Link href="/app">Lanjutkan tanpa akun</Link>
+        </p>
       </div>
     );
   }

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { PublicHeader, PublicFooter } from '@/components/chrome';
+import { RegistrationAction } from '@/components/Access';
 import { PublicPlanTickets } from '@/components/PlanTickets';
 
 export const metadata: Metadata = {
@@ -19,11 +20,7 @@ export default function Pricing() {
           <p>Mulai tanpa akun di perangkat ini. Pakai kunci AI sendiri di semua paket atau pilih AI Recaps dengan akun.</p>
         </header>
         <PublicPlanTickets
-          freeAction={
-            <Link className="button primary" href="/register">
-              Buat akun gratis <ArrowRight />
-            </Link>
-          }
+          freeAction={<RegistrationAction />}
           plusAction={
             <Link className="button secondary" href="/app/usage">
               Cek akses Plus <ArrowRight />

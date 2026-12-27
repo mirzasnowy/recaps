@@ -108,6 +108,7 @@ test.beforeEach(async ({ page }) => {
     const resources = {
       '/me': { user },
       '/auth/login': { user },
+      '/auth/options': { registration_open: true },
       '/auth/register': { user },
       '/usage': usage,
       '/meetings':
@@ -134,6 +135,85 @@ test.beforeEach(async ({ page }) => {
   await page.route(/\/(healthz|readyz)$/, (r) =>
     r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { ok: true } }),
   );
+});
+
+function authResponse(route, json, status = 200) {
+  if (route.request().method() === 'OPTIONS') return route.fallback();
+  return route.fulfill({
+    status,
+    json,
+    headers: { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Credentials': 'true' },
+  });
+}
+
+test('closed registration keeps existing accounts and private access available', async ({ page }) => {
+  await page.route('**/api/v1/auth/options', (route) =>
+    authResponse(route, { registration_open: false, google: true }),
+  );
+  for (const path of ['/', '/pricing', '/login']) {
+    const loaded = page.waitForResponse('**/api/v1/auth/options');
+    await page.goto(path);
+    await loaded;
+    const action = path === '/login' ? 'Lanjutkan dengan Google' : 'Masuk ke akun';
+    await expect(page.getByRole('link', { name: action, exact: true })).toBeVisible();
+    await expect(page.locator('a[href="/register"]')).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/register');
+  await expect(page.getByRole('heading', { name: 'Pendaftaran ditutup' })).toBeVisible();
+  await expect(page.locator('form, input, a[href*="/auth/google"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Lanjutkan tanpa akun' })).toHaveAttribute('href', '/app');
+  const login = page.getByRole('link', { name: 'Masuk ke akun' });
+  await expect(login).toHaveAttribute('href', '/login');
+  await login.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#email')).toBeVisible();
+  await page.goto('/register?verify_token=example');
+  await expect(page.getByText(/Email kamu terverifikasi/)).toBeVisible();
+});
+
+test('registration waits for an explicit answer and retries after a failed check', async ({ page }) => {
+  let respond;
+  const pending = new Promise((resolve) => { respond = resolve; });
+  let attempts = 0;
+  await page.route('**/api/v1/auth/options', async (route) => {
+    attempts++;
+    if (attempts === 1) {
+      await pending;
+      return authResponse(route, {}, 503);
+    }
+    if (attempts === 2) return authResponse(route, {});
+    return authResponse(route, { registration_open: true });
+  });
+  await page.goto('/register', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText(/Memeriksa pendaftaran/)).toBeVisible();
+  await expect(page.locator('form')).toHaveCount(0);
+  respond();
+  const retry = page.getByRole('button', { name: 'Coba lagi' });
+  await expect(retry).toBeEnabled();
+  await expect(page.locator('form')).toHaveCount(0);
+  await retry.click();
+  await expect.poll(() => attempts).toBe(2);
+  await expect(retry).toBeEnabled();
+  await expect(page.locator('form')).toHaveCount(0);
+  await retry.click();
+  await expect(page.locator('#email')).toBeVisible();
+});
+
+test('registration closes during submission and removes stale sign-up links', async ({ page }) => {
+  await page.route('**/api/v1/auth/register', (route) =>
+    authResponse(route, { error: { code: 'registration_closed' } }, 403),
+  );
+  await page.goto('/register');
+  await page.locator('#email').fill('closed@example.org');
+  await page.locator('#password').fill('example-only-123');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Buat akun' }).click();
+  await expect(page.getByRole('heading', { name: 'Pendaftaran ditutup' })).toBeVisible();
+  await expect(page.locator('form')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Masuk ke akun' }).click();
+  await expect(page.locator('#email')).toBeVisible();
+  await expect(page.locator('a[href="/register"]')).toHaveCount(0);
 });
 
 const routes = [
