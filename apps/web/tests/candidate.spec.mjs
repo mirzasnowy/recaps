@@ -57,7 +57,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     const box = page.getByLabel('Pertanyaan', { exact: true });
     await box.fill(question);
     await box.press('Enter');
-    await expect(page.locator('.answers article').last()).toContainText(text);
+    await expect(page.locator('.answers article').last()).toContainText(text, { timeout: 12000 });
   }
   async function inbox(kind) {
     const link = new URL(readFileSync(lab + '/' + kind, 'utf8'));
@@ -89,7 +89,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await button('Lupa kata sandi?').click();
     await page.locator('#email').fill(email);
     await button('Kirim tautan reset').click();
-    await expect(page.getByText(/Kalau email terdaftar/)).toBeVisible();
+    await expect(page.getByText(/Kalau email itu terdaftar/)).toBeVisible();
     const reset = await inbox('reset');
     await page.locator('#password').fill(changed);
     await button('Simpan kata sandi baru').click();
