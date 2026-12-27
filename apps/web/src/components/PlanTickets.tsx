@@ -9,14 +9,7 @@ import { isUnauthorized } from '@/lib/errors';
 import { Friend } from './Cast';
 import './plans.css';
 
-// Keep these allowances aligned with apps/api/app/plans.py.
-const benefits = [
-  [AudioLines, '300 menit sekali setelah verifikasi', '1.500 menit transkripsi per bulan'],
-  [Clock3, '90 menit per rapat', '3 jam per rapat'],
-  [MessagesSquare, '50 permintaan AI sekali', '500 permintaan AI per hari'],
-  [FolderOpen, '20 dokumen hingga 50 MB', '200 dokumen hingga 1 GB'],
-  [Radio, '20 salinan teks · 10 MB', '200 salinan · teks 100 MB, audio 1 GB'],
-] as const;
+const format = new Intl.NumberFormat('id-ID');
 
 // Roadmap only (ADR 008). This plan has no checkout or assigned quotas.
 const planned = [
@@ -113,6 +106,17 @@ export function PlanTickets({
       <div className="plan-grid">
         {(['free', 'plus'] as const).map((plan) => {
           const plus = plan === 'plus';
+          const limits = options.data?.plans?.[plan];
+          const benefits = limits ? [
+            [AudioLines, format.format(limits.minutes_per_month) +
+              (plus ? ' menit transkripsi per bulan' : ' menit sekali setelah verifikasi')],
+            [Clock3, format.format(limits.max_meeting_minutes) + ' menit per rapat'],
+            [MessagesSquare, format.format(limits.asks_per_day) +
+              (plus ? ' permintaan AI per hari' : ' permintaan AI sekali')],
+            [FolderOpen, format.format(limits.max_docs) +
+              ' dokumen hingga ' + format.format(limits.max_kb_bytes / 1_000_000) + ' MB'],
+            [Radio, plus ? '200 salinan · teks 100 MB, audio 1 GB' : '20 salinan teks · 10 MB'],
+          ] as const : [];
           return (
             <PlanCard key={plan} plan={plan} activePlan={activePlan}>
               <header>
@@ -121,13 +125,15 @@ export function PlanTickets({
                 <p>
                   <strong>{plus ? 'Rp99.000' : 'Rp0'}</strong> / bulan
                 </p>
-                <span>{plus ? options.data?.billing_live ? 'Berlangganan bulanan' : 'Harga simulasi' : 'Tanpa kartu kredit'}</span>
+                <span>{plus ? options.data?.billing_live
+                  ? 'Berlangganan bulanan' : 'Harga rencana · pembayaran belum dibuka'
+                  : 'Tanpa kartu kredit'}</span>
               </header>
               <ul>
-                {benefits.map(([Icon, freeText, plusText]) => (
-                  <li key={freeText}>
+                {benefits.map(([Icon, text]) => (
+                  <li key={text}>
                     <Icon aria-hidden="true" />
-                    {plus ? plusText : freeText}
+                    {text}
                   </li>
                 ))}
               </ul>

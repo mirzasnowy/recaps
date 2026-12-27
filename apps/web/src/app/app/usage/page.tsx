@@ -50,7 +50,9 @@ export default function UsagePage() {
 
   return (
     <div className="stack room usage-room">
-      <RoomHeading room="usage" title="Pemakaian &amp; paket" description={u?.introductory?'Kredit perkenalan diberikan sekali. Mode Privat dan kunci sendiri tetap bisa dipakai saat kredit habis.':'Menit diperbarui setiap tanggal 1 dan permintaan AI setiap hari pada 00.00 UTC.'} />
+      <RoomHeading room="usage" title="Pemakaian &amp; paket" description={u?.introductory
+        ? 'Kredit Gratis diberikan sekali. Ringkasan dan tanya jawab cloud tetap mengikuti kuota akun saat memakai Groq. Mode Privat tetap tersedia.'
+        : 'Menit diperbarui setiap tanggal 1 dan permintaan AI setiap hari pada 00.00 UTC.'} />
       {u ? <QuotaBanner usage={u} /> : null}
       {usage.isPending ? <Skeleton rows={4} /> : null}
       {usage.isError ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} /> : null}

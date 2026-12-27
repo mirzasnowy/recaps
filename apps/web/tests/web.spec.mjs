@@ -125,7 +125,12 @@ test.beforeEach(async ({ page }) => {
     const resources = {
       '/me': { user },
       '/auth/login': { user },
-      '/auth/options': { registration_open: true },
+      '/auth/options': { registration_open: true, plans: {
+        free: { minutes_per_month: 300, max_meeting_minutes: 90, asks_per_day: 50,
+          max_docs: 20, max_kb_bytes: 50_000_000 },
+        plus: { minutes_per_month: 1500, max_meeting_minutes: 180, asks_per_day: 500,
+          max_docs: 200, max_kb_bytes: 1_000_000_000 },
+      } },
       '/auth/register': { user },
       '/usage': usage,
       '/meetings':
@@ -447,7 +452,7 @@ test('pricing and usage share quotas and do not offer an unavailable checkout', 
   const benefits = await plans.locator('li').allTextContents();
   expect(benefits).toHaveLength(15);
   await expect(plus).toContainText('Rp99.000');
-  await expect(plus).toContainText('Harga simulasi');
+  await expect(plus).toContainText('pembayaran belum dibuka');
   await expect(plans.first().getByRole('link')).toHaveAttribute('href', '/register');
   await plus.getByRole('link').click();
   await expect(page).toHaveURL(/\/app\/usage$/, { timeout: 25000 });

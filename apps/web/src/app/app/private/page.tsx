@@ -361,7 +361,7 @@ export default function PrivatePage() {
     } catch (err) {
       stopRecording();
       if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        setError('Izin mikrofon ditolak. Izinkan akses mikrofon untuk merekam, lalu coba lagi.');
+        setError('Izin mikrofon ditolak. Buka izin situs di bilah alamat, pilih Mikrofon → Izinkan, lalu tekan Rekam lagi. Kamu juga bisa unggah audio lokal.');
       } else {
         setError(messageForError(err));
       }

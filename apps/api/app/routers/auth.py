@@ -22,6 +22,7 @@ from app.deps import (
 )
 from app.errors import ApiError, rate_limited
 from app.models import ApiToken, Consent, EmailToken, PlanMeter, SessionRow, User
+from app.plans import PLANS
 from app.schemas import (
     ChangePasswordIn,
     ForgotPasswordIn,
@@ -278,6 +279,7 @@ def auth_options(request: Request, db: Session = Depends(get_db)):
         "mail": bool(settings.smtp_host),
         "billing": settings.billing_ready,
         "billing_live": settings.billing_live,
+        "plans": PLANS,
         "preview": bool(settings.is_dev and getattr(request.app.state, "preview", False)),
         "sample_audio": settings.asr_engine == "fake",
         "extractive": not settings.llm_api_key,
