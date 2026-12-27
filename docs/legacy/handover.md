@@ -4,6 +4,14 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 30 memiliki bukti sesuai lingkupnya dan 21 masih terbuka. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Hanya perubahan bukti pada daftar ini yang mengubah hitungan. Hasil di cabang tugas tetap terikat pada SHA dan lingkungan uji masing-masing.
 
+### Butir 28 pemulihan luar host
+
+[#49](https://github.com/mirzasnowy/recaps/pull/49) `c2b9d67` di atas [#48](https://github.com/mirzasnowy/recaps/pull/48) `8054747` menambah pemulihan dari satu arsip eksplisit. Skrip memverifikasi checksum ciphertext, autentikasi age dan katalog dump sebelum menulis ke PostgreSQL. Target adalah DB kosong terisolasi dengan nama `recaps_restore_*` dan pemilik dari lingkungan pemulihan. Restore berjalan dalam satu transaksi. Profil baca dan identitas pemulihan disimpan di luar origin.
+
+Docker Linux tanpa jaringan menjalankan PostgreSQL 16, age dan rclone nyata dengan dua tujuan lokal. Tiap restore memulihkan 501 baris, relasi pemilik dan isi yang sama dengan snapshot. Peran pemulihan memiliki tabel. Baris ke-502 ditulis setelah backup dan tidak ikut dipulihkan. Waktu unduh sampai DB pulih adalah 248 ms dan 201 ms. Ini pengukuran lab sebelum smoke aplikasi. Tujuh kasus penolakan mencakup tujuan aktif, nama arsip keliru, DB berisi data, checksum hilang, ciphertext rusak, nama di checksum keliru dan identitas age salah. Uji kegagalan upload kedua mempertahankan tanda sukses lama dan tidak menerbitkan checksum baru.
+
+Operator mengonfirmasi konfigurasi uji belum tersedia. Siapkan host penjadwalan dan project, profil tulis dan baca terpisah untuk lokasi privat OCI dan Tencent, penerima age serta identitas di luar origin, dan batas biaya. Buktikan timer berjalan, baca ulang kedua salinan, pulihkan tiap salinan di luar origin, cocokkan isi dan relasi owner, lalu jalankan smoke aplikasi sebelum mencatat RTO dan RPO. Butir 28 tetap terbuka. Berikutnya butir 30 menguji alarm dan pemulihan origin sampai inbox.
+
 ### Bukti uji per lingkungan
 
 - E5 privat, 26 Desember. Docker 29.1.3, Compose 2.40.3 dan Buildx 0.30.1. Checksum arsip sumber `45c9f0e` cocok. Build API dan web amd64, web 200 serta health API dan stream 200. Pengujian health memakai TestClient dengan konfigurasi dev. Pemeriksaan baru tetap perlu mencocokkan identitas host.
