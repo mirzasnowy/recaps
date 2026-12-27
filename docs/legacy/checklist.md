@@ -6,7 +6,7 @@
 
 [Cadangan dua target](handover.md#backup-dua-target-kandidat) dipulihkan secara terpisah di Tencent. [Pemulihan objek audio uji](handover.md#pemulihan-kandidat-dari-arsip-privat) juga lulus di E5. Bukti pemulihan ini terikat pada latihan dan kandidat yang disebutkan.
 
-Kandidat GitHub [#52](https://github.com/mirzasnowy/recaps/pull/52) adalah `25b80c92405536a55aaf7aa78258f681e8ccab45`. Origin E5 privat persisten masih menjalankan `876a7ef`. Uji gabungan dan [recovery dependensi dan kapasitas terbatas](handover.md#recovery-dependensi-dan-kapasitas-terbatas) lulus pada lab E5 terisolasi. [Status P0 dan batas pengujian](handover.md#status-p0-setelah-merge-55-dan-56).
+Kandidat GitHub [#52](https://github.com/mirzasnowy/recaps/pull/52) adalah `25b80c92405536a55aaf7aa78258f681e8ccab45`. Origin E5 privat persisten telah memakai paket `25b80c9` dengan TLS privat. Uji gabungan dan [recovery dependensi dan kapasitas terbatas](handover.md#recovery-dependensi-dan-kapasitas-terbatas) lulus pada lab E5 terisolasi. [Status P0 dan batas pengujian](handover.md#status-p0-setelah-merge-55-dan-56).
 
 **Kedua domain belum live.** Record web dan TLS publik menunggu [gerbang P0](release.md#p0-sebelum-publik) dan tindakan DNS oleh Luna. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
