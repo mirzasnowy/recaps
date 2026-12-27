@@ -260,6 +260,7 @@ jobs:
         run: |
           docker compose -f docker-compose.monitoring.yml config --quiet
           docker compose -f docker-compose.monitoring.yml -f docker-compose.monitoring.email.yml config --quiet
+          python3 -B -m unittest discover -s ops/tests -v
       - name: Validasi Caddyfile
         run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2 caddy validate --config /etc/caddy/Caddyfile
       - name: Build image API

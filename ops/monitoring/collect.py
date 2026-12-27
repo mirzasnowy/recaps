@@ -16,11 +16,12 @@ from pathlib import Path
 METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 LOKI = "http://127.0.0.1:13100/loki/api/v1/push"
 AUDIT_WINDOW_SECONDS = 600
+ANSI_CONTROL = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
 def run(compose, *args):
     return subprocess.run(
-        ["docker", "compose", *compose, *args],
+        ["docker", "compose", "--ansi", "never", *compose, *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         check=True,
@@ -56,7 +57,7 @@ def cloud_cost(path, now):
 
 def audit_entry(line, since, now):
     try:
-        entry = json.loads(line)
+        entry = json.loads(ANSI_CONTROL.sub("", line))
         if not isinstance(entry, dict) or entry.get("event") != "http_request":
             return None
         request_id = entry["request_id"]
