@@ -159,6 +159,14 @@ sebelum perubahan bucket produksi atau DNS.
 
 `docker compose --profile backup run --rm --no-deps backup` menghasilkan dump di `./backups`, validasi katalog sebelum retensi. Draft timer `ops/recaps-backup.timer` ada di workspace dan belum menjadi bagian rilis. Pasang penjadwalan hanya setelah unit cocok dengan project dan direktori deployment. Salin dump terenkripsi ke bucket privat dan salinan kedua ke Tencent melalui kredensial sempit. Gunakan checksum dan uji dekripsi. Konfirmasi keberhasilan file terbaru di luar host. `bash scripts/restore.sh /path/to/verified.dump recaps_restore_test` memulihkan ke database terpisah. Periksa versi Alembic, jumlah, kepemilikan, isi dan smoke. Untuk data object storage yang memang dipertahankan, pulihkan ke prefix/bucket terisolasi dan verifikasi GET, metadata, checksum dan pemilik sebelum menghubungkan aplikasi. Audio kedaluwarsa tunduk [ADR](../adr/005-audio-tidak-dibackup.md).
 
+### Cadangan terenkripsi di dua tujuan
+
+Unit `recaps-offsite-backup.timer` menjalankan `scripts/backup-offsite.sh` setiap pukul 02.30 WIB. Siapkan `age` dan `rclone` pada host. Buat konfigurasi root dengan mode 0600 di `/etc/recaps/backup-offsite.env` yang memuat `COMPOSE_FILE` sesuai deployment serta `RECAPS_BACKUP_OCI` dan `RECAPS_BACKUP_TENCENT` dalam bentuk `remote:bucket/prefix`. Gunakan dua konfigurasi remote yang mengarah ke layanan berbeda. Simpan konfigurasi rclone dan daftar penerima age di jalur `LoadCredential` unit. Simpan identitas privat pemulihan di luar host.
+
+Dump PostgreSQL dikirim langsung ke age. Skrip mengunggah ciphertext, membaca ulang isinya di kedua tujuan, dan mencocokkan SHA-256. File `/var/lib/recaps-backup/last-success` hanya diperbarui setelah kedua ciphertext dan checksum terverifikasi. Alert jika file tidak ada, usianya melebihi target, atau unit gagal. Skrip tidak menghapus salinan remote. Terapkan retensi bucket sesuai persetujuan operator.
+
+Jalankan unit sekali dan verifikasi kedua tujuan serta pemulihan sebelum mengaktifkan timer. Untuk uji, unduh file `.dump.age` dan `.sha256` dari masing-masing tujuan. Jalankan `sha256sum -c FILE.sha256`, lalu `age -d -i IDENTITY -o verified.dump FILE.dump.age` di direktori privat. Buat checksum dump untuk `scripts/restore.sh` dengan `sha256sum verified.dump | cut -d' ' -f1 > verified.dump.sha256`. Pulihkan tujuan pertama dan kedua ke database kosong yang berbeda. Periksa versi Alembic, relasi pemilik, jumlah dan isi baris. Ukur waktu sejak unduh sampai aplikasi lolos smoke untuk RTO serta selisih umur cadangan untuk RPO. Jalur ini mencadangkan PostgreSQL. Ikuti kebijakan retensi untuk audio dan verifikasi penyimpanan objek yang dipertahankan secara terpisah.
+
 | Insiden | Tindakan |
 |---|---|
 | Oracle down | Tencent kirim alert/status, cek console dan disk, pulihkan VM/DB dari salinan luar host sesuai persetujuan. |
