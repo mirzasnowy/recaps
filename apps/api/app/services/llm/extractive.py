@@ -75,11 +75,13 @@ def evidence_terms(text: str) -> set[str]:
 
 
 def question_parts(question: str) -> list[str]:
+    # Collapse whitespace once so separator matching never rescans a long run.
+    normalized = " ".join(question.split())
     # Keep coordinated objects ("login serta upload") in the same clause.
     parts = re.split(
-        r"\?|,?\s+(?:dan|serta|and)\s+(?=(?:siapa|apa|kapan|bagaimana|mengapa|"
+        r"\?|,? (?:dan|serta|and) (?=(?:siapa|apa|kapan|bagaimana|mengapa|"
         r"berapa|di mana|who|what|when|where|how|why)\b)",
-        question, flags=re.I,
+        normalized, flags=re.I,
     )
     return [
         part.strip() for part in parts if part.strip() and not re.fullmatch(

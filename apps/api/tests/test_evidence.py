@@ -11,7 +11,7 @@ from app.jobs.common import replace_segments_and_chunks
 from app.models import Meeting, User
 from app.services import qa
 from app.services.asr.base import AsrSegment
-from app.services.llm.extractive import ExtractiveLlmClient
+from app.services.llm.extractive import ExtractiveLlmClient, question_parts
 from app.services.prompts import REFUSAL, SUMMARY_SYSTEM_PROMPT
 from tests.conftest import parse_sse
 
@@ -30,6 +30,14 @@ def test_evidence_cannot_be_rewritten(source, draft, expected):
     answer, citations = qa.supported_response("Berapa diskon?", draft, [block])
     assert answer == expected
     assert bool(citations) == (answer != REFUSAL)
+
+
+def test_question_spacing_preserves_clauses_and_coordinated_objects():
+    question = "Apa hasilnya," + " " * 3800 + "dan\tSIAPA menguji login serta upload?"
+    assert question_parts(question + "\nSertakan sitasi timestamp.") == [
+        "Apa hasilnya", "SIAPA menguji login serta upload",
+    ]
+    assert question_parts("Who tested login\nand  upload?") == ["Who tested login and upload"]
 
 
 def test_compound_question_cites_each_segment_inside_one_chunk(user_a):
