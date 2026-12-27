@@ -141,9 +141,10 @@ def register(
         db.add(Consent(user_id=user.id, kind="privacy", version="1"))
     raw_verify = _create_email_token(db, user, "verify", hours=1)
     email_service.send_verify_email(user.email, raw_verify)
-    if not email_verification_required(user):
+    verification_required = email_verification_required(user)
+    if not verification_required:
         create_session(db, user, response)
-    body = {"user": user_out(user)}
+    body = {"user": user_out(user), "verification_required": verification_required}
     if get_settings().expose_dev_tokens and get_settings().is_dev:
         body["dev_verify_token"] = raw_verify
     return body
