@@ -29,6 +29,9 @@ def load_prices() -> dict:
 
 
 def llm_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
+    if model.startswith("groq/"):
+        # Provider invoices are attached to the account owner's own Groq key.
+        return 0.0
     table = load_prices().get("llm", {})
     price = table.get(model) or table.get("default") or {}
     return (
