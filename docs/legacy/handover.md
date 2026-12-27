@@ -32,6 +32,18 @@ Luna memperbaiki delegasi dengan Cloudflare. Google dan Cloudflare menjawab NS/S
 
 Receipt `last-success` untuk backup dua target dan `verified-sgd.json` untuk biaya provider belum tersedia di jalur kolektor E5. Di Tencent, timer probe dan alert serta layanan inbox aktif. Journal mencatat empat eksekusi probe sukses antara 19.33 dan 19.39 WIB, tetapi listener forwarding privat ke readiness kandidat belum ada. Eksekusi timer Tencent belum membuktikan jalur ke kandidat atau transisi alarm dan pemulihan. Butir 30 tetap terbuka dengan 31/51. Reboot, receipt berkala, jalur Tencent mandiri dan inbox masih memerlukan bukti masing-masing.
 
+### Biaya dan probe mandiri kandidat
+
+27 Desember 2026 WIB. Google dan Cloudflare mengembalikan DKIM, SPF dan DMARC yang dipublikasikan Luna. OCI Email Delivery mengonfirmasi domain dan selector DKIM aktif. Latihan Grafana di E5 memakai empat rule kandidat dengan webhook lokal. Hasilnya tepat satu firing dan satu resolved. Setiap payload memuat disk, antrean, usia backup dan biaya. Setelah itu latihan terisolasi dengan SMTP OCI aktif kembali menghasilkan pasangan webhook yang sama. Konfirmasi penerimaan kedua pesan di inbox operator masih ditunggu. Stack latihan dibersihkan dan semua rule NSG awal dipulihkan persis.
+
+Probe Tencent ke E5 memakai reverse SSH antarmesin, listener loopback dan CA privat yang dipin. Timer `recaps-e5-private-probe.timer` aktif. Pada 20.00.16 WIB readiness sehat, pada 20.00.17 WIB probe mendeteksi putus ketika tunnel dihentikan, lalu sehat kembali pukul 20.00.20 WIB setelah tunnel dipulihkan. Timer juga mencatat sampel sehat pukul 20.01.21 dan 20.02.22 WIB. Latihan menghentikan tunnel tersendiri dan membiarkan stack kandidat berjalan.
+
+Dynamic group OCI `recaps-e5-cost-read` cocok dengan tepat satu instance E5. Policy `recaps-e5-cost-read-usage` berisi satu pernyataan `Allow dynamic-group recaps-e5-cost-read to read usage-report in tenancy`. API Usage menerima filter kompartemen Recaps pada setiap kueri. Job memakai instance principal, mengambil data SGD untuk hari UTC lengkap di bulan berjalan, dan hanya menulis receipt berisi total, cap, periode dan waktu pembacaan. Akses IMDS dari jaringan container Docker diblokir oleh `recaps-e5-imds-guard.service`.
+
+`recaps-e5-cost.timer` aktif. Eksekusi pertama yang terverifikasi membaca dua baris biaya dengan total SGD 1,908495258944 sampai 27 Desember pukul 00.00 UTC. Job menulis `/var/lib/recaps-cost/verified-sgd.json` dengan cap SGD 50 dan ambang alarm SGD 40. Eksekusi terjadwal berikutnya perlu dibaca ulang.
+
+Untuk mencabut akses biaya, hentikan dan nonaktifkan `recaps-e5-cost.timer` lalu hentikan `recaps-e5-cost.service`. Di IAM OCI, cabut policy `recaps-e5-cost-read-usage` terlebih dahulu dan hapus dynamic group `recaps-e5-cost-read` setelah konfirmasi operator. Verifikasi akses Usage API E5 sudah ditolak melalui uji autentikasi yang terlingkup. Receipt lama akan dianggap basi oleh kolektor sesuai ambang alert.
+
 ### Monitoring persisten privat E5
 
 27 Desember 2026 WIB. Pemilik mengizinkan pemasangan privat yang tetap berjalan setelah akses operator ditutup. Staging memakai kandidat beku `876a7ef` dan kedua ID image sesi E5 kedua. Pemeriksaan instalasi membuktikan TLS dan readiness privat, PostgreSQL/Redis sehat serta API/stream/worker sehat. S3-compatible storage staging memakai volume privat dan akses terbatas pada bucket. Registrasi bebas dan billing mati. Tidak ada port aplikasi yang dipublikasikan. Grafana dan Loki terikat loopback. SMTP Grafana dinonaktifkan pada stack persisten.
