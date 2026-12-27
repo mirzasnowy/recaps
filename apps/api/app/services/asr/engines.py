@@ -54,11 +54,17 @@ def _get_fw_model():
 class FasterWhisperEngine:
     name = "faster_whisper"
 
-    def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
+    def transcribe(self, wav_path: str, language: str | None, *,
+                   speakers: str = "") -> list[AsrSegment]:
         try:
             segs, _info = _get_fw_model().transcribe(
-                _read_samples(wav_path), language=language, vad_filter=True, beam_size=5
+                _read_samples(wav_path), language=language, vad_filter=True, beam_size=5,
+                word_timestamps=bool(speakers),
             )
+            if speakers:
+                from app.services.asr.diarization import split_by_speaker
+
+                return split_by_speaker(wav_path, list(segs), speakers)
             return [
                 AsrSegment(int(s.start * 1000), int(s.end * 1000), s.text.strip())
                 for s in segs
