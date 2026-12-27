@@ -4,9 +4,20 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [uji ulang Luna](#uji-ulang-luna). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [pendaftaran publik 20 kursi](#pendaftaran-publik-20-kursi). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Pendaftaran publik 20 kursi
+
+Staging publik dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `39d31846daff924d8e08f5a9afc050cd2f4a4e71`. [#59](https://github.com/mirzasnowy/recaps/pull/59) membuka maksimal 20 kursi publik. Akun publik terverifikasi dan reservasi berumur kurang dari satu jam memakai kursi. Akun internal dikecualikan. [CI kandidat](https://github.com/mirzasnowy/recaps/pull/52/checks) lulus 9/9. Tunggu uji ulang Luna sebelum merge main dan tag. [Bukti dan cara menutup pendaftaran](handover.md#pendaftaran-publik-20-kursi).
+
+- UI publik menampilkan formulir, tenggat satu jam dan jumlah kursi tersisa dari API. Kuota diterapkan dalam transaksi basis data untuk pendaftaran sandi dan Google. Akun publik yang belum terverifikasi berhenti memakai kursi tepat satu jam sejak daftar. Verifikasi terlambat ditolak. Timer membersihkan akun yang kedaluwarsa setiap menit. Alamat yang sama dapat langsung didaftarkan kembali. Aktivasi dan reset memakai tautan sekali pakai dengan masa berlaku satu jam.
+- PR #59 lulus 6/6. Ruff dan 19 tes akun lokal lulus. PostgreSQL terisolasi di E5 membuktikan migrasi, hanya satu pemenang untuk kursi terakhir, penghapusan reservasi kedaluwarsa dan pengecualian QA. Basis data staging sebelumnya hanya berisi satu akun QA. Penanda internal dan pengembalian alamat uji diterapkan ke ID lama dengan jumlah rapat diperiksa. Sesi dan tautan uji lama dicabut. Akun pendaftaran publik baru mendapat ID sendiri.
+- Skema staging `0008_internal_accounts`. API, worker, stream, readiness, TLS dan autentikasi SMTP diperiksa. Chromium publik membaca formulir dan jumlah kursi saat deploy. Untuk menutup pendaftaran, setel `REGISTRATION_ENABLED=false` di berkas lingkungan staging dan buat ulang layanan API dengan proyek dan file Compose staging aktif. Periksa opsi publik dan penolakan pendaftaran. Billing tetap mati.
+- Berhenti sesudah deploy. Luna mendaftar dari awal lewat halaman register, membuka aktivasi dari inbox, login, meminta reset, membuka tautan lalu login ulang. Ulangi unggah bilingual, hasil tanpa reload, ringkasan, aksi, kedua bagian Q&A beserta kutipan, posisi waktu, ekspor dan hapus. Bukti inbox baru menunggu Luna. Tahan #52 dan tag sampai Luna lulus pada SHA ini. Jika ada blocker, lanjut PR kandidat berikutnya. Perbaikan ringkasan, riwayat Q&A, JSON dan diarization tetap batch berikutnya.
 
 ### Uji ulang Luna
+
+Riwayat sebelum pendaftaran publik #59.
 
 28 Desember 2026 WIB. [#52](https://github.com/mirzasnowy/recaps/pull/52) masih draft di `476d9b8377b3a901a3c4b6eec960da355a5ebb80`. Staging publik memakai revisi ini. [#58](https://github.com/mirzasnowy/recaps/pull/58) `6587cc4` lulus 6/6, di-squash ke kandidat dan tree diperiksa identik. [CI kandidat](https://github.com/mirzasnowy/recaps/pull/52/checks) lulus 9/9, termasuk CodeQL. Main dan tag tetap ditahan sampai Luna menyatakan lulus untuk revisi ini.
 
