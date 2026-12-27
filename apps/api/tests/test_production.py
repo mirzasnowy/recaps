@@ -117,10 +117,41 @@ def test_readiness_hides_dependency_failures(monkeypatch, client):
     response = client.get("/readyz")
     assert response.status_code == 503
     assert response.json() == {"status": "degraded"}
-    monkeypatch.setattr(embed, "get_embedder", lambda: object())
+    monkeypatch.setattr(embed, "get_embedder", lambda: embed.HashingEmbedder())
     response = client.get("/readyz")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_readiness_probes_inference_and_only_reuses_success(monkeypatch, client):
+    from unittest.mock import Mock
+
+    from app import main
+    from app.services import embed, storage
+
+    monkeypatch.setattr(main, "get_settings", production)
+    monkeypatch.setattr(state, "redis_ready", lambda: True)
+    monkeypatch.setattr(storage, "check_storage", lambda: True)
+    monkeypatch.setattr(embed, "_verified_embedder", None)
+    model = Mock()
+    valid = [1.0] + [0.0] * (embed.DIM - 1)
+    model.embed_query.side_effect = [
+        ValueError("internal model detail"), [1.0], [0.0] * embed.DIM,
+        [float("nan")] * embed.DIM, valid,
+    ]
+    monkeypatch.setattr(embed, "get_embedder", lambda: model)
+    for _ in range(4):
+        response = client.get("/readyz")
+        assert response.status_code == 503
+        assert response.json() == {"status": "degraded"}
+    for _ in range(2):
+        assert client.get("/readyz").status_code == 200
+    assert model.embed_query.call_count == 5
+
+    replacement = Mock()
+    replacement.embed_query.return_value = []
+    monkeypatch.setattr(embed, "get_embedder", lambda: replacement)
+    assert client.get("/readyz").status_code == 503
 
 
 def test_structured_logs_drop_raw_context():
