@@ -2,7 +2,7 @@
 
 ## Acuan 51 butir
 
-Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 30 memiliki bukti sesuai lingkupnya dan 21 masih terbuka. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Hanya perubahan bukti pada daftar ini yang mengubah hitungan. Hasil di cabang tugas tetap terikat pada SHA dan lingkungan uji masing-masing.
+Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 31 memiliki bukti sesuai lingkupnya dan 20 masih terbuka. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Hanya perubahan bukti pada daftar ini yang mengubah hitungan. Hasil di cabang tugas tetap terikat pada SHA dan lingkungan uji masing-masing.
 
 ### Butir 28 pemulihan luar host
 
@@ -10,7 +10,14 @@ Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 30 memiliki b
 
 Docker Linux tanpa jaringan menjalankan PostgreSQL 16, age dan rclone nyata dengan dua tujuan lokal. Tiap restore memulihkan 501 baris, relasi pemilik dan isi yang sama dengan snapshot. Peran pemulihan memiliki tabel. Baris ke-502 ditulis setelah backup dan tidak ikut dipulihkan. Waktu unduh sampai DB pulih adalah 248 ms dan 201 ms. Ini pengukuran lab sebelum smoke aplikasi. Tujuh kasus penolakan mencakup tujuan aktif, nama arsip keliru, DB berisi data, checksum hilang, ciphertext rusak, nama di checksum keliru dan identitas age salah. Uji kegagalan upload kedua mempertahankan tanda sukses lama dan tidak menerbitkan checksum baru.
 
-Operator mengonfirmasi konfigurasi uji belum tersedia. Siapkan host penjadwalan dan project, profil tulis dan baca terpisah untuk lokasi privat OCI dan Tencent, penerima age serta identitas di luar origin, dan batas biaya. Buktikan timer berjalan, baca ulang kedua salinan, pulihkan tiap salinan di luar origin, cocokkan isi dan relasi owner, lalu jalankan smoke aplikasi sebelum mencatat RTO dan RPO. Butir 28 tetap terbuka. Berikutnya butir 30 menguji alarm dan pemulihan origin sampai inbox.
+**Latihan terjadwal lulus pada 27 Desember 2026 WIB.** [#50](https://github.com/mirzasnowy/recaps/pull/50) `596a68d` memakai mode upload-only. PostgreSQL 16.16 di E5 memakai skema `0007_transcript_changes` dan 501 segmen QA. Timer kedua memicu unit pukul 08.13.37 WIB dan keluar 0 sekitar dua detik kemudian. Timer pertama berhenti pada systemd 243/CREDENTIALS sebelum menjalankan skrip. Siklus yang lulus memakai direktori kredensial root-only di RAM. Timer berulang dan `LoadCredential` pada layanan permanen masih perlu validasi.
+
+- Bucket OCI QA privat berversi memakai instance principal terikat pada E5 dengan izin metadata dan pembuatan objek yang dibatasi bucket. Tencent memakai chroot SFTP QA, dengan writer dari E5 saja. Kedua writer dapat list dan upload. Keduanya ditolak saat membaca isi. Reader Tencent ditolak saat menulis. Dua izin baca per objek OCI dicabut setelah unduh. Kunci privat age berada di laptop di luar repo.
+- Dua ciphertext 63.631 byte dan checksum cocok dengan receipt yang dibaca melalui SSH E5. Pengujian dengan kunci age salah tidak menulis tabel. Masing-masing salinan dipulihkan ke DB terpisah di laptop. Isi 30 tabel dan sequence serta relasi pemilik cocok. Smoke API terisolasi lulus untuk login, transkrip, ringkasan dan ekspor akun. Pembacaan OCI pertama gagal di transport, lalu berhasil di endpoint resmi Singapore dengan arsip yang sama.
+- RTO QA dari mulai unduh sampai smoke API 11,246 detik untuk OCI dan 10,142 detik untuk Tencent. Titik tulis terakhir yang kembali berjarak 281,197 detik dari insiden QA, dengan satu segmen pascasnapshot yang sengaja tidak terpulihkan. Ukuran ini berlaku untuk fixture dan host pemulihan yang sudah disiapkan. Pengujian belum menetapkan SLA produksi.
+- Timer dan stack QA berhenti. Nol kontainer, network, atau volume proyek tersisa. Folder RAM dibersihkan dan aturan NSG kembali identik pukul 08.17.44 WIB. Salinan terenkripsi tetap tersedia. Laju Compute indikatif SGD 0,116 per jam. Jendela SSH sekitar 21 menit memberi perkiraan Compute SGD 0,042. Cost API tetap melaporkan Compute bulan berjalan SGD 1,705355958944 dan nol untuk Block Storage serta Object Storage. Saldo promosi dan biaya akhir siklus belum dikonfirmasi API. Izin biaya uji SGD 1.
+
+Butir 28 lulus untuk satu siklus terjadwal. Butir 30 berikutnya memerlukan origin kandidat dan bukti alarm serta pemulihan sampai inbox Tencent.
 
 ### Bukti uji per lingkungan
 

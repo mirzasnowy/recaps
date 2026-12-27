@@ -1,6 +1,6 @@
 # Checklist closed beta Recaps
 
-**30 dari 51 butir memiliki bukti, 21 masih terbuka.** Gunakan [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md) dan [CI pada head yang sama](https://github.com/mirzasnowy/recaps/pull/43/checks) sebagai acuan. [Jejak setiap butir](handover.md#pemetaan-draf-lokal) menjelaskan perubahan cakupan. Setiap centang berlaku untuk lingkungan dan revisi yang disebutkan.
+**31 dari 51 butir memiliki bukti, 20 masih terbuka.** Gunakan [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md) dan [CI pada head yang sama](https://github.com/mirzasnowy/recaps/pull/43/checks) sebagai acuan. [Jejak setiap butir](handover.md#pemetaan-draf-lokal) menjelaskan perubahan cakupan. Setiap centang berlaku untuk lingkungan dan revisi yang disebutkan.
 
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).
 
@@ -39,7 +39,7 @@
 ## 3 · Operasi dan keselamatan pengguna
 
 - [x] Drill PostgreSQL 16 sintetis lokal ke bucket OCI dan Tencent, checksum dan restore terpisah 500/501 baris. [Batas uji dan bukti](handover.md).
-- [ ] Butir 28. Uji [runbook](runbook.md) untuk backup terjadwal dan pemulihan luar host. [#48](https://github.com/mirzasnowy/recaps/pull/48) `8054747` menyiapkan timer dan verifikasi dua salinan terenkripsi. [#49](https://github.com/mirzasnowy/recaps/pull/49) `c2b9d67` memulihkan 501 baris beserta relasi pemilik dan isinya dari masing-masing tujuan lokal. [Bukti dan prasyarat operator](handover.md#butir-28-pemulihan-luar-host). Timer pada host target, pemulihan dari OCI dan Tencent, smoke aplikasi serta RTO/RPO operasional belum diuji.
+- [x] Butir 28. [Latihan terjadwal E5](handover.md#butir-28-pemulihan-luar-host) memakai [#50](https://github.com/mirzasnowy/recaps/pull/50) `596a68d`. Dua salinan terenkripsi di OCI dan Tencent dipulihkan secara terpisah di luar origin. SHA-256, penolakan kunci salah, isi, relasi pemilik dan smoke API cocok. RTO dan RPO diukur untuk latihan QA. Timer berulang origin permanen masih menunggu validasi sebelum rilis.
 - [x] Timer Tencent dan audit privat, uji 12 pasang kondisi buatan. Dua email otomatis origin TEST `TCN-1225-232354` serta pengulangan setelah pengetatan policy `TCN-1225-233435` diterima dan dikonfirmasi pemilik. [Rincian](observability.md), `c42203e`.
 - [ ] Buktikan pemantauan origin aktif dan alarm/pemulihan tiap jenis, termasuk Grafana ke email dan inbox Tencent. Periksa log berdasarkan request ID tanpa PII. Siklus TEST `TCN-1226-123624` sampai inbox dikonfirmasi pemilik. Jangan ulangi.
 - [ ] Kuota menit, upload, storage, limit global dan per akun, tarif provider, alarm biaya, kondisi gagal dan penghentian pengeluaran teruji.
