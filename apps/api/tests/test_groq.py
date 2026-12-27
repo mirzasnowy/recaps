@@ -96,6 +96,12 @@ def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b,
         assert set(db.scalars(select(QaLog.model))) == {f"groq/{GROQ_MODEL}"}
         assert db.scalar(select(func.sum(UsageEvent.amount)).where(
             UsageEvent.kind == "llm_in_tokens", UsageEvent.user_id == uid)) == 4 * 41
+    before = len(requests)
+    edit_path = f"/api/v1/meetings/{uploaded_id}"
+    assert browser.patch(edit_path + "/segments/0", json={"text": "Koreksi lokal."}).is_success
+    assert browser.get(edit_path + "/summary").json() == summary
+    assert browser.get(edit_path + "/transcript").json()["version"] == 1
+    assert len(requests) == before
     fail = True
     failed = dict(parse_sse(browser.post(path, json={
         "question": "Kapan laporan dikirim?", "mode": "post",

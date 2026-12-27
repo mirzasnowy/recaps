@@ -278,7 +278,7 @@ def get_summary(
         raise ApiError(404, "summary_not_ready", "Ringkasan belum tersedia.")
     return {
         "meeting_id": str(meeting.id),
-        "version": revision(db, meeting.id),
+        "version": 0 if summary.model.startswith("groq/") else revision(db, meeting.id),
         "summary_md": summary.summary_md,
         "action_items": summary.action_items,
         "model": summary.model,
