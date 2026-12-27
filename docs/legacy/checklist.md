@@ -6,7 +6,7 @@
 
 [Cadangan dua target](handover.md#backup-dua-target-kandidat) dipulihkan secara terpisah di Tencent. [Pemulihan objek audio uji](handover.md#pemulihan-kandidat-dari-arsip-privat) juga lulus di E5. Bukti pemulihan ini terikat pada latihan dan kandidat yang disebutkan.
 
-Kandidat [#52](https://github.com/mirzasnowy/recaps/pull/52) dan staging publik E5 memakai paket `3829365ea0cc5a1eb7313e95e56b522df4fc1802` sesudah [#57](https://github.com/mirzasnowy/recaps/pull/57). [CodeQL #52](https://github.com/mirzasnowy/recaps/runs/161286780926) menahan promosi karena regex pemisah pertanyaan berisiko lambat pada spasi berulang. Perlu perbaikan dan pemeriksaan ulang sebelum main. **Tahan main dan tag sampai Luna menyatakan lulus pada SHA ini.** [Skenario uji ulang dan batas bukti](handover.md#uji-ulang-luna).
+Kandidat [#52](https://github.com/mirzasnowy/recaps/pull/52) dan staging E5 memakai `476d9b8377b3a901a3c4b6eec960da355a5ebb80`. [#58](https://github.com/mirzasnowy/recaps/pull/58) memperbaiki pemisah pertanyaan sesudah #57. [CI kandidat](https://github.com/mirzasnowy/recaps/pull/52/checks) lulus 9/9, termasuk CodeQL. **Tahan main dan tag sampai Luna menyatakan lulus pada SHA ini.** [Skenario uji ulang dan batas bukti](handover.md#uji-ulang-luna).
 
 **Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
