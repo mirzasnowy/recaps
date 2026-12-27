@@ -101,6 +101,48 @@ cmp previous state/last-success
 [[ $(find oci -name '*.sha256' | wc -l) -eq 1 ]]
 [[ $(find state -maxdepth 1 -type f | wc -l) -eq 2 ]]
 printf 'Failure preserved last verified receipt and published no new checksum\n'
+
+mkdir oci_upload tencent_upload
+export RECAPS_BACKUP_OCI=oracle:/tmp/test/oci_upload
+export RECAPS_BACKUP_TENCENT=tencent:/tmp/test/tencent_upload
+export RECAPS_BACKUP_MODE=upload-only
+export RECAPS_BACKUP_MAX_BYTES=1
+if bash /src/scripts/backup-offsite.sh; then exit 32; fi
+[[ -z "$(find oci_upload tencent_upload -type f -print -quit)" && ! -e state/last-upload ]]
+cat > bin/rclone <<'UPLOAD'
+#!/bin/sh
+test "$1" = "--config" && test "$3" = "copyto" || {
+  touch /tmp/test/unexpected_uploader_command
+  exit 41
+}
+exec /usr/bin/rclone "$@"
+UPLOAD
+chmod 0700 bin/rclone
+export RECAPS_BACKUP_MAX_BYTES=1048576
+bash /src/scripts/backup-offsite.sh
+cmp previous state/last-success
+read -r stamp uploaded sha < state/last-upload
+[[ "$archive" != "$uploaded" && ! -e unexpected_uploader_command ]]
+unlink bin/rclone
+printf -v wrong_digest '%064d' 0
+RECAPS_RESTORE_EXPECTED_SHA256="$wrong_digest" expect_failure 3 oracle:/tmp/test/oci_upload "$uploaded" recaps_restore_rejected
+export RECAPS_RESTORE_EXPECTED_SHA256="$sha"
+for dest in oci_upload tencent_upload; do
+    db="recaps_restore_$dest"
+    remote=oracle
+    if [[ "$dest" == tencent_upload ]]; then remote=tencent; fi
+    createdb --owner=recovery "$db"
+    PGUSER=recovery bash "$restore" "$remote:/tmp/test/$dest" "$uploaded" "$db"
+    cmp <(snapshot recaps) <(snapshot "$db")
+done
+printf 'Upload-only mode respected the byte limit, preserved last-success and restored both uploads using a separate reader invocation\n'
+
+cp state/last-upload previous-upload
+export RECAPS_BACKUP_TENCENT=tencent:/tmp/test/blocked/objects
+if bash /src/scripts/backup-offsite.sh; then exit 33; fi
+cmp previous-upload state/last-upload
+cmp previous state/last-success
+[[ $(find oci_upload -name '*.sha256' | wc -l) -eq 1 ]]
 SH
 chown postgres:postgres bin/docker check
 runuser -u postgres -- bash check

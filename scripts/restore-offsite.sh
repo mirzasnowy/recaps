@@ -20,6 +20,9 @@ database="$3"
   { echo 'Use an existing empty recaps_restore_* database on the isolated server' >&2; exit 2; }
 [[ -s "$RECAPS_RESTORE_RCLONE_CONFIG" && -s "$RECAPS_RESTORE_AGE_IDENTITY" ]] ||
   { echo 'Restore config or identity missing' >&2; exit 2; }
+expected_digest="${RECAPS_RESTORE_EXPECTED_SHA256:-}"
+[[ -z "$expected_digest" || "$expected_digest" =~ ^[0-9a-f]{64}$ ]] ||
+  { echo 'Invalid SHA-256 from the backup receipt' >&2; exit 2; }
 
 started_ms="$(date +%s%3N)"
 scratch="$(mktemp -d -- "${TMPDIR:-/tmp}/recaps-restore-XXXXXXXX")"
@@ -33,6 +36,8 @@ read -r checksum checksum_name < "$scratch/checksum"
 [[ "$checksum" =~ ^[0-9a-f]{64}$ && "$checksum_name" == "$archive" &&
    "$(cat "$scratch/checksum")" == "$checksum  $archive" ]] ||
   { echo 'Invalid archive checksum record' >&2; exit 3; }
+[[ -z "$expected_digest" || "$checksum" == "$expected_digest" ]] ||
+  { echo 'Archive checksum differs from the backup receipt' >&2; exit 3; }
 
 rclone --config "$RECAPS_RESTORE_RCLONE_CONFIG" copyto "$remote/$archive" "$scratch/archive.age" 2>/dev/null ||
   { echo 'Cannot download the encrypted archive' >&2; exit 3; }
