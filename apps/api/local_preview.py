@@ -1,5 +1,6 @@
 """Loopback-only Community preview. Never imported by the deployed ASGI apps."""
 
+import argparse
 import json
 import os
 import secrets
@@ -18,22 +19,23 @@ MODEL = ROOT / "models" / "whisper-base"
 ORIGIN = "http://127.0.0.1:3210"
 
 
-def configure():
-    DATA.mkdir(parents=True, exist_ok=True)
+def configure(api_port: int = 8000, origin: str = ORIGIN):
+    data = DATA if api_port == 8000 else DATA.with_name(f"preview-{api_port}")
+    data.mkdir(parents=True, exist_ok=True)
     sys.path.append(str(ROOT / "models" / "preview-runtime"))
     os.environ.update(
         APP_ENV="local",
-        DATABASE_URL=f"sqlite:///{(DATA / 'community.sqlite3').as_posix()}",
+        DATABASE_URL=f"sqlite:///{(data / 'community.sqlite3').as_posix()}",
         REDIS_URL="",
         QUEUE_MODE="inline",
         S3_ENDPOINT="local",
         SESSION_COOKIE_NAME="recaps_preview_session",
         SESSION_TTL_DAYS="1",
-        LOCAL_STORAGE_DIR=str(DATA / "storage"),
+        LOCAL_STORAGE_DIR=str(data / "storage"),
         STORAGE_SIGNING_SECRET=secrets.token_urlsafe(),
-        PUBLIC_WEB_ORIGIN=ORIGIN,
-        PUBLIC_API_ORIGIN="http://127.0.0.1:8000",
-        PUBLIC_WS_URL="ws://127.0.0.1:8000/ws/live",
+        PUBLIC_WEB_ORIGIN=origin,
+        PUBLIC_API_ORIGIN=f"http://127.0.0.1:{api_port}",
+        PUBLIC_WS_URL=f"ws://127.0.0.1:{api_port}/ws/live",
         EXTENSION_ORIGIN="",
         SMTP_HOST="",
         GOOGLE_CLIENT_ID="",
@@ -85,8 +87,9 @@ SAMPLES = (
 )
 
 
-def run():
-    configure()
+def run(api_port: int = 8000, web_port: int = 3210):
+    origin = f"http://127.0.0.1:{web_port}"
+    configure(api_port, origin)
     from app.db import get_db, get_engine
     from app.deps import authenticate, user_out
     from app.errors import ApiError, rate_limited
@@ -116,7 +119,7 @@ def run():
 
     @app.post("/api/v1/preview/session")
     def start(request: Request, response: Response, db: Session = Depends(get_db)):
-        if request.headers.get("origin") != ORIGIN:
+        if request.headers.get("origin") != origin:
             raise ApiError(403, "forbidden_origin", "Buka pratinjau dari komputer ini.")
         active = authenticate(db, request)
         if active and active.email.endswith("@recaps.invalid"):
@@ -211,8 +214,16 @@ def run():
         return {"user": user_out(user)}
 
     # Never log storage signatures or WebSocket ticket URLs.
-    uvicorn.run(app, host="127.0.0.1", port=8000, proxy_headers=False, access_log=False)
+    uvicorn.run(app, host="127.0.0.1", port=api_port, proxy_headers=False, access_log=False)
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--api-port", type=int, default=8000)
+    parser.add_argument("--web-port", type=int, default=3210)
+    args = parser.parse_args()
+    if not all(1024 <= port <= 65535 for port in (args.api_port, args.web_port)):
+        parser.error("Use ports between 1024 and 65535")
+    if args.api_port == args.web_port:
+        parser.error("Use different ports for API and web")
+    run(args.api_port, args.web_port)
