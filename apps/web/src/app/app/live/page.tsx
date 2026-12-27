@@ -474,7 +474,7 @@ export default function LivePage() {
           'Centang Bagikan audio tab di jendela pemilihan. Pilih tab rapatnya (bukan jendela atau seluruh layar), lalu aktifkan opsi Bagikan audio tab.',
         );
       } else if (err instanceof DOMException && err.name === 'NotAllowedError') {
-        setError('Izin ditolak. Izinkan akses mikrofon (dan berbagi tab) untuk merekam, lalu coba lagi.');
+        setError('Izin ditolak. Buka izin situs di bilah alamat, pilih Mikrofon → Izinkan, lalu tekan Mulai merekam lagi. Jika memakai audio tab, izinkan berbagi tab.');
       } else {
         setError(messageForError(err));
       }

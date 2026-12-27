@@ -4,6 +4,14 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { apiFetch, GOOGLE_LOGIN_URL } from '@/lib/api';
 
+export interface PlanLimits {
+  minutes_per_month: number;
+  max_meeting_minutes: number;
+  asks_per_day: number;
+  max_docs: number;
+  max_kb_bytes: number;
+}
+
 interface Options {
   registration_open: boolean;
   registration_limit: number;
@@ -12,6 +20,7 @@ interface Options {
   mail: boolean;
   billing: boolean;
   billing_live?: boolean;
+  plans?: Record<'free' | 'plus', PlanLimits>;
   preview: boolean;
   sample_audio: boolean;
   extractive: boolean;

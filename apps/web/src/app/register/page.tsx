@@ -139,7 +139,10 @@ function RegisterForm() {
       {options.data.registration_remaining != null && (
         <p role="status">Sisa {options.data.registration_remaining} dari {options.data.registration_limit} kursi</p>
       )}
-      <p className="auth-lead">Verifikasi email dalam 1 jam untuk mengamankan kursimu dan mendapat 300 menit transkripsi serta 50 permintaan AI satu kali.</p>
+      <p className="auth-lead">Verifikasi email dalam 1 jam untuk mengamankan kursimu.
+        {options.data.plans?.free && (' Kredit Gratis satu kali mencakup ' +
+          options.data.plans.free.minutes_per_month + ' menit transkripsi dan ' +
+          options.data.plans.free.asks_per_day + ' permintaan AI.')}</p>
       {error ? (
         <div className="mt-4">
           <Alert kind="error">{error}</Alert>
