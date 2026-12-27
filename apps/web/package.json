@@ -25,6 +25,12 @@
   },
   "name": "recaps-web",
   "overrides": {
+    "@huggingface/transformers": {
+      "sharp": "^0.35.5"
+    },
+    "onnxruntime-node": {
+      "tar": "^8.0.2"
+    },
     "postcss": "$postcss"
   },
   "private": true,
