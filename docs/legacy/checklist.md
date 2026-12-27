@@ -6,6 +6,8 @@
 
 [Preflight kandidat 27 Desember](handover.md#preflight-butir-30) lulus untuk arsip, manifest dan identitas E5. Sesi privat berikutnya membuktikan alur inti dan korelasi request ID di E5. Delegasi DNS publik ke Cloudflare lulus. Monitoring permanen, inbox, record web dan TLS publik masih terbuka. Hitungan tetap 31/51.
 
+[Monitoring persisten privat di E5](handover.md#monitoring-persisten-privat-e5) sudah terpasang. Timer enabled dan active, dua siklus koleksi serta request ID di Loki terbukti. Butir 30 tetap terbuka sampai ada sampel setelah sesi operator ditutup, pemeriksaan Tencent tanpa laptop serta alarm dan pemulihan empat sinyal di inbox.
+
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).
 
 ## 1 · Kode dan regresi

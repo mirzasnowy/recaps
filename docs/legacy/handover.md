@@ -26,6 +26,16 @@ Sesi kedua menguji SHA yang sama dengan retensi audio fixture tujuh hari. Digest
 
 Luna memperbaiki delegasi dengan Cloudflare. Google dan Cloudflare menjawab NS/SOA yang sama. Apex dan www belum memiliki A, dan pengujian CNAME/TXT DKIM, SPF serta DMARC belum menemukan record. Rilis web dan pengiriman Grafana tetap menunggu. Belum ada monitoring permanen, TLS publik, undangan atau bukti penutupan butir 30 dari kedua sesi sementara.
 
+### Monitoring persisten privat E5
+
+27 Desember 2026 WIB. Pemilik mengizinkan pemasangan privat yang tetap berjalan setelah akses operator ditutup. Staging memakai kandidat beku `876a7ef` dan kedua ID image sesi E5 kedua. Pemeriksaan instalasi membuktikan TLS dan readiness privat, PostgreSQL/Redis sehat serta API/stream/worker sehat. S3-compatible storage staging memakai volume privat dan akses terbatas pada bucket. Registrasi bebas dan billing mati. Tidak ada port aplikasi yang dipublikasikan. Grafana dan Loki terikat loopback. SMTP Grafana dinonaktifkan pada stack persisten.
+
+Timer `recaps-876-private-observe.timer` enabled dan active. Dua koleksi berbeda, scrape Prometheus, tujuh aturan Grafana serta lookup request ID API asli dengan field yang diizinkan di Loki terbukti. Aturan NSG awal dipulihkan dan koneksi operator ditutup pada 18.22.19 WIB. Readback dari celah tanpa akses operator dan ketahanan setelah reboot masih perlu bukti target.
+
+Autentikasi OCI SMTP lewat STARTTLS dan penerimaan envelope lulus ulang. Kuota OCI 200 per hari dan laju 10 per menit. Tidak ada DATA, alarm atau pemulihan dikirim dalam pengecekan. Delegasi Cloudflare sudah terlihat di Google serta Cloudflare. Record A web sengaja ditahan sesuai arahan pemilik. DKIM, SPF dan DMARC serta pengiriman sebenarnya masih perlu verifikasi. Izin inbox mencakup tepat satu pasangan uji dan harus mencakup kondisi yang diklaim. Kebijakan bawaan Grafana mengelompokkan berdasarkan nama alert. Uji grouping di penerima lokal sebelum relay diaktifkan, atau mintakan izin volume yang sesuai.
+
+Bukti yang masih terbuka: collector dibuktikan sesudah operator terputus, receipt backup dan biaya segar berkala, Tencent mengukur langsung tanpa jembatan laptop, empat sinyal mencapai inbox saat alarm dan pulih, restore/hapus/rollback E5 yang lengkap, serta gate P0 lainnya. Kedua domain belum live. Undangan, merge rilis, tag dan billing live tetap ditahan.
+
 ### Kandidat closed beta dan monitoring
 
 [Draft #52](https://github.com/mirzasnowy/recaps/pull/52) sekarang memakai `876a7ef68916d09c1c0f921f096ec683fd216979` dengan CI 9/9. Kandidat memuat #21, #23–26, #43 hingga `5077370`, #45, #46, #48–51, #53 dan #54. #53 dan #54 masing-masing lulus 6/6 dan telah digabung ke cabang kandidat. Main tetap `5d16445`. #21 dan #52 tetap terbuka. #44 dan #47 berada di luar cakupan kandidat.
