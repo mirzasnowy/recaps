@@ -84,6 +84,44 @@ def test_live_ws_ticket_other_user_404():
     assert resp.status_code == 404
 
 
+def test_live_disconnect_persists_tail_without_notifying_closed_socket(
+    user_a, stream_client, monkeypatch
+):
+    from starlette.websockets import WebSocket
+
+    client, _ = user_a
+    text = "Ucapan terakhir tersimpan."
+    monkeypatch.setattr(stream, "_transcribe_utterance", lambda *_: text)
+    sent_types = []
+    send_json = WebSocket.send_json
+
+    async def record_message(self, data, mode="text"):
+        sent_types.append(data["type"])
+        await send_json(self, data, mode=mode)
+
+    monkeypatch.setattr(WebSocket, "send_json", record_message)
+    meeting = client.post(
+        "/api/v1/meetings", json={"title": "Putus saat berbicara", "source": "live"}
+    ).json()["id"]
+    request = {"meeting_id": meeting}
+    assert client.post(
+        "/api/v1/consents", json={**request, "kind": "recording_notice", "version": "1"}
+    ).status_code == 201
+    ticket = client.post("/api/v1/live/ws-ticket", json=request).json()["ticket"]
+    with stream_client.websocket_connect(f"/ws/live?ticket={ticket}") as ws:
+        ws.send_json({"type": "start", **request})
+        assert ws.receive_json() == {"type": "ready"}
+        for _ in range(10):
+            ws.send_bytes(_pcm_frame())
+        ws.send_json({"type": "ping"})
+        assert ws.receive_json() == {"type": "pong"}
+
+    assert sent_types == ["ready", "pong"]
+    transcript = client.get(f"/api/v1/meetings/{meeting}/transcript").json()
+    assert [segment["text"] for segment in transcript["segments"]] == [text]
+    assert client.get(f"/api/v1/meetings/{meeting}").json()["status"] == "done"
+
+
 def test_live_decision_uses_transcript_and_owned_kb_before_stop(
     user_a, user_b, stream_client, monkeypatch
 ):
