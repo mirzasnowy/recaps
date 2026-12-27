@@ -43,19 +43,56 @@ started=$(date +%s)
 bash /src/scripts/backup-offsite.sh
 read -r stamp archive sha < state/last-success
 test -n "$sha"
+export PGHOST=/tmp PGUSER=recaps PGDATABASE=recaps
+export RECAPS_RESTORE_RCLONE_CONFIG="$CREDENTIALS_DIRECTORY/rclone.conf"
+export RECAPS_RESTORE_AGE_IDENTITY=/tmp/test/age-id
+restore=/src/scripts/restore-offsite.sh
+psql -d recaps -Xq -v ON_ERROR_STOP=1 -c 'CREATE ROLE recovery LOGIN'
+snapshot() {
+    psql -d "$1" -XAt -v ON_ERROR_STOP=1 -c \
+      "select count(*) || ':' || min(m.owner_id) || ':' || encode(sha256(convert_to(string_agg(content,',' order by s.id),'UTF8')),'hex') from transcript_segments s join meetings m on m.id=s.meeting_id"
+}
+snapshot recaps > origin.stats
+grep -q '^501:17:' origin.stats
+psql -d recaps -Xq -v ON_ERROR_STOP=1 -c "INSERT INTO transcript_segments VALUES (502,42,'after backup')"
 for dest in oci tencent; do
-    (cd "$dest"; sha256sum -c "$archive.sha256" >/dev/null)
-    age -d -i age-id -o "$dest.dump" "$dest/$archive"
-    createdb -h /tmp -U recaps "$dest"
-    pg_restore -h /tmp -U recaps -d "$dest" --single-transaction --exit-on-error "$dest.dump"
-    psql -h /tmp -U recaps -d "$dest" -XAt -c \
-      "select count(*) || ':' || min(m.owner_id) || ':' || md5(string_agg(content,',' order by s.id)) from transcript_segments s join meetings m on m.id=s.meeting_id" > "$dest.stats"
-    grep -q '^501:17:' "$dest.stats"
+    db="recaps_restore_$dest"
+    remote=oracle
+    if [[ "$dest" == tencent ]]; then remote=tencent; fi
+    createdb --owner=recovery "$db"
+    PGUSER=recovery bash "$restore" "$remote:/tmp/test/$dest" "$archive" "$db"
+    snapshot "$db" > "$dest.stats"
+    cmp origin.stats "$dest.stats"
+    [[ "$(psql -d "$db" -XAt -c "SELECT tableowner FROM pg_tables WHERE schemaname='public' GROUP BY tableowner")" == recovery ]]
     printf '%s local target restored 501 rows and ownership\n' "$dest"
 done
-cmp oci.stats tencent.stats
-cmp oci.dump tencent.dump
+grep -q '^502:17:' <(snapshot recaps)
 printf 'Both restores matched in %s seconds after export start\n' "$(( $(date +%s) - started ))"
+
+expect_failure() {
+    expected="$1"
+    shift
+    result=0
+    bash "$restore" "$@" || result=$?
+    [[ "$result" == "$expected" ]]
+}
+createdb recaps_restore_rejected
+expect_failure 2 oracle:/tmp/test/oci "$archive" recaps
+expect_failure 2 oracle:/tmp/test/oci "../$archive" recaps_restore_rejected
+expect_failure 5 oracle:/tmp/test/oci "$archive" recaps_restore_oci
+cmp origin.stats <(snapshot recaps_restore_oci)
+expect_failure 3 oracle:/tmp/test/missing "$archive" recaps_restore_rejected
+mkdir tampered
+cp "oci/$archive" "oci/$archive.sha256" tampered/
+printf x >> "tampered/$archive"
+expect_failure 3 oracle:/tmp/test/tampered "$archive" recaps_restore_rejected
+printf '%s  %s\n' "$sha" "../$archive" > "tampered/$archive.sha256"
+expect_failure 3 oracle:/tmp/test/tampered "$archive" recaps_restore_rejected
+age-keygen -o /tmp/test/wrong-id 2>/dev/null
+RECAPS_RESTORE_AGE_IDENTITY=/tmp/test/wrong-id expect_failure 4 oracle:/tmp/test/oci "$archive" recaps_restore_rejected
+[[ "$(psql -d recaps_restore_rejected -XAt -c "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" == 0 ]]
+[[ -z "$(find /tmp -maxdepth 1 -type d -name 'recaps-restore-*' -user postgres -print -quit)" ]]
+printf 'Rejected restore cases left the database and temporary files clean\n'
 cp state/last-success previous
 touch blocked
 export RECAPS_BACKUP_TENCENT=tencent:/tmp/test/blocked/objects

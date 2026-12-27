@@ -165,7 +165,14 @@ Unit `recaps-offsite-backup.timer` menjalankan `scripts/backup-offsite.sh` setia
 
 Dump PostgreSQL dikirim langsung ke age. Skrip mengunggah ciphertext, membaca ulang isinya di kedua tujuan, dan mencocokkan SHA-256. File `/var/lib/recaps-backup/last-success` hanya diperbarui setelah kedua ciphertext dan checksum terverifikasi. Alert jika file tidak ada, usianya melebihi target, atau unit gagal. Skrip tidak menghapus salinan remote. Terapkan retensi bucket sesuai persetujuan operator.
 
-Jalankan unit sekali dan verifikasi kedua tujuan serta pemulihan sebelum mengaktifkan timer. Untuk uji, unduh file `.dump.age` dan `.sha256` dari masing-masing tujuan. Jalankan `sha256sum -c FILE.sha256`, lalu `age -d -i IDENTITY -o verified.dump FILE.dump.age` di direktori privat. Buat checksum dump untuk `scripts/restore.sh` dengan `sha256sum verified.dump | cut -d' ' -f1 > verified.dump.sha256`. Pulihkan tujuan pertama dan kedua ke database kosong yang berbeda. Periksa versi Alembic, relasi pemilik, jumlah dan isi baris. Ukur waktu sejak unduh sampai aplikasi lolos smoke untuk RTO serta selisih umur cadangan untuk RPO. Jalur ini mencadangkan PostgreSQL. Ikuti kebijakan retensi untuk audio dan verifikasi penyimpanan objek yang dipertahankan secara terpisah.
+Jalankan unit sekali dan verifikasi kedua tujuan serta pemulihan sebelum mengaktifkan timer. Di host pemulihan yang terpisah, siapkan PostgreSQL dan ekstensi yang sesuai dengan sumber. Buat dua database kosong dengan nama berawalan `recaps_restore_` dan pemilik peran pemulihan. Tetapkan `PGHOST` dan `PGUSER` khusus server itu. Set `RECAPS_RESTORE_RCLONE_CONFIG` ke profil rclone baca-saja dan `RECAPS_RESTORE_AGE_IDENTITY` ke jalur identitas pemulihan di luar origin. Gunakan `TMPDIR` privat pada media terenkripsi atau tmpfs yang cukup untuk ciphertext dan dump. Ambil nama arsip dari tanda `last-success` yang sudah diverifikasi.
+
+```bash
+bash scripts/restore-offsite.sh "$OCI_BACKUP_REMOTE" "$ARCHIVE" recaps_restore_oci
+bash scripts/restore-offsite.sh "$TENCENT_BACKUP_REMOTE" "$ARCHIVE" recaps_restore_tencent
+```
+
+Skrip memverifikasi checksum ciphertext dan dekripsi sebelum menulis ke DB. `pg_restore` memakai satu transaksi, dengan pemilik dan hak dari lingkungan pemulihan. Gunakan `verify-migration.py` untuk mencocokkan versi skema, relasi pemilik dan isi dengan snapshot acuan. Uji layanan sebelum mencatat RTO dari mulai pemulihan sampai smoke lulus. Catat waktu pemulihan DB per tujuan dan titik data terakhir yang kembali saat mengukur RPO. Uji usia hasil penjadwalan, termasuk kegagalan satu siklus. Jalur ini mencadangkan PostgreSQL. Ikuti kebijakan retensi audio dan pulihkan objek yang dipertahankan secara terpisah.
 
 | Insiden | Tindakan |
 |---|---|
