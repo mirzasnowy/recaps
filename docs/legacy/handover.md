@@ -2,7 +2,9 @@
 
 ## Acuan 51 butir
 
-Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 31 memiliki bukti sesuai lingkupnya dan 20 masih terbuka. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Hanya perubahan bukti pada daftar ini yang mengubah hitungan. Hasil di cabang tugas tetap terikat pada SHA dan lingkungan uji masing-masing.
+Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Kedua domain masih belum live. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
+
+Bagian bertanggal dan latihan lama di bawah mencatat kondisi pada waktu pengujian. Gunakan ringkasan di atas, hasil uji per detektor dan readback akhir untuk status saat ini.
 
 ### Preflight butir 30
 
@@ -12,7 +14,7 @@ Validasi Bash, Python, browser runner dan Compose lokal lulus. Manifest QA mengu
 
 Satu snapshot console OCI berisi fingerprint ED25519 dengan satu kunci yang cocok. Aturan saat dicek memuat satu SSH /32 dan subnet tanpa ingress. Tidak ada SSH, perubahan aturan, atau sesi QA baru. Cost API menampilkan SGD 2,576 untuk seri Compute bulanan. Estimasi lama untuk 40 menit sebesar SGD 0,078 masih perlu dicocokkan dengan kredit yang tersedia. Layanan yang tercatat melaporkan saldo tersedia 0 dan kueri commitment tidak memberi bukti kredit tambahan. Satu E5 tercatat RUNNING dan tidak ada instance Always Free aktif di kompartemen Recaps. Izin awal selanjutnya dipakai setelah konfirmasi pemilik. Lihat hasil sesi privat di bawah.
 
-Dua resolver publik mengembalikan SERVFAIL untuk apex, www dan CNAME DKIM. DNS di tangan Luna. Belum ada pengiriman ALARM atau RECOVERED, pengujian kandidat di E5, bukti monitoring permanen, TLS publik atau undangan. Pertahankan 31/51 dan butir 30 terbuka. Setelah kredit dan DNS tersedia, uji target privat, lalu buktikan pemantauan permanen, alarm dan pemulihan per sinyal serta semua P0 sebelum rilis.
+Saat preflight, dua resolver publik mengembalikan SERVFAIL untuk apex, www dan CNAME DKIM. Snapshot saat itu memuat 31/51 dan butir 30 belum lulus. Hasil terbaru DNS email, monitoring dan notifikasi ada di [bukti kandidat](#biaya-dan-probe-mandiri-kandidat).
 
 ### E5 privat 876a7ef
 
@@ -30,29 +32,54 @@ Luna memperbaiki delegasi dengan Cloudflare. Google dan Cloudflare menjawab NS/S
 
 27 Desember 2026 WIB. Kandidat privat `876a7ef` dibaca dengan host key ED25519 yang dipin dari OCI Console. Interval 18.22.19 hingga 19.40.07 WIB mencakup masa setelah SSH operator pertama ditutup dan sebelum koneksi readback. Timer `recaps-876-private-observe.timer` enabled dan active. Journal mencatat 212 koleksi sukses dan Prometheus menyimpan 154 timestamp koleksi berbeda dalam interval tersebut. Sampel kolektor termutakhir di journal pukul 19.39.50 WIB. Aturan SSH sementara satu IP dihapus dan semua aturan NSG awal cocok pada pembacaan akhir.
 
-Receipt `last-success` untuk backup dua target dan `verified-sgd.json` untuk biaya provider belum tersedia di jalur kolektor E5. Di Tencent, timer probe dan alert serta layanan inbox aktif. Journal mencatat empat eksekusi probe sukses antara 19.33 dan 19.39 WIB, tetapi listener forwarding privat ke readiness kandidat belum ada. Eksekusi timer Tencent belum membuktikan jalur ke kandidat atau transisi alarm dan pemulihan. Butir 30 tetap terbuka dengan 31/51. Reboot, receipt berkala, jalur Tencent mandiri dan inbox masih memerlukan bukti masing-masing.
+Pada readback 19.40 WIB, kedua receipt belum tersedia dan listener Tencent ke kandidat belum terpasang. Journal Tencent mencatat empat eksekusi probe antara 19.33 dan 19.39 WIB. [Konfigurasi berikutnya](#biaya-dan-probe-mandiri-kandidat) membuktikan kesiapan jalur mandiri dan receipt. Ketahanan sesudah reboot tetap berada di luar latihan ini.
 
 ### Biaya dan probe mandiri kandidat
 
-27 Desember 2026 WIB. Google dan Cloudflare mengembalikan DKIM, SPF dan DMARC yang dipublikasikan Luna. OCI Email Delivery mengonfirmasi domain dan selector DKIM aktif. Latihan Grafana di E5 memakai empat rule kandidat dengan webhook lokal. Hasilnya tepat satu firing dan satu resolved. Setiap payload memuat disk, antrean, usia backup dan biaya. Setelah itu latihan terisolasi dengan SMTP OCI aktif kembali menghasilkan pasangan webhook yang sama. Konfirmasi penerimaan kedua pesan di inbox operator masih ditunggu. Stack latihan dibersihkan dan semua rule NSG awal dipulihkan persis.
+27 Desember 2026 WIB. Google dan Cloudflare mengembalikan DKIM, SPF dan DMARC yang dipublikasikan Luna. OCI Email Delivery mengonfirmasi domain dan selector DKIM aktif. Latihan Grafana di E5 memakai empat rule kandidat dengan webhook lokal. Hasilnya tepat satu firing dan satu resolved. Setiap payload memuat disk, antrean, usia backup dan biaya. Setelah itu, pemilik mengonfirmasi dua pesan di inbox operator, masing-masing memuat keempat sinyal. Bukti ini berlaku untuk jalur notifikasi. Stack latihan dibersihkan dan semua rule NSG awal dipulihkan persis.
 
 Probe Tencent ke E5 memakai reverse SSH antarmesin, listener loopback dan CA privat yang dipin. Timer `recaps-e5-private-probe.timer` aktif. Pada 20.00.16 WIB readiness sehat, pada 20.00.17 WIB probe mendeteksi putus ketika tunnel dihentikan, lalu sehat kembali pukul 20.00.20 WIB setelah tunnel dipulihkan. Timer juga mencatat sampel sehat pukul 20.01.21 dan 20.02.22 WIB. Latihan menghentikan tunnel tersendiri dan membiarkan stack kandidat berjalan.
 
 Dynamic group OCI `recaps-e5-cost-read` cocok dengan tepat satu instance E5. Policy `recaps-e5-cost-read-usage` berisi satu pernyataan `Allow dynamic-group recaps-e5-cost-read to read usage-report in tenancy`. API Usage menerima filter kompartemen Recaps pada setiap kueri. Job memakai instance principal, mengambil data SGD untuk hari UTC lengkap di bulan berjalan, dan hanya menulis receipt berisi total, cap, periode dan waktu pembacaan. Akses IMDS dari jaringan container Docker diblokir oleh `recaps-e5-imds-guard.service`.
 
-`recaps-e5-cost.timer` aktif. Eksekusi pertama yang terverifikasi membaca dua baris biaya dengan total SGD 1,908495258944 sampai 27 Desember pukul 00.00 UTC. Job menulis `/var/lib/recaps-cost/verified-sgd.json` dengan cap SGD 50 dan ambang alarm SGD 40. Eksekusi terjadwal berikutnya perlu dibaca ulang.
+`recaps-e5-cost.timer` aktif. Eksekusi pertama yang terverifikasi dan eksekusi timer pukul 20.30.06 WIB membaca dua baris biaya Recaps dengan total SGD 1,908495258944 sampai 27 Desember pukul 00.00 UTC. Receipt kedua terbit pukul 20.30.07 WIB. Collector membaca nilai itu dengan cap SGD 50 dan ambang alarm SGD 40. Pembacaan periode lengkap tersebut belum mencakup biaya pada sisa hari UTC berjalan.
 
 Untuk mencabut akses biaya, hentikan dan nonaktifkan `recaps-e5-cost.timer` lalu hentikan `recaps-e5-cost.service`. Di IAM OCI, cabut policy `recaps-e5-cost-read-usage` terlebih dahulu dan hapus dynamic group `recaps-e5-cost-read` setelah konfirmasi operator. Verifikasi akses Usage API E5 sudah ditolak melalui uji autentikasi yang terlingkup. Receipt lama akan dianggap basi oleh kolektor sesuai ambang alert.
+
+### Pemulihan kandidat dari arsip privat
+
+Arsip E5 kandidat `876a7ef` yang tersegel sebelumnya dibuka di laptop operator. Dump SQL 61.711 byte dipulihkan ke PostgreSQL 16.16 terisolasi di Tencent. Versi Alembic `0007_transcript_changes`, digest isi 23 tabel, dua pengguna uji dan relasi pemilik satu rapat cocok. Latihan SQL selesai dalam 7,97 detik dan container pemulihan sudah dibuang. Rekaman uji 2.880.078 byte juga dipulihkan ke object store terisolasi di E5. Tipe MIME dan SHA-256 cocok, pemeriksaan setelah hapus mengembalikan 404, dan resource pemulihan dibersihkan. Latihan objek belum menguji penghapusan melalui UI atau API aplikasi.
+
+### Backup dua target kandidat
+
+Database E5 `876a7ef` dienkripsi dengan age sebelum unggah. Bucket OCI yang sudah ada memakai prefix khusus E5 dan user API terpisah. Policy `recaps-e5-backup-objects` membatasi izin pada `OBJECT_CREATE`, `OBJECT_INSPECT` dan `OBJECT_READ` untuk prefix tersebut. Penandatangan backup berbeda dari instance principal biaya. Target kedua memakai SFTP dengan akun dan chroot tersendiri di Tencent. Kedua tujuan melewati baca ulang ciphertext dan checksum sebelum receipt `last-success` diterbitkan.
+
+Salinan OCI dan Tencent masing-masing ditarik kembali, didekripsi di laptop dan dipulihkan ke PostgreSQL 16.16 terisolasi di Tencent. Kunci pemulihan berada di laptop operator. Kedua restore menghasilkan digest isi 23 tabel yang sama pada revisi `0007_transcript_changes` dan tidak memiliki rapat tanpa pemilik. Waktu latihan restore database 5,09 detik dari OCI dan 5,06 detik dari Tencent, dihitung setelah dekripsi. Eksekusi yang dijadwalkan systemd secara terpisah menerbitkan receipt kedua. Timer harian `recaps-e5-offsite-backup.timer` aktif pada 02.30 WIB.
+
+Untuk mencabut akses backup, hentikan timer dan service `recaps-e5-offsite-backup`. Cabut policy `recaps-e5-backup-objects` dan kunci API user backup di OCI. Cabut kunci akun SFTP `recaps-e5-backup` di Tencent. Lakukan pencabutan setelah operator mengonfirmasi jadwal penggantinya dan akses pemulihan untuk salinan yang dipertahankan.
+
+### Uji terpisah keempat detektor
+
+27 Desember 2026 WIB, kandidat `876a7ef` di E5. Kolektor kandidat membaca volume ext4 uji khusus, Redis dan RQ uji dari image API kandidat, serta dua receipt latihan. Prometheus mengambil output kolektor. Grafana memakai ekspresi, interval evaluasi 30 detik dan masa pending dua menit dari kandidat. Rute webhook uji mengelompokkan per nama alert dengan interval notifikasi singkat. Setiap putaran mengubah satu input. SMTP latihan ini mati, karena jalur email sudah dibuktikan dengan konfirmasi inbox terpisah.
+
+| Detektor | Nilai dari kolektor | Firing WIB | Resolved WIB |
+| --- | --- | --- | --- |
+| Disk | 6.232.285.184 byte turun ke 674.828.288 byte setelah volume uji diisi, lalu kembali ke 6.232.285.184 byte | 20.17.26 | 20.18.27 |
+| Antrean | 0, enam job RQ sungguhan di antrean `default` dalam Redis uji, lalu kembali ke nol | 20.21.28 | 20.22.28 |
+| Backup | Receipt uji berubah dari segar menjadi 28 jam dan kembali segar | 20.25.25 | 20.26.24 |
+| Biaya | Receipt uji bergerak dari SGD 3 ke SGD 41 dengan cap SGD 50, lalu kembali ke SGD 3. SGD 41 digunakan sebagai input latihan. | 20.29.27 | 20.30.28 |
+
+Grafana mengirim tepat delapan transisi ke webhook lokal, satu firing dan satu resolved untuk masing-masing rule. Readback sesudah latihan mengonfirmasi container dan volume uji sudah bersih, aturan NSG awal dipulihkan persis, serta `/readyz` dan `/login` mengembalikan HTTP 200 melalui TLS privat. Kolektor membaca kedua receipt operasional. Inbox privat Tencent menyimpan pasangan origin alarm dan recovered pukul 20.00.17 dan 20.00.20 WIB. Status Tencent masih operational pada 20.32.14 WIB. Kueri publik pada 20.30 WIB belum menemukan A atau AAAA untuk apex maupun www.
 
 ### Monitoring persisten privat E5
 
 27 Desember 2026 WIB. Pemilik mengizinkan pemasangan privat yang tetap berjalan setelah akses operator ditutup. Staging memakai kandidat beku `876a7ef` dan kedua ID image sesi E5 kedua. Pemeriksaan instalasi membuktikan TLS dan readiness privat, PostgreSQL/Redis sehat serta API/stream/worker sehat. S3-compatible storage staging memakai volume privat dan akses terbatas pada bucket. Registrasi bebas dan billing mati. Tidak ada port aplikasi yang dipublikasikan. Grafana dan Loki terikat loopback. SMTP Grafana dinonaktifkan pada stack persisten.
 
-Timer `recaps-876-private-observe.timer` enabled dan active. Dua koleksi berbeda, scrape Prometheus, tujuh aturan Grafana serta lookup request ID API asli dengan field yang diizinkan di Loki terbukti. Aturan NSG awal dipulihkan dan koneksi operator ditutup pada 18.22.19 WIB. Readback dari celah tanpa akses operator dan ketahanan setelah reboot masih perlu bukti target.
+Timer `recaps-876-private-observe.timer` enabled dan active. Dua koleksi berbeda, scrape Prometheus, tujuh aturan Grafana serta lookup request ID API asli dengan field yang diizinkan di Loki terbukti. Aturan NSG awal dipulihkan dan koneksi operator ditutup pada 18.22.19 WIB. [Readback pasca-SSH](#readback-monitoring-e5-dan-tencent) kemudian membuktikan koleksi mandiri. Reboot tidak termasuk latihan.
 
 Autentikasi OCI SMTP lewat STARTTLS dan penerimaan envelope lulus ulang. Kuota OCI 200 per hari dan laju 10 per menit. Tidak ada DATA, alarm atau pemulihan dikirim dalam pengecekan. Delegasi Cloudflare sudah terlihat di Google serta Cloudflare. Record A web sengaja ditahan sesuai arahan pemilik. DKIM, SPF dan DMARC serta pengiriman sebenarnya masih perlu verifikasi. Izin inbox mencakup tepat satu pasangan uji dan harus mencakup kondisi yang diklaim. Kebijakan bawaan Grafana mengelompokkan berdasarkan nama alert. Uji grouping di penerima lokal sebelum relay diaktifkan, atau mintakan izin volume yang sesuai.
 
-Bukti yang masih terbuka: collector dibuktikan sesudah operator terputus, receipt backup dan biaya segar berkala, Tencent mengukur langsung tanpa jembatan laptop, empat sinyal mencapai inbox saat alarm dan pulih, restore/hapus/rollback E5 yang lengkap, serta gate P0 lainnya. Kedua domain belum live. Undangan, merge rilis, tag dan billing live tetap ditahan.
+Setelah cakupan monitoring ditutup, pekerjaan rilis berlanjut pada P0. Rollback kandidat, penghapusan lewat aplikasi, kapasitas live dan SMTP akun masih perlu bukti target. Kedua domain belum live.
 
 ### Kandidat closed beta dan monitoring
 
@@ -141,7 +168,7 @@ Nomor berikut menghubungkan 51 butir yang berasal dari draf root dengan arsip pa
 | 12–13 | 11 | Build ARM64 lulus. Digest dan beban worker bersama stream di origin masih terbuka. |
 | 15–19, 20 | 13–17, 18–19 | Bukti dasar sama. Satu butir A1 lokal merangkum pembuatan resource dan kegagalan alokasi. |
 | 21–25, 26 | 20, 21 | Butir 24 lulus melalui uji privat #22. Operasi permanen, migrasi ke origin berikutnya dan TLS publik tetap terbuka. |
-| 27–35 | 22–30 | Status sama. Pemulihan sintetis dan pesan TEST terbatas pada latihan masing-masing. |
+| 27–35 | 22–30 | Butir 30 kini lulus pada kandidat E5 privat. Bukti sintetis dan pesan TEST lama berlaku pada latihan masing-masing. |
 | 36–37 | 5, 31 | Regresi RAG mengulang cakupan B10. Pengukuran ARM #32 dan #39 sintetis. Validasi independen dengan peserta tetap terbuka. |
 | 38–42 | 31–35 | Status sama. Retensi, perangkat fisik dan confidence masih memerlukan bukti. |
 | 43–45 | 33, 36 | #27 memeriksa API. #36 `016b3b4` memeriksa Edge dan PostgreSQL pada dua sesi dengan audio sintetis. Konflik dua perangkat belum diuji. |
