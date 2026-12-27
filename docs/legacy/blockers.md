@@ -6,7 +6,7 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 Kandidat `876a7ef`, perbaikan dependensi web dan monitoring privat dilacak pada [handover #52–54](handover.md#kandidat-closed-beta-dan-monitoring). Akses publik memerlukan uji layanan nyata di E5, jalan mundur, serta DNS dan TLS kedua nama. Autentikasi SMTP OCI dan envelope pengirim sudah diterima. Publikasi DKIM oleh Luna, pengiriman dan pemulihan alarm sampai inbox masih terbuka.
 
-**Blokir operasional butir 30.** OCI melaporkan saldo tersedia nol pada layanan yang terbaca. Endpoint commitment tidak memberi bukti alokasi terpisah. Jangan buka sesi E5 berbatas kredit sampai saldo trial terkonfirmasi. Google dan Cloudflare mengembalikan SERVFAIL untuk domain beta dan DKIM. Luna perlu memulihkan resolusi. Origin permanen dan jalur Tencent tanpa laptop masih diperlukan. [Bukti preflight](handover.md#preflight-butir-30).
+**Blokir operasional butir 30.** Pemilik mengonfirmasi kredit trial lewat Console dan mengizinkan sesi privat. Grafana di E5 menerima dua koleksi Prometheus dan menemukan request ID nyata di Loki. Data ini berasal dari stack sementara yang sudah dibersihkan. Luna sudah memulihkan delegasi Cloudflare. Google dan Cloudflare menjawab NS/SOA. Record A dan autentikasi email belum ada. Origin permanen, pemeriksaan Tencent tanpa laptop, dan pasangan alarm serta pemulihan per sinyal sampai inbox masih diperlukan. [Bukti E5](handover.md#e5-privat-876a7ef).
 
 | ID dan status | Dampak / bukti | Perbaikan minimum dan regresi wajib |
 |---|---|---|

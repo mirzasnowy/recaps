@@ -4,7 +4,7 @@
 
 [Kandidat #52 dan monitoring #54](handover.md#kandidat-closed-beta-dan-monitoring) menambah bukti CI, Docker lokal, dan autentikasi SMTP OCI. Butir 30 tetap terbuka sampai pemantauan kandidat permanen, audit request ID di target serta pemicu dan pemulihan alert sampai ke inbox terbukti. Target sesudah gerbang ini adalah [closed beta live di kedua domain](release.md#rilis-closed-beta-pertama).
 
-[Preflight kandidat 27 Desember](handover.md#preflight-butir-30) lulus untuk arsip, manifest dan identitas E5. Kredit trial yang bisa dipakai dan DNS publik belum terverifikasi. Hitungan tetap 31/51.
+[Preflight kandidat 27 Desember](handover.md#preflight-butir-30) lulus untuk arsip, manifest dan identitas E5. Sesi privat berikutnya membuktikan alur inti dan korelasi request ID di E5. Delegasi DNS publik ke Cloudflare lulus. Monitoring permanen, inbox, record web dan TLS publik masih terbuka. Hitungan tetap 31/51.
 
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).
 
