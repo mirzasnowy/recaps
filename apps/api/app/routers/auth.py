@@ -13,7 +13,13 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.deps import client_ip, get_current_user, user_out
+from app.deps import (
+    client_ip,
+    email_verification_required,
+    get_current_user,
+    require_verified_email,
+    user_out,
+)
 from app.errors import ApiError, rate_limited
 from app.models import ApiToken, Consent, EmailToken, PlanMeter, SessionRow, User
 from app.schemas import (
@@ -134,8 +140,10 @@ def register(
         db.add(Consent(user_id=user.id, kind="privacy", version="1"))
     raw_verify = _create_email_token(db, user, "verify", hours=1)
     email_service.send_verify_email(user.email, raw_verify)
-    create_session(db, user, response)
-    body = {"user": user_out(user)}
+    verification_required = email_verification_required(user)
+    if not verification_required:
+        create_session(db, user, response)
+    body = {"user": user_out(user), "verification_required": verification_required}
     if get_settings().expose_dev_tokens and get_settings().is_dev:
         body["dev_verify_token"] = raw_verify
     return body
@@ -156,6 +164,7 @@ def login(
     ).scalar_one_or_none()
     if user is None or expired(user) or not verify_password(user.password_hash, payload.password):
         raise ApiError(401, "invalid_credentials", "Email atau kata sandi salah.")
+    require_verified_email(user)
     clear_rate_limit(key)
     create_session(db, user, response)
     return {"user": user_out(user)}

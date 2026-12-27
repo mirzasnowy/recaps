@@ -84,7 +84,9 @@ def test_new_free_credits_are_once_and_separate_from_plus(user_a, monkeypatch):
         db.commit()
         assert client.get("/api/v1/usage").json()["asks_today"] == 1
     monkeypatch.setattr(get_settings(), "smtp_host", "configured")
-    assert client.get("/api/v1/usage").json()["verification_required"]
+    blocked = client.get("/api/v1/usage")
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "email_verification_required"
     response = client.post("/api/v1/ask", json={"question":"Kapan rapatnya?"})
     assert response.status_code == 403
 

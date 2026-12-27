@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
-import { messageForError } from '@/lib/errors';
+import { errorCodeOf, messageForError } from '@/lib/errors';
 import { useOptions, SignInChoices } from '@/components/Access';
 import { Entry } from '@/components/chrome';
 import { Alert, btnPrimary, Field, inputCls, Spinner } from '@/components/ui';
@@ -66,7 +66,8 @@ function LoginForm() {
         setPassword('');
       }
     } catch (err) {
-      setError(messageForError(err));
+      if (errorCodeOf(err) === 'email_verification_required') router.replace('/register?check_email=1');
+      else setError(messageForError(err));
     } finally {
       setBusy(false);
     }

@@ -163,6 +163,19 @@ function authResponse(route, json, status = 200) {
   });
 }
 
+test('after registration the check-email page survives reload without onboarding', async ({ page }) => {
+  await page.route('**/api/v1/auth/register', route => authResponse(route, { user }, 201));
+  await page.goto('/register');
+  await page.locator('#email').fill('signup@example.org');
+  await page.locator('#password').fill('example-only-123');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Buat akun' }).click();
+  await expect(page).toHaveURL(/\/register\?check_email=1$/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Cek email verifikasi' })).toBeVisible();
+  await expect(page.locator('form')).toHaveCount(0);
+});
+
 test('shows remaining seats and handles the last seat taken during signup', async ({ page }) => {
   await page.route('**/api/v1/auth/options', route => authResponse(route, {
     registration_open: true, registration_limit: 20, registration_remaining: 1,
