@@ -16,6 +16,7 @@ from app.db import get_db
 from app.errors import ApiError, not_found, unauthorized
 from app.models import ApiToken, Document, ExtensionMeeting, Meeting, QaLog, SessionRow, User
 from app.observability import user_id_ctx
+from app.services.registration import expired
 from app.services.security import token_digest
 
 
@@ -38,6 +39,11 @@ def check_extension_meeting(request: Request, db: Session, meeting_id) -> None:
             raise not_found()
 
 
+def _active_user(db: Session, user_id) -> User | None:
+    user = db.get(User, user_id)
+    return user if user is not None and not expired(user) else None
+
+
 def authenticate(db: Session, request: Request) -> User | None:
     settings = get_settings()
     raw = request.cookies.get(settings.session_cookie_name)
@@ -47,7 +53,7 @@ def authenticate(db: Session, request: Request) -> User | None:
         ).scalar_one_or_none()
         if row is not None and _aware(row.expires_at) > datetime.now(UTC):
             request.state.authenticated_at = _aware(row.created_at)
-            return db.get(User, row.user_id)
+            return _active_user(db, row.user_id)
         return None
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):
@@ -63,7 +69,7 @@ def authenticate(db: Session, request: Request) -> User | None:
             request.state.extension_token_id = row.id
             row.last_used_at = now
             db.commit()
-            return db.get(User, row.user_id)
+            return _active_user(db, row.user_id)
     return None
 
 

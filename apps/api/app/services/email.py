@@ -42,7 +42,7 @@ def send_verify_email(email: str, raw_token: str) -> None:
         email,
         "Verifikasi email Recaps",
         f"Buka tautan ini untuk memverifikasi emailmu:\n{origin}/register?token={raw_token}\n"
-        "Tautan berlaku 24 jam.",
+        "Tautan dan reservasi kursi berlaku 1 jam sejak pendaftaran.",
     )
 
 

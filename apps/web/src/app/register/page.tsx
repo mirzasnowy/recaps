@@ -136,7 +136,7 @@ function RegisterForm() {
       {options.data.registration_remaining != null && (
         <p role="status">Sisa {options.data.registration_remaining} dari {options.data.registration_limit} kursi</p>
       )}
-      <p className="auth-lead">Verifikasi email untuk mendapat 300 menit transkripsi dan 50 permintaan AI satu kali.</p>
+      <p className="auth-lead">Verifikasi email dalam 1 jam untuk mengamankan kursimu dan mendapat 300 menit transkripsi serta 50 permintaan AI satu kali.</p>
       {error ? (
         <div className="mt-4">
           <Alert kind="error">{error}</Alert>

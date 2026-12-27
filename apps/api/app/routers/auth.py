@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -25,11 +25,17 @@ from app.schemas import (
     VerifyEmailIn,
 )
 from app.services import email as email_service
+from app.services.registration import (
+    BETA_SEATS,
+    expired,
+    lock_registration,
+    remaining_seats,
+    require_seat,
+)
 from app.services.security import hash_password, new_token, token_digest, verify_password
 from app.services.state import clear_rate_limit, hit_rate_limit
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
-BETA_SEATS = 20
 
 
 def _set_session_cookie(response: Response, raw_token: str) -> None:
@@ -100,21 +106,6 @@ def _require_registration_open() -> None:
         raise ApiError(403, "registration_closed", "Pendaftaran akun baru sedang ditutup.")
 
 
-def _remaining_seats(db: Session) -> int:
-    return max(0, BETA_SEATS - db.scalar(select(func.count()).select_from(User)))
-
-
-def _require_seat(db: Session) -> None:
-    # Serialize account creation through commit across all API workers.
-    if db.get_bind().dialect.name == "postgresql":
-        db.execute(text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
-    else:
-        # SQLite takes its writer lock even when this updates zero rows.
-        db.execute(text("UPDATE users SET id = id WHERE 0"))
-    if not _remaining_seats(db):
-        raise ApiError(409, "registration_full", "Semua kursi beta sudah terisi.")
-
-
 @router.post("/register", status_code=201)
 def register(
     payload: RegisterIn, request: Request, response: Response,
@@ -123,7 +114,7 @@ def register(
     _require_registration_open()
     if not hit_rate_limit(f"rl:register:{client_ip(request)}", 10, 3600):
         raise rate_limited()
-    _require_seat(db)
+    require_seat(db, payload.email)
     existing = db.execute(
         select(User).where(User.email == payload.email)
     ).scalar_one_or_none()
@@ -141,7 +132,7 @@ def register(
     if payload.accept_terms:
         db.add(Consent(user_id=user.id, kind="terms", version="1"))
         db.add(Consent(user_id=user.id, kind="privacy", version="1"))
-    raw_verify = _create_email_token(db, user, "verify", hours=24)
+    raw_verify = _create_email_token(db, user, "verify", hours=1)
     email_service.send_verify_email(user.email, raw_verify)
     create_session(db, user, response)
     body = {"user": user_out(user)}
@@ -163,7 +154,7 @@ def login(
     user = db.execute(
         select(User).where(User.email == payload.email)
     ).scalar_one_or_none()
-    if user is None or not verify_password(user.password_hash, payload.password):
+    if user is None or expired(user) or not verify_password(user.password_hash, payload.password):
         raise ApiError(401, "invalid_credentials", "Email atau kata sandi salah.")
     clear_rate_limit(key)
     create_session(db, user, response)
@@ -186,9 +177,12 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 @router.post("/verify-email")
 def verify_email(payload: VerifyEmailIn, db: Session = Depends(get_db)):
+    lock_registration(db)
     row = _consume_email_token(db, payload.token, "verify")
     user = db.get(User, row.user_id)
-    if user is not None and user.email_verified_at is None:
+    if user is None or expired(user):
+        raise ApiError(400, "invalid_token", "Tautan verifikasi sudah kedaluwarsa.")
+    if user.email_verified_at is None:
         user.email_verified_at = datetime.now(UTC)
     db.commit()
     return {"ok": True}
@@ -209,7 +203,7 @@ def forgot_password(
         "ok": True,
         "message": "Jika email terdaftar, tautan atur ulang sudah dikirim.",
     }
-    if user is not None:
+    if user is not None and not expired(user):
         raw = _create_email_token(db, user, "reset", hours=1)
         email_service.send_reset_email(user.email, raw)
         if get_settings().expose_dev_tokens and get_settings().is_dev:
@@ -221,7 +215,7 @@ def forgot_password(
 def reset_password(payload: ResetPasswordIn, db: Session = Depends(get_db)):
     row = _consume_email_token(db, payload.token, "reset")
     user = db.get(User, row.user_id)
-    if user is None:
+    if user is None or expired(user):
         raise ApiError(400, "invalid_token", "Tautan tidak valid atau sudah kedaluwarsa.")
     _replace_password(db, user, payload.password)
     return {"ok": True}
@@ -267,7 +261,7 @@ def _google_configured() -> bool:
 @router.get("/options")
 def auth_options(request: Request, db: Session = Depends(get_db)):
     settings = get_settings()
-    remaining = _remaining_seats(db) if settings.registration_open else None
+    remaining = remaining_seats(db) if settings.registration_open else None
     return {
         "google": _google_configured(),
         "registration_open": settings.registration_open and remaining != 0,
@@ -350,7 +344,7 @@ def google_callback(
     ).scalar_one_or_none()
     if user is None:
         _require_registration_open()
-        _require_seat(db)
+        require_seat(db, email)
         user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
         if user is not None:
             raise ApiError(409, "email_taken", "Masuk dengan metode akun yang sudah ada.")

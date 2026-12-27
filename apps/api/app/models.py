@@ -73,6 +73,7 @@ class User(Base):
     password_hash: Mapped[str | None] = mapped_column(Text)
     google_id: Mapped[str | None] = mapped_column(Text, unique=True)
     stripe_customer_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    is_internal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     plan: Mapped[str] = mapped_column(Text, nullable=False, default="free")
     default_mode: Mapped[str] = mapped_column(Text, nullable=False, default="cloud")
