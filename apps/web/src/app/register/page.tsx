@@ -47,13 +47,13 @@ function RegisterForm() {
     setBusy(true);
     setError(null);
     try {
-      await apiFetch('/auth/register', {
+      const result = await apiFetch<{ verification_required?: boolean }>('/auth/register', {
         method: 'POST',
         body: { email: email.trim(), password, accept_terms: accept },
       });
       qc.clear();
       setPassword('');
-      router.replace('/register?check_email=1');
+      router.replace(result.verification_required === false ? '/onboarding' : '/register?check_email=1');
     } catch (err) {
       const code = errorCodeOf(err);
       if (code === 'registration_closed' || code === 'registration_full') {
