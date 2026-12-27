@@ -15,7 +15,18 @@ Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di b
 - Satu sesi live 22 detik dan satu batch 90 detik pada `876a7ef` benar-benar overlap 22,05 detik, menghasilkan dua dan delapan segmen. Minimum RAM tersedia 5.888 MiB dari sepuluh sampel. Pengujian sendiri sebelumnya memicu satu log gagal palsu saat socket putus, yang diperbaiki #56. Error browser dari request uji memberi HTTP 204, counter naik satu dan request ID cocok di Loki privat melalui empat field yang diizinkan. Ingress metrik menjawab 404. Label rilis serta notifikasi error aplikasi belum terbukti.
 - Cost API terakhir yang tercatat untuk kompartemen Recaps bernilai SGD 1,908495 sampai batas hari UTC lengkap. Angka SGD 41 berasal dari receipt latihan detektor dengan ambang SGD 40. Saldo kredit terkini dan biaya sesi ini tidak diatribusikan dari angka tersebut.
 
-Urutan berikutnya di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) adalah recovery Redis, PostgreSQL dan worker di lab privat untuk tree kandidat final, diikuti bukti kapasitas bertahap, notifikasi error, rollback rilis lengkap dan origin pascatrial. Cocokkan status tiap gerbang dengan [daftar P0](release.md#p0-sebelum-publik). DNS web ditangani Luna setelah persetujuan rilis. Kedua domain belum live.
+### Recovery dependensi dan kapasitas terbatas
+
+28 Desember 2026 WIB. [#52](https://github.com/mirzasnowy/recaps/pull/52) masih draft di `25b80c9` dengan CI 9/9. Tree memuat squash #55 `b46236f` dan #56 `25b80c9`. Dua lab memakai image aplikasi yang dibentuk dari runtime terverifikasi dan delta sumber tepat pada head kandidat.
+
+- Lab recovery menghentikan PostgreSQL dan Redis bergantian. Readiness melalui TLS privat masing-masing bergerak HTTP 200 ke 503 lalu kembali ke 200. PostgreSQL terdeteksi setelah 0 detik bulat dan pulih dalam 2 detik. Redis terdeteksi dalam 9 detik dan pulih dalam 0 detik bulat. Angka pembulatan mengikuti interval pengamatan harness.
+- Saat worker berhenti, unggahan audio manusia bertanda tangan tetap antre di Redis. Worker yang dihidupkan memproses job yang sama menjadi delapan segmen. Akun lain ditolak dan hapus lewat aplikasi menghapus objek audio yang masih disimpan.
+- Lab kapasitas memproses satu live dengan audio 22 detik bersama dua batch 90 detik. Live menyimpan dua segmen dan setiap batch delapan. Overlap terukur 23,017 detik terhadap penerimaan frame live dan umpan status batch. WebSocket siap 0,525 detik, final pertama 25,548 detik dari frame pertama dan status selesai 17,522 detik setelah frame terakhir. Kedua batch selesai 37,09 detik dari awal frame live.
+- RAM host tersedia minimum 5.971,9 MiB dari sembilan sampel. API mencapai 1.026,05 MiB dengan satu worker API. Gunakan batas memori yang diuji di lab bila membawa konfigurasi ini ke staging. Satu putaran tidak menetapkan p95, WER, jumlah pengguna atau kapasitas multi-live. Kedua lab bersih dan aturan NSG kembali persis.
+- Lab jalur staging menguji Caddy dan MinIO melalui origin TLS privat yang sama. PUT bertanda tangan diterima, percobaan overwrite menerima 412, GET bertanda tangan mengembalikan byte yang sama, GET tanpa tanda tangan menerima 403, endpoint admin menerima 404 dan hapus lewat aplikasi kembali 404 dari storage. WebSocket putus tetap menyimpan dua segmen dan batch menyimpan delapan segmen. Jalur ini memakai CA lab.
+- OCI masih mencatat satu E5 RUNNING dan dua bucket cadangan dengan akses privat dalam kompartemen Recaps. Biaya Recaps SGD 1,908495 sampai batas lengkap terakhir yang dikembalikan API. Saldo kredit sekarang belum terverifikasi.
+
+Pemilik meminta staging melalui `recaps.id` dahulu, lalu merge paket yang sama ke main setelah stabil dan feedback positif. Lengkapi konfigurasi target, P0 tersisa dan koordinasi DNS web dengan Luna sesuai [issue #22](https://github.com/mirzasnowy/recaps/issues/22). Cloudflare belum menemukan A atau AAAA untuk apex maupun www. Main masih `5d16445`.
 
 ### Preflight butir 30
 
