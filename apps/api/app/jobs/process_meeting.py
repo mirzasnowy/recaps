@@ -18,7 +18,7 @@ from app.observability import asr_rtf, get_logger
 from app.plans import plan_for
 from app.services import quota, storage
 from app.services.asr.base import AsrError, language_for
-from app.services.asr.engines import get_asr_engine
+from app.services.asr.engines import FasterWhisperEngine, get_asr_engine
 from app.services.llm.base import LlmUnavailable
 from app.services.llm.groq import GroqUnavailable, for_account
 from app.services.summary import summarize_segments
@@ -188,7 +188,12 @@ def process_meeting(meeting_id: str) -> None:
 
         engine = get_asr_engine()
         asr_started = time.perf_counter()
-        segments = engine.transcribe(wav, language_for(language))
+        # Bound the optional clustering pass on CPU workers. Live never uses it.
+        models = get_settings().diarization_model_dir
+        if models and 2 <= duration <= 1800 and isinstance(engine, FasterWhisperEngine):
+            segments = engine.transcribe(wav, language_for(language), speakers=models)
+        else:
+            segments = engine.transcribe(wav, language_for(language))
         if duration > 0:
             asr_rtf.labels(engine=engine.name, mode="batch").observe(
                 (time.perf_counter() - asr_started) / duration

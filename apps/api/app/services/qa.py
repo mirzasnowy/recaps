@@ -113,7 +113,7 @@ def _segment_hits(db: Session, user: User, meeting: Meeting, hits: list[Retrieve
                 continue
             if seg.text and seg.text in hit.text:
                 seen.add(seg.idx)
-                yield Retrieved("transcript", seg.text, hit.score, seg.start_ms, seg.end_ms)
+                yield seg, hit.score
 
 
 def build_context(
@@ -186,16 +186,17 @@ def build_context(
             )
         else:
             transcript_hits = []
-        for item in _segment_hits(db, user, meeting, transcript_hits):
+        for item, score in _segment_hits(db, user, meeting, transcript_hits):
             candidates.append(
                 ContextBlock(
                     ref="",
                     kind="transcript",
                     source=item.text,
-                    text=item.text,
-                    score=item.score,
+                    text=f"{item.speaker}: {item.text}" if item.speaker else item.text,
+                    score=score,
                     citation={
                         "type": "transcript",
+                        **({"speaker": item.speaker} if item.speaker else {}),
                         "start_ms": item.start_ms,
                         "end_ms": item.end_ms,
                     },
@@ -337,7 +338,8 @@ def supported_response(question: str, draft: str, blocks: list[ContextBlock]) ->
         citation = dict(block.citation)
         if block.kind == "document":
             citation["quote"] = quote
-        quotes.append(f"“{quote}” [{ref}]")
+        who = citation.get("speaker")
+        quotes.append((f"{who}: " if who else "") + f"“{quote}” [{ref}]")
         citations.append(citation)
         if len(quotes) == 3:
             break
@@ -426,6 +428,7 @@ def ask_stream(
                     '\nJawab setiap bagian pertanyaan secara langsung. Keluaran adalah JSON '
                     '{"answers":[{"index":1,"answer":"jawaban",'
                     '"ref":"T1","quote":"kutipan persis sumber"}]}. '
+                    'Label pembicara sebelum titik dua bukan bagian kutipan. '
                     'Indeks mengikuti bagian pertanyaan. Ref hanya di kolom ref, T, L atau K. '
                     'Isi satu jawaban per bagian yang didukung. Kosongkan daftar jika tidak tahu.'
                 )},

@@ -40,6 +40,49 @@ def revision(db, mid):
         TranscriptChange.meeting_id == mid, TranscriptChange.confirmed.is_not(None))) or 0
 
 
+class SpeakerEdit(BaseModel):
+    previous: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=60)
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, value):
+        name = " ".join(value.split())
+        if not any(c.isalpha() for c in name) or any(
+            not c.isalnum() and c not in " .'-" for c in name
+        ):
+            raise ValueError("Gunakan nama tanpa simbol khusus.")
+        return name
+
+
+@router.patch("/meetings/{mid}/speaker")
+def rename_speaker(mid: str, body: SpeakerEdit, user=Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    meeting = locked(db, user, mid)
+    segments = db.scalars(select(TranscriptSegment).where(
+        TranscriptSegment.meeting_id == meeting.id, TranscriptSegment.user_id == user.id,
+        TranscriptSegment.speaker.is_not(None),
+    )).all()
+    selected = [s for s in segments if s.speaker == body.previous]
+    if not selected:
+        raise not_found("Pembicara")
+    if any(s.speaker != body.previous and s.speaker.casefold() == body.name.casefold()
+           for s in segments):
+        raise ApiError(409, "speaker_exists", "Nama ini sudah dipakai pembicara lain.")
+    for s in selected:
+        s.speaker = body.name
+    summary = db.scalar(select(Summary).where(
+        Summary.meeting_id == meeting.id, Summary.user_id == user.id
+    ).with_for_update())
+    if summary:
+        summary.action_items = [
+            {**task, "owner": body.name} if task.get("owner") == body.previous else task
+            for task in summary.action_items
+        ]
+    db.commit()
+    return {"updated": len(selected)}
+
+
 class Term(BaseModel):
     heard: str = Field(min_length=2, max_length=80)
     preferred: str = Field(min_length=2, max_length=80)
