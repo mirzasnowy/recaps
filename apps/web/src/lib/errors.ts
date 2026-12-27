@@ -24,7 +24,7 @@ const MESSAGES: Record<string, string> = {
   weak_password: 'Kata sandi minimal 10 karakter.',
   validation_error: 'Ada isian yang belum benar. Periksa lagi formulirnya.',
   rate_limited: 'Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.',
-  quota_exceeded: 'Kuota Recaps habis. Lanjutkan di perangkat, gunakan kunci sendiri, atau lihat paket Plus.',
+  quota_exceeded: 'Kuota cloud habis, termasuk saat memakai Groq. Kamu bisa lanjut di Mode Privat.',
   asks_quota_exceeded: 'Batas pertanyaan AI hari ini sudah habis. Coba lagi besok, atau lihat paket Plus.',
   file_too_large: 'File terlalu besar untuk paketmu. Coba file yang lebih kecil.',
   unsupported_format: 'Format file ini belum didukung. Pakai mp3, m4a, wav, mp4, atau webm.',

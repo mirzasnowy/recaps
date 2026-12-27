@@ -175,7 +175,9 @@ def save_revision(db, meeting, segment, text, change=None):
 def reindex(db, meeting):
     rebuild_chunks_from_segments(db, meeting)
     summary = db.get(Summary, meeting.id)
-    if summary:
+    # Editing is local. Never replace a paid/provider result with an extractive
+    # summary or send an edited transcript to the provider implicitly.
+    if summary and not summary.model.startswith("groq/"):
         text = " ".join(db.scalars(select(TranscriptSegment.text).where(
             TranscriptSegment.meeting_id == meeting.id).order_by(TranscriptSegment.idx)))
         prior = {t["task"]: t for t in summary.action_items}

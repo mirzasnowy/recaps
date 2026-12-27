@@ -388,6 +388,10 @@ function MeetingDetailInner() {
                 : 'Versi asli'}
             </p>
           )}
+          {done && (tab === 'ringkasan' || tab === 'aksi') && summary.data && transcript.data &&
+            summary.data.version < transcript.data.version && (
+              <Alert>Ringkasan dan tugas berasal dari transkrip asli. Koreksi tersimpan di transkrip dan tersedia untuk tanya jawab. Koreksi belum dikirim ulang ke Groq.</Alert>
+            )}
           {done && tab === 'transkrip' && transcript.data?.can_correct && <CorrectionReview id={id} />}
           {tab === 'ringkasan' ? (
             <section id="ringkasan" role="tabpanel" aria-label="Ringkasan" className={cardCls}>
