@@ -28,7 +28,7 @@ Sumber aplikasi di atas #21 `efdcefa` memakai #23 `046b45d`, #24 `6326eec`, #25 
 - **Unggah dan hasil.** Satu WAV manusia berbahasa Indonesia berdurasi 90 detik. URL bertanda tangan 200, PUT bersyarat 200, konfirmasi 202, HEAD anonim 403. Tombol buka rapat muncul sebelum antrean selesai. Setelah RQ selesai ada 8 segmen, 97 kata, tanpa label pembicara. Ringkasan ekstraktif 477 karakter, satu tugas tersimpan setelah muat ulang. Ekspor TXT dan MD berhasil. Satu sitasi literal cocok dengan rentang waktu dan klik membuka transkrip. Ekspor akun JSON mencakup segmen, ringkasan, Q&A dan sitasi. Ini belum mengukur WER, kualitas semantik independen, versi setelah koreksi Plus atau percakapan campuran.
 - **Pemulihan sebelum hapus.** Cadangan PostgreSQL dan salinan terpisah objek QA disimpan terenkripsi dengan DPAPI di profil Windows operator di luar repo dan host. Pemulihan ke PostgreSQL dan MinIO terisolasi tanpa jaringan luar mencocokkan semua baris 23 tabel, skema, nama objek, tipe dan SHA-256 atas 2.880.078 byte. PostgreSQL 1,76 detik, kedua layanan 3,12 detik sejak mulai lingkungan pemulihan. Waktu ini tidak mencakup pengiriman dan dekripsi. Audio uji terpisah dari dump dan tidak mengubah kebijakan audio pengguna. Salinan masih terikat profil Windows. Jadwal, salinan kedua, RTO/RPO operasional dan pemulihan lintas operator tetap terbuka.
 - **Penghapusan.** Edge menghapus rapat, lalu detail, teks dan ringkasan mengembalikan 404 dan daftar kosong. Setelah dua akun uji dihapus, masing-masing mendapat 401. Satu reservasi terkonfirmasi yang kedaluwarsa hilang melalui `cleanup_uploads()`. Seluruh 22 tabel data aplikasi kosong, tabel versi migrasi tetap ada. Aplikasi melihat nol objek dan versi. Daftar multipart ditolak untuk aplikasi dan dikonfirmasi kosong melalui operator MinIO uji.
-- **Log.** Pencocokan terbatas pada sepuluh kontainer tidak menemukan nilai akun uji, kata sandi uji, cookie, URL bertanda tangan atau isi sampel yang dicari. Worker mencatat ID rapat dua kali di antara lima UUID. Jangan menyatakan log bebas PII. Perbaiki deskripsi job dan verifikasi log sebelum staging publik.
+- **Log.** Pencocokan terbatas pada sepuluh kontainer tidak menemukan nilai akun uji, kata sandi uji, cookie, URL bertanda tangan atau isi sampel yang dicari. Worker mencatat ID rapat dua kali di antara lima UUID. Jangan menyatakan log bebas PII. [#46](https://github.com/mirzasnowy/recaps/pull/46) `ff2622c` menyamarkan deskripsi lama, argumen dan keluaran pengecualian RQ. Uji Redis dan Docker lokal memproses sukses, gagal dan retry. Argumen fixture tidak muncul. Verifikasi pada kandidat staging dan audit jalur log lainnya masih diperlukan.
 
 Pada 02.40 WIB aturan sesi pertama telah dipulihkan. Penyelesaian atas instruksi pemilik memakai pemeriksaan SSH ketat yang sama mulai 06.44. Setelah penghapusan dan penghentian, nol kontainer, jaringan atau volume proyek uji tersisa. Direktori sementara uji dibersihkan. Pukul 06.53.57 WIB tunnel ditutup, seluruh ID dan isi aturan NSG cocok dengan sebelum akses. Tersisa satu aturan SSH /32 dan nol ingress tambahan di daftar keamanan. Belum ada DNS publik, pengiriman email keluar, uji live lewat origin ini, pemulihan terjadwal atau persetujuan undangan.
 
@@ -64,7 +64,7 @@ Nomor berikut menghubungkan 51 butir yang berasal dari draf root dengan arsip pa
 | 46–47 | 37 | #30 dan #42 membuktikan revisi sitasi dan konfirmasi lokal pada cabang masing-masing. Kode API dan web berbeda di #43. |
 | 48–51 | 38–41 | Hasil teks sintetis tetap terbatas. Evaluasi pengguna, observability lanjutan dan pilot menunggu bukti atau izin. |
 
-Bukti #22 menggerakkan kluster 1–10, 12–14 dan 16 sebatas uji yang disebutkan. Analitik produk dan pilot (11 dan 15) belum dijalankan. Prioritaskan log worker, cadangan terjadwal dan pemulihan dua tujuan serta alarm origin sebelum staging terbatas. [#37](https://github.com/mirzasnowy/recaps/issues/37) masih memerlukan percakapan campuran manusia dan pengukuran ARM.
+Bukti #22 menggerakkan kluster 1–10, 12–14 dan 16 sesuai lingkup uji. Analitik produk dan pilot (11 dan 15) belum dijalankan. Lanjutkan butir 28 dengan cadangan terjadwal dan pemulihan dari kedua penyedia. Alarm dan pemulihan origin serta rollback kandidat mengikuti sebelum staging terbatas. [#37](https://github.com/mirzasnowy/recaps/issues/37) masih memerlukan percakapan campuran manusia dan pengukuran ARM.
 
 ## Basis dan CI per PR
 
@@ -87,6 +87,17 @@ Pakai tabel ini untuk menemukan kode dan hasil uji. Setiap PR menyumbang bukti k
 | [#40](https://github.com/mirzasnowy/recaps/pull/40) | `78e8887` | #39 | Deteksi bahasa opsional | [6/6](https://github.com/mirzasnowy/recaps/actions/runs/51958203104) |
 | [#42](https://github.com/mirzasnowy/recaps/pull/42) | `53d201a` | #30 | Koreksi Plus dan revisi tugas | 6/6 |
 | [#45](https://github.com/mirzasnowy/recaps/pull/45) | `2e957ac` | #26 | Startup privat dan memori ONNX | 6/6 |
+| [#46](https://github.com/mirzasnowy/recaps/pull/46) | `ff2622c` | #21 | Privasi log worker | [6/6](https://github.com/mirzasnowy/recaps/actions/runs/52028994309) |
+| [#47](https://github.com/mirzasnowy/recaps/pull/47) | `a46efe4` | #21 | Preview Windows | [6/6](https://github.com/mirzasnowy/recaps/actions/runs/52029001565) |
+| [#48](https://github.com/mirzasnowy/recaps/pull/48) | `8054747` | #21 | Backup terenkripsi ke dua tujuan | [Cek pada head PR](https://github.com/mirzasnowy/recaps/pull/48/checks) |
+
+### Validasi lokal setelah sesi privat
+
+[#46](https://github.com/mirzasnowy/recaps/pull/46) lulus 31 tes API. Worker RQ lokal masih menyimpan hasil sukses dan status gagal. Dua percobaan gagal terlihat lewat ID job tanpa memuat argumen QA. Uji pembanding pertama memakai callable fixture yang ditolak RQ. Setelah koreksi fixture dan pembacaan status retry langsung dari Redis, semua pemeriksaan lulus.
+
+[#47](https://github.com/mirzasnowy/recaps/pull/47) menyiapkan preview Windows lewat `powershell.exe -NoProfile -File scripts/preview-windows.ps1` setelah dependensi terpasang. Uji `-ApiPort 8326 -WebPort 3326 -Smoke` lulus dari startup sampai penghentian. Kedua port uji bebas setelahnya. Preview tetap memakai loopback dan data lokal.
+
+[#48](https://github.com/mirzasnowy/recaps/pull/48) menulis dump PostgreSQL terenkripsi ke dua remote rclone dan membaca ulang checksum sebelum menandai keberhasilan. Di Docker tanpa jaringan, kedua tujuan lokal dipulihkan ke database terpisah. Total 501 baris dan relasi pemilik cocok dari masing-masing salinan. Tujuan kedua sengaja dibuat gagal dan penanda terakhir tidak berubah. Pengujian awal memperbaiki CRLF dan izin eksekusi fixture. Uji ini melengkapi latihan E5 dan belum membuktikan pemulihan cloud terjadwal.
 
 Gunakan [issue #22](https://github.com/mirzasnowy/recaps/issues/22) untuk melacak rincian operasional staging. Perbarui bukti di #43 ketika kriteria terpenuhi.
 

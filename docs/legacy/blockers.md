@@ -2,7 +2,7 @@
 
 Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum dites** berarti ada kontrol tetapi belum terbukti pada konfigurasi target. Pindahkan ke **selesai** hanya setelah regresi dan bukti tercatat di handover. Link menunjuk kode pada snapshot, bukan langkah mengeksploitasi sistem.
 
-**Akses beta masih ditahan.** [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus lewat TLS privat, UI, PostgreSQL, MinIO, dan readiness produksi. Log worker memuat ID rapat dua kali. Hapus identitas sumber dari deskripsi antrean dan uji worker pada jalur sukses, gagal dan retry sebelum publikasi. Verifikasi backup dua tujuan, alarm origin dan rollback kandidat.
+**Akses beta masih ditahan.** [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus lewat TLS privat, UI, PostgreSQL, MinIO dan readiness. [#46](https://github.com/mirzasnowy/recaps/pull/46) mengoreksi temuan ID rapat di log worker dan lulus uji lokal. Audit log kandidat di origin tetap terbuka. [#48](https://github.com/mirzasnowy/recaps/pull/48) menyiapkan backup dua tujuan. Verifikasi timer terpasang, pemulihan OCI dan Tencent, alarm origin dan rollback sebelum akses staging terbatas.
 
 | ID dan status | Dampak / bukti | Perbaikan minimum dan regresi wajib |
 |---|---|---|
