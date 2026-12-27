@@ -26,6 +26,7 @@ import {
 } from '@/components/ui';
 import { InstallPrompt } from '@/components/pwa';
 import { DeviceAI, useDeviceAI } from '@/components/DeviceAI';
+import { AccountGroq } from '@/components/AccountGroq';
 import { DeviceSync } from '@/components/DeviceSync';
 import { useOptions } from '@/components/Access';
 
@@ -122,7 +123,10 @@ export default function SettingsPage() {
             </Alert>
           )}
           {active.id === 'ai' ? (
-            <DeviceAI ai={ai} signedIn={!!user} />
+            <>
+              {user && <AccountGroq key={user.id} userId={user.id} />}
+              <DeviceAI ai={ai} signedIn={!!user} />
+            </>
           ) : active.id === 'cloud' ? (
             disconnected ? null : (
               <DeviceSync

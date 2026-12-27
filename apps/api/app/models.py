@@ -85,6 +85,17 @@ class User(Base):
     )
 
 
+class GroqCredential(Base):
+    __tablename__ = "groq_credentials"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    last_four: Mapped[str] = mapped_column(String(4), nullable=False)
+    verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 class PlanMeter(Base):
     """Existing accounts without a meter keep their monthly allowance."""
 

@@ -31,6 +31,7 @@ from app.routers import (
     auth,
     billing,
     corrections,
+    groq,
     kb,
     meetings,
     notes,
@@ -170,6 +171,7 @@ async def observability_middleware(request: Request, call_next):
 
 
 app.include_router(auth.router)
+app.include_router(groq.router)
 app.include_router(corrections.router)
 app.include_router(settings.router)
 app.include_router(meetings.router)

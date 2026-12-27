@@ -33,6 +33,7 @@ const MESSAGES: Record<string, string> = {
   asr_failed: 'Transkripsi gagal. Coba unggah lagi; kalau tetap gagal, hubungi kami.',
   llm_failed: 'Pembuatan ringkasan atau jawaban gagal. Coba lagi sebentar lagi.',
   llm_unavailable: 'Layanan AI sedang tidak bisa dihubungi. Coba lagi sebentar lagi.',
+  groq_unavailable: 'Groq gagal memproses permintaan. Tes koneksi Groq di Pengaturan lalu coba lagi.',
   internal_error: 'Ada yang salah di sisi kami. Sudah tercatat. Coba lagi sebentar lagi.',
   not_found: 'Data ini sudah dihapus atau tidak tersedia di akunmu. Cek akun dan tautannya.',
   forbidden: 'Akun ini belum punya akses. Coba masuk dengan akun pemilik.',

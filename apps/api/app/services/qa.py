@@ -5,6 +5,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,7 @@ from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
 from app.services.llm.base import LlmUnavailable
 from app.services.llm.extractive import evidence_terms, question_parts
+from app.services.llm.groq import GROQ_MODEL, GroqUnavailable, for_account
 from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
 from app.services.retrieval import (
     Retrieved,
@@ -121,6 +123,7 @@ def build_context(
     question: str,
     use_kb: bool,
     mode: str,
+    *, account_provider: bool = False,
 ) -> tuple[list[ContextBlock], dict]:
     timings: dict[str, int] = {}
     retrieve_started = time.perf_counter()
@@ -226,7 +229,7 @@ def build_context(
     ) - timings["embed"]
 
     # Ambang penolakan untuk fallback ekstraktif: bukti terlalu lemah = menolak.
-    is_extractive = llm_model_name("qa") == "extractive-fallback"
+    is_extractive = not account_provider and llm_model_name("qa") == "extractive-fallback"
     if is_extractive and candidates:
         # Compare the best sentence, not the length or filename of its parent chunk.
         keywords = evidence_terms(question)
@@ -343,6 +346,51 @@ def supported_response(question: str, draft: str, blocks: list[ContextBlock]) ->
     return "\n\n".join(quotes), citations
 
 
+class GroqAnswer(BaseModel):
+    index: int
+    answer: str = Field(max_length=1000)
+    ref: str
+    quote: str = Field(min_length=8, max_length=480)
+
+
+class GroqAnswerSet(BaseModel):
+    answers: list[GroqAnswer] = Field(max_length=12)
+
+
+def _groq_answer(draft: str, parts: list[str], blocks: list[ContextBlock]):
+    if draft.strip() == REFUSAL:
+        return REFUSAL, [], 0
+    try:
+        result = GroqAnswerSet.model_validate_json(
+            draft.strip().removeprefix("```json").removesuffix("```").strip()
+        )
+    except ValidationError as exc:
+        raise GroqUnavailable("Groq mengirim format jawaban yang tidak valid.") from exc
+    by_ref = {b.ref: b for b in blocks}
+    valid = {}
+    for item in result.answers:
+        source = by_ref.get(item.ref)
+        if (source is None or not 1 <= item.index <= len(parts)
+                or not item.answer.strip() or _INSTRUCTION.search(source.source)
+                or " ".join(item.quote.split()) not in " ".join(source.source.split())
+                or _CITATION_RE.search(item.answer)
+                or item.answer.strip().casefold() == parts[item.index - 1].strip().casefold()):
+            continue
+        valid.setdefault(item.index, (item, source))
+    if not valid:
+        return REFUSAL, [], 0
+    paragraphs, citations = [], {}
+    for index in range(1, len(parts) + 1):
+        if index not in valid:
+            paragraphs.append(f"{index}. {REFUSAL}")
+            continue
+        item, source = valid[index]
+        prefix = f"{index}. " if len(parts) > 1 else ""
+        paragraphs.append(f"{prefix}{item.answer.strip()} [{source.ref}]")
+        citations[source.ref] = {**source.citation, "quote": item.quote}
+    return "\n\n".join(paragraphs), list(citations.values()), len(valid)
+
+
 def ask_stream(
     db: Session,
     user: User,
@@ -353,8 +401,13 @@ def ask_stream(
 ) -> Iterator[tuple[str, dict]]:
     """Hasilkan event SSE (token/citations/done/error) sesuai kontrak 7."""
     total_started = time.perf_counter()
-    blocks, timings = build_context(db, user, meeting, question, use_kb, mode)
-    model = llm_model_name("qa")
+    groq = for_account(db, user.id)
+    blocks, timings = build_context(
+        db, user, meeting, question, use_kb, mode, account_provider=groq is not None
+    )
+    model = f"groq/{GROQ_MODEL}" if groq else llm_model_name("qa")
+    parts = question_parts(question)[:3]
+    answered_count = 0
     answer_parts: list[str] = []
     citations: list[dict] = []
     error_code: str | None = None
@@ -363,6 +416,33 @@ def ask_stream(
         timings["llm_first_token"] = 0
         answer_parts.append(REFUSAL)
         yield "token", {"t": REFUSAL}
+    elif groq:
+        context_text = "\n".join(b.text for b in blocks)
+        numbered = "\n".join(f"{i}. {part}" for i, part in enumerate(parts, 1))
+        system = LIVE_QA_SYSTEM_PROMPT if mode == "live" else QA_SYSTEM_PROMPT
+        try:
+            result = groq.complete([
+                {"role": "system", "content": system + (
+                    '\nJawab setiap bagian pertanyaan secara langsung. Keluaran adalah JSON '
+                    '{"answers":[{"index":1,"answer":"jawaban",'
+                    '"ref":"T1","quote":"kutipan persis sumber"}]}. '
+                    'Indeks mengikuti bagian pertanyaan. Ref hanya di kolom ref, T, L atau K. '
+                    'Isi satu jawaban per bagian yang didukung. Kosongkan daftar jika tidak tahu.'
+                )},
+                {"role": "user", "content": f"KONTEKS:\n{context_text}\nPERTANYAAN:\n{numbered}"},
+            ], max_tokens=1200)
+            model = result.model
+            quota.record_usage(db, user.id, "llm_in_tokens", result.input_tokens, 0,
+                               meeting.id if meeting else None)
+            quota.record_usage(db, user.id, "llm_out_tokens", result.output_tokens, 0,
+                               meeting.id if meeting else None)
+            answer, citations, answered_count = _groq_answer(result.text, parts, blocks)
+            answer_parts.append(answer)
+            yield "token", {"t": answer}
+        except GroqUnavailable as exc:
+            error_code = "groq_unavailable"
+            yield "error", {"code": error_code, "message": str(exc)}
+        timings["llm_first_token"] = int((time.perf_counter() - total_started) * 1000)
     else:
         context_text = "\n".join(b.text for b in blocks)
         user_content = (
@@ -400,6 +480,7 @@ def ask_stream(
                 int((first_token_at - total_started) * 1000) if first_token_at else 0
             )
             answer, citations = supported_response(question, draft, blocks)
+            answered_count = len(citations)
             timings["verified_answer"] = int((time.perf_counter() - total_started) * 1000)
             answer_parts.append(answer)
             yield "token", {"t": answer}
@@ -441,8 +522,7 @@ def ask_stream(
 
     if error_code is None:
         yield "citations", {"items": citations}
-        clauses = question_parts(question)
         outcome = "answered" if citations else "refusal"
-        if citations and len(clauses) > len(citations):
+        if citations and len(question_parts(question)) > answered_count:
             outcome = "partial"
         yield "done", {"qa_id": qa_log.id, "timings_ms": timings, "outcome": outcome}

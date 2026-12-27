@@ -13,7 +13,7 @@ from decimal import Decimal
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     llm_provider: str = ""  # kosong = openai-compatible bila ada API key, else extractive
     llm_base_url: str = "https://api.openai.com/v1"
     llm_api_key: str = ""
+    byok_encryption_key: SecretStr = SecretStr("")
     llm_monthly_usd: Decimal = Field(default=Decimal(0), ge=0, le=1_000_000)
     llm_input_per_million: Decimal = Field(default=Decimal(0), ge=0)
     llm_output_per_million: Decimal = Field(default=Decimal(0), ge=0)
