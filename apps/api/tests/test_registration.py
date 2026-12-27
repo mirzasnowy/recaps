@@ -125,6 +125,24 @@ def test_closed_registration_has_no_side_effects(client, monkeypatch):
             assert db.scalar(select(model)) is None
 
 
+def test_public_signup_requires_verification_before_session(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "smtp_host", "qa-smtp")
+    delivery = MagicMock()
+    monkeypatch.setattr(auth.email_service, "send_verify_email", delivery)
+    account = {"email": "pending@example.org", "password": "example-only-password"}
+    result = client.post("/api/v1/auth/register", json=account)
+    assert result.status_code == 201 and "set-cookie" not in result.headers
+    assert client.get("/api/v1/me").status_code == 401
+    blocked = client.post("/api/v1/auth/login", json=account)
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "email_verification_required"
+    raw = result.json()["dev_verify_token"]
+    delivery.assert_called_once_with(account["email"], raw)
+    assert client.post("/api/v1/auth/verify-email", json={"token": raw}).status_code == 200
+    assert client.post("/api/v1/auth/login", json=account).status_code == 200
+    assert client.get("/api/v1/me").json()["user"]["email_verified"] is True
+
+
 def test_closed_registration_keeps_existing_logins(client, user_a, monkeypatch):
     _, user = user_a
     settings = get_settings()

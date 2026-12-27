@@ -44,6 +44,17 @@ def _active_user(db: Session, user_id) -> User | None:
     return user if user is not None and not expired(user) else None
 
 
+def email_verification_required(user: User) -> bool:
+    settings = get_settings()
+    return bool(not user.is_internal and not user.email_verified_at
+                and (not settings.is_dev or settings.smtp_host))
+
+
+def require_verified_email(user: User) -> None:
+    if email_verification_required(user):
+        raise ApiError(403, "email_verification_required", "Cek email untuk memverifikasi akunmu.")
+
+
 def authenticate(db: Session, request: Request) -> User | None:
     settings = get_settings()
     raw = request.cookies.get(settings.session_cookie_name)
@@ -77,6 +88,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     user = authenticate(db, request)
     if user is None:
         raise unauthorized()
+    require_verified_email(user)
     user_id_ctx.set(str(user.id))
     return user
 

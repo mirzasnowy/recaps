@@ -18,13 +18,13 @@ function RegisterForm() {
   const options = useOptions(true);
   const verified = React.useRef('');
   const verifyToken = params.get('verify_token') || params.get('token');
+  const checkEmail = params.get('check_email') === '1';
   const [email, setEmail] = React.useState('');
   const [visible, setVisible] = React.useState(false);
   const [password, setPassword] = React.useState('');
   const [accept, setAccept] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [notice, setNotice] = React.useState<string | null>(null);
   const [verifyState, setVerifyState] = React.useState<'idle' | 'busy' | 'done' | 'error'>('idle');
 
   React.useEffect(() => {
@@ -46,21 +46,14 @@ function RegisterForm() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    setNotice(null);
     try {
       await apiFetch('/auth/register', {
         method: 'POST',
         body: { email: email.trim(), password, accept_terms: accept },
       });
       qc.clear();
-      // Bila server langsung membuat sesi, lanjut onboarding; bila belum,
-      // /onboarding akan mengarahkan ke login dan pesan verifikasi tampil di sana.
-      try {
-        await apiFetch('/me');
-        router.replace('/onboarding');
-      } catch {
-        setNotice('Akun dibuat. Cek kotak masukmu untuk verifikasi email, lalu masuk.');
-      }
+      setPassword('');
+      router.replace('/register?check_email=1');
     } catch (err) {
       const code = errorCodeOf(err);
       if (code === 'registration_closed' || code === 'registration_full') {
@@ -85,8 +78,8 @@ function RegisterForm() {
             <div className="mt-4">
               <Alert kind="success">Email kamu terverifikasi. Selamat datang di Recaps.</Alert>
             </div>
-            <Link href="/app" className={`${btnPrimary} mt-6`}>
-              Buka rapat
+            <Link href="/login?next=/onboarding" className={`${btnPrimary} mt-6`}>
+              Masuk ke Recaps
             </Link>
           </>
         ) : null}
@@ -100,6 +93,16 @@ function RegisterForm() {
             </Link>
           </>
         ) : null}
+      </div>
+    );
+  }
+
+  if (checkEmail) {
+    return (
+      <div className="step auth">
+        <h1>Cek email verifikasi</h1>
+        <p className="auth-lead">Buka tautan dari Recaps di kotak masuk atau spam. Setelah satu jam, reservasi berakhir dan kamu bisa daftar lagi.</p>
+        <Link href="/login?next=/onboarding" className={`${btnPrimary} mt-6`}>Masuk setelah verifikasi</Link>
       </div>
     );
   }
@@ -140,16 +143,6 @@ function RegisterForm() {
       {error ? (
         <div className="mt-4">
           <Alert kind="error">{error}</Alert>
-        </div>
-      ) : null}
-      {notice ? (
-        <div className="mt-4">
-          <Alert kind="success">
-            {notice}{' '}
-            <Link href="/login" className="font-medium underline underline-offset-2">
-              Masuk
-            </Link>
-          </Alert>
         </div>
       ) : null}
 
