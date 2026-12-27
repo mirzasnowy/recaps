@@ -236,6 +236,8 @@ jobs:
           cp .env.web.example .env.web
           cp .env.db.example .env.db
           docker compose config --format json | python3 scripts/check-origin.py --oracle
+          docker compose -f docker-compose.yml -f docker-compose.private.yml config --format json |
+            python3 scripts/check-origin.py --private
           docker compose up -d --wait --no-deps redis
           docker compose exec -T redis redis-cli ping | grep -q NOAUTH
           docker compose exec -T redis sh -ec 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping | grep -qx PONG'

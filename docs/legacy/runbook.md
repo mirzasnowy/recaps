@@ -115,6 +115,20 @@ Output sehat: API dan PostgreSQL healthy, Redis running, probe menghasilkan HTTP
 
 ## Staging dan produksi
 
+Untuk E5 privat, gunakan [overlay privat](../../docker-compose.private.yml) bersama Compose ≥ 2.24.4.
+Tetapkan `RECAPS_MODEL_ROOT` ke induk kedua direktori model di host. UID 10001 harus dapat
+membaca isi `e5` dan `whisper-small`. Direktori induk tetap privat. Periksa konfigurasi
+efektif tanpa mencetak nilai env atau menjalankan kontainer.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.private.yml config --format json |
+  python3 scripts/check-origin.py --private
+```
+
+Overlay ini tidak menerbitkan port host. Pertahankan kedua opsi `-f` untuk setiap perintah
+staging privat. Jangan gabungkan dengan overlay small. Konfigurasi ini memerlukan image
+yang mendukung `REGISTRATION_ENABLED`. Buktikan penolakan akun baru sebelum mengizinkan akses.
+
 Staging Oracle masih perlu artefak ARM64, DNS staging yang disetujui, env privat terpisah, bucket dan DB uji. Pakai `COMPOSE_PROJECT_NAME=recaps-staging` dan direktori terpisah. Jalur publik masih ditahan. Di staging yang sudah memiliki rilis dan file env tervalidasi, urutan operasi:
 
 ```bash

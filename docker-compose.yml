@@ -183,6 +183,8 @@ networks:
     ipam:
       config:
         - subnet: 172.29.81.0/24
+          # API and stream join before Caddy. Keep its trusted address out of the pool.
+          ip_range: 172.29.81.128/25
   data:
     internal: true
   outbound: {}
