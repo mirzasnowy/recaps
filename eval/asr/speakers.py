@@ -49,9 +49,16 @@ def score(reference, prediction, stop):
                 if not mask & bit:
                     best[mask | bit] = max(best.get(mask | bit, 0), value + pairs[i, j])
     confused = matched - max(best.values())
-    return dict(reference=len(truth), detected=len(found), overlap_s=overlap / 1000,
-                speaker_s=total / 1000, miss_s=missed / 1000, false_alarm_s=extra / 1000,
-                confusion_s=confused / 1000, der=round((missed + extra + confused) / total, 4))
+    return dict(
+        reference=len(truth),
+        detected=len(found),
+        overlap_s=overlap / 1000,
+        speaker_s=total / 1000,
+        miss_s=missed / 1000,
+        false_alarm_s=extra / 1000,
+        confusion_s=confused / 1000,
+        der=round((missed + extra + confused) / total, 4),
+    )
 
 
 if __name__ == "__main__":
@@ -59,11 +66,11 @@ if __name__ == "__main__":
     parser.add_argument("models", type=Path)
     parser.add_argument("wav", type=Path)
     parser.add_argument("--seconds", type=int)
-    parser.add_argument("--threshold", type=float, default=0.5)
+    parser.add_argument("--threshold", type=float, default=0.76)
     args = parser.parse_args()
     samples = _read_samples(str(args.wav))
     if args.seconds:
-        samples = samples[:args.seconds * 16000]
+        samples = samples[: args.seconds * 16000]
     reference = []
     labels = {}
     for line in args.wav.with_suffix(".rttm").read_text().splitlines():
@@ -71,9 +78,18 @@ if __name__ == "__main__":
             fields = line.split()
             start = round(float(fields[3]) * 1000)
             speaker = labels.setdefault(fields[7], len(labels))
-            reference.append(Turn(start, start + round(float(fields[4]) * 1000), speaker))
+            reference.append(
+                Turn(start, start + round(float(fields[4]) * 1000), speaker)
+            )
     before = time.perf_counter()
     turns = detect(samples, args.models, args.threshold)
-    print(json.dumps(dict(recording=args.wav.stem, seconds=len(samples)/16000,
-                          elapsed=round(time.perf_counter()-before, 2),
-                          **score(reference, turns, len(samples)//16))))
+    print(
+        json.dumps(
+            dict(
+                recording=args.wav.stem,
+                seconds=len(samples) / 16000,
+                elapsed=round(time.perf_counter() - before, 2),
+                **score(reference, turns, len(samples) // 16),
+            )
+        )
+    )

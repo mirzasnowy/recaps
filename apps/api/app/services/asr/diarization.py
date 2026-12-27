@@ -17,13 +17,13 @@ class Turn:
     speaker: int
 
 
-def detect(samples, directory: Path, threshold: float = 0.5) -> list[Turn]:
+def detect(samples, directory: Path, threshold: float = 0.76) -> list[Turn]:
     import sherpa_onnx as so
 
     config = so.OfflineSpeakerDiarizationConfig(
         segmentation=so.OfflineSpeakerSegmentationModelConfig(
             pyannote=so.OfflineSpeakerSegmentationPyannoteModelConfig(
-                model=str(directory / "segmentation.onnx"), window_shift_ratio=0.1
+                model=str(directory / "segmentation.onnx"), window_shift_ratio=0.25
             ),
             num_threads=1,
         ),
@@ -31,7 +31,8 @@ def detect(samples, directory: Path, threshold: float = 0.5) -> list[Turn]:
             model=str(directory / "embedding.onnx"), num_threads=1
         ),
         clustering=so.FastClusteringConfig(num_clusters=-1, threshold=threshold),
-        min_duration_on=0.3, min_duration_off=0.3,
+        min_duration_on=0.3,
+        min_duration_off=0.3,
     )
     if not config.validate():
         raise ValueError("invalid speaker model configuration")
@@ -69,27 +70,39 @@ def attribute(segments: list[AsrSegment], turns: list[Turn]) -> None:
 def split_by_speaker(wav: str, decoded, directory: str) -> list[AsrSegment]:
     from app.services.asr.engines import _read_samples
 
-    original = [AsrSegment(round(s.start*1000), round(s.end*1000), s.text.strip())
-                for s in decoded if s.text.strip()]
+    original = [
+        AsrSegment(round(s.start * 1000), round(s.end * 1000), s.text.strip())
+        for s in decoded
+        if s.text.strip()
+    ]
     try:
         turns = detect(_read_samples(wav), Path(directory))
         groups = []
         for seg in decoded:
             if not seg.text.strip():
                 continue
-            words = [AsrSegment(round(w.start*1000), round(w.end*1000), w.word)
-                     for w in seg.words or []]
+            words = [
+                AsrSegment(round(w.start * 1000), round(w.end * 1000), w.word)
+                for w in seg.words or []
+            ]
             # Keep the original text when the decoder cannot align all words.
-            if not words or "".join(w.text for w in words).strip() != seg.text.strip():
-                words = [AsrSegment(round(seg.start*1000), round(seg.end*1000), seg.text)]
+            if (
+                not words
+                or any(not w.text.strip() or w.end_ms < w.start_ms for w in words)
+                or "".join(w.text for w in words).strip() != seg.text.strip()
+            ):
+                words = [AsrSegment(round(seg.start * 1000), round(seg.end * 1000), seg.text)]
             groups.append(words)
+        if not turns or len({t.speaker for t in turns}) > 12:
+            log.warning("speakers_inconclusive")
+            return original
         attribute([w for words in groups for w in words], turns)
         result = []
         for words in groups:
             # Bridge uncertain words only when both neighbours agree.
-            for i in range(1, len(words)-1):
-                if not words[i].speaker and words[i-1].speaker == words[i+1].speaker:
-                    words[i].speaker = words[i-1].speaker
+            for i in range(1, len(words) - 1):
+                if not words[i].speaker and words[i - 1].speaker == words[i + 1].speaker:
+                    words[i].speaker = words[i - 1].speaker
             for i, word in enumerate(words):
                 if i and word.speaker == result[-1].speaker:
                     result[-1].end_ms = word.end_ms
@@ -98,8 +111,9 @@ def split_by_speaker(wav: str, decoded, directory: str) -> list[AsrSegment]:
                     result.append(word)
         for seg in result:
             seg.text = seg.text.strip()
-        log.info("speakers_finished", assigned=sum(bool(s.speaker) for s in result),
-                 segments=len(result))
+        log.info(
+            "speakers_finished", assigned=sum(bool(s.speaker) for s in result), segments=len(result)
+        )
         return result
     except Exception:
         # An unavailable optional model must not discard an otherwise valid transcript.
