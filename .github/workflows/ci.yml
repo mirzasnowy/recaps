@@ -151,6 +151,28 @@ jobs:
           curl --fail --silent --retry 20 --retry-delay 1 --retry-connrefused "$WEB_ORIGIN/login" -o /dev/null
           npm run test:ui
           npm run test:preview
+      - name: Verify browser account lifecycle, provider routing and downloads
+        timeout-minutes: 9
+        run: |
+          set -euo pipefail
+          umask 077
+          export RECAPS_BROWSER_LAB=$(mktemp -d)
+          cd "$RECAPS_BROWSER_LAB"
+          touch isolated
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg
+          espeak-ng -v en-us -s 145 -w spoken.wav "We will send the proposal on Friday. The budget is fifty million."
+          espeak-ng -v id -s 135 -w b.wav "Budi tolong siapkan laporan hari Jumat tanggal lima Desember."
+          espeak-ng -v en-gb+f3 -s 145 -w c.wav "The server latency is twenty milliseconds."
+          ffmpeg -loglevel error -i spoken.wav -af apad=pad_dur=1 -ar 16000 short.wav
+          ffmpeg -loglevel error -stream_loop 35 -i short.wav -c copy long.wav
+          ffmpeg -loglevel error -i spoken.wav -i b.wav -i c.wav -filter_complex 'concat=n=3:v=0:a=1' -ar 16000 mixed.wav
+          cd "$GITHUB_WORKSPACE/apps/web"
+          (cd ../api && exec .venv/bin/python qa_browser.py) > "$RECAPS_BROWSER_LAB/api.log" 2>&1 &
+          node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3210 > "$RECAPS_BROWSER_LAB/web.log" 2>&1 &
+          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/healthz
+          npx playwright test tests/candidate.spec.mjs --workers=1 --reporter=line
+          RECAPS_SAMPLE_WAV="$RECAPS_BROWSER_LAB/short.wav" CHECK_LOCAL_WHISPER=1 npx playwright test tests/device.spec.mjs -g 'download Whisper, transcribe' --workers=1 --reporter=line
 
   extension:
     name: Extension (typecheck, build)

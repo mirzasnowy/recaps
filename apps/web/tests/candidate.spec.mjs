@@ -1,0 +1,202 @@
+import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+const lab = process.env.RECAPS_BROWSER_LAB;
+const origin = 'http://127.0.0.1:3210';
+const api = 'http://127.0.0.1:8000/api/v1';
+const email = 'browser@example.invalid';
+const fixture = (mode) => execFileSync('../api/.venv/bin/python', ['../api/qa_browser.py', mode]);
+test.use({
+  baseURL: origin, serviceWorkers: 'block',
+  launchOptions: { channel: process.env.BROWSER_CHANNEL || undefined, args: [
+    '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+    '--use-file-for-fake-audio-capture=' + lab + '/short.wav',
+  ] },
+});
+test.setTimeout(210000);
+
+test('disposable SMTP inbox and Groq transport with real browser and API', async ({ page, context, browser }) => {
+  test.skip(!lab, 'Requires isolated browser lab');
+  page.setDefaultTimeout(12000);
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const options = async () => (await (await page.request.get(api + '/auth/options')).json());
+  const password = randomUUID();
+  const changed = randomUUID();
+  async function credentials(value) {
+    await page.locator('#email').fill(email);
+    await page.locator('#password').fill(value);
+  }
+  async function signup() {
+    await page.goto('/register');
+    await expect(page.getByText('Sisa 20 dari 20 kursi')).toBeVisible();
+    await credentials(password);
+    await page.getByRole('checkbox').check();
+    await button('Buat akun').click();
+    await expect(page.getByRole('heading', { name: 'Cek email verifikasi' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Cek email verifikasi' })).toBeVisible();
+    expect((await options()).registration_remaining).toBe(19);
+    expect((await context.cookies()).some((c) => c.name === 'recaps_preview_session')).toBe(false);
+  }
+  async function login(value, status = 200) {
+    await page.goto('/login');
+    await credentials(value);
+    const response = page.waitForResponse((r) => r.url().endsWith('/auth/login') && r.request().method() === 'POST');
+    await button('Masuk').click();
+    expect((await response).status()).toBe(status);
+    if (status === 200) await expect(page).toHaveURL(origin + '/app');
+  }
+  async function logout() {
+    await page.goto('/app/settings');
+    await button('Keluar').click();
+    await expect(page).toHaveURL(origin + '/');
+  }
+  async function ask(question, text) {
+    const box = page.getByLabel('Pertanyaan', { exact: true });
+    await box.fill(question);
+    await box.press('Enter');
+    await expect(page.locator('.answers article').last()).toContainText(text);
+  }
+  async function inbox(kind) {
+    const link = new URL(readFileSync(lab + '/' + kind, 'utf8'));
+    expect(link.origin).toBe(origin);
+    await page.goto(link.href);
+    return link.searchParams.get(kind === 'verify' ? 'token' : 'reset_token');
+  }
+  const replay = async (path, token) => {
+    const resp = await page.request.post(api + '/auth/' + path, {
+      headers: { Origin: origin }, data: { token, password: randomUUID() },
+    });
+    expect(resp.status()).toBe(400);
+  };
+  await test.step('reservation, expiry, verification and reset', async () => {
+    const config = await options();
+    expect(config.billing_live).toBe(false);
+    expect(config.plans.free).toMatchObject({ minutes_per_month: 300, max_meeting_minutes: 90, asks_per_day: 50 });
+    await signup();
+    await login(password, 403);
+    fixture('expire');
+    await signup();
+    const token = await inbox('verify');
+    await expect(page.getByText(/Email kamu terverifikasi/)).toBeVisible();
+    await replay('verify-email', token);
+    expect((await options()).registration_remaining).toBe(19);
+    await login(password);
+    await logout();
+    await page.goto('/login');
+    await button('Lupa kata sandi?').click();
+    await page.locator('#email').fill(email);
+    await button('Kirim tautan reset').click();
+    await expect(page.getByText(/Kalau email terdaftar/)).toBeVisible();
+    const reset = await inbox('reset');
+    await page.locator('#password').fill(changed);
+    await button('Simpan kata sandi baru').click();
+    await expect(page).toHaveURL(origin + '/login');
+    await replay('reset-password', reset);
+    await login(password, 401);
+    await login(changed);
+  });
+  await test.step('Groq settings persist across login', async () => {
+    await page.goto('/app/settings?tab=ai');
+    const key = 'gsk_' + randomUUID() + '4321';
+    await page.locator('#groq-key').fill(key);
+    await button('Simpan kunci').click();
+    await page.locator('section').filter({ has: page.locator('#groq-key') }).last().getByText('Tes koneksi', { exact: true }).click();
+    const connected = page.getByText(/Groq terhubung.*4321/);
+    await expect(connected).toBeVisible();
+    await page.reload();
+    await expect(connected).toBeVisible();
+    await logout();
+    await login(changed);
+    await page.goto('/app/settings?tab=ai');
+    await expect(connected).toBeVisible();
+    await expect(page.locator('#groq-key')).toHaveValue('');
+    expect(await page.evaluate((k) => JSON.stringify([sessionStorage, localStorage]).includes(k), key)).toBeFalsy();
+  });
+  let meeting;
+  await test.step('short, long and mixed audio upload with deterministic ASR', async () => {
+    for (const kind of ['short', 'long', 'mixed']) {
+      await page.goto('/app/new');
+      await page.locator('input[type=file]').setInputFiles(lab + '/' + kind + '.wav');
+      await button('Unggah dan proses').click();
+      await page.getByText('Buka rapat', { exact: true }).click({ timeout: 40000 });
+      await expect(page.getByText(/Tim memulai proyek bertahap/).first()).toBeVisible();
+      meeting = page.url().split('/m/')[1].split('?')[0];
+      await page.getByRole('tab', { name: 'Transkrip' }).click();
+      await expect(page.locator('#transkrip')).toContainText('Budi akan menyiapkan');
+    }
+    await page.getByRole('tab', { name: 'Tanya' }).click();
+    await ask('Berapa anggaran dan siapa yang menyiapkan dokumen?', 'Penanggung jawabnya Budi.');
+    await expect(page.locator('.answers')).toContainText('Anggaran lima puluh juta.');
+    await expect(page.locator('.answers .suggestions button')).toHaveCount(2);
+    await ask('Siapa pergi ke Mars?', 'Tidak ditemukan');
+    const second = await browser.newContext();
+    await second.request.post(api + '/preview/session', { headers: { Origin: origin } });
+    fixture('second');
+    expect((await second.request.get(api + '/me')).status()).toBe(200);
+    expect((await second.request.get(api + '/meetings/' + meeting)).status()).toBe(404);
+    await second.close();
+  });
+  await test.step('reference added, cited and deleted', async () => {
+    await page.goto('/app/kb');
+    await button('Catatan').click();
+    await page.locator('#note-title').fill('Arsip');
+    await page.locator('#note-text').fill('Kode arsip Melati untuk dokumen yang disimpan.');
+    await button('Simpan catatan').click();
+    const remove = page.getByRole('button', { name: /Hapus dokumen Arsip/ });
+    await expect(remove).toBeVisible();
+    await ask('Apa kode arsip?', 'Kode arsipnya Melati.');
+    await page.locator('.evidence summary').first().click();
+    await expect(page.locator('.evidence blockquote').first()).toContainText('Kode arsip Melati');
+    await remove.click();
+    await button('Hapus permanen').click();
+    await expect(remove).not.toBeVisible();
+    await page.reload();
+    await ask('Apa kode arsip?', 'Tidak ditemukan');
+  });
+  await test.step('live audio, contextual answer and finalization', async () => {
+    await page.goto('/app/live');
+    await page.getByRole('checkbox').check();
+    await button('Mulai merekam').click();
+    await expect(page.getByRole('log')).toContainText('50 juta', { timeout: 35000 });
+    await ask('Berapa anggaran?', 'Anggaran lima puluh juta.');
+    await expect(page.locator('.answers .suggestions button').first()).toContainText('[L');
+    await button('Selesai').click();
+    await expect(page.getByText('Rekaman selesai')).toBeVisible();
+  });
+  await test.step('export, meter enforcement, deletion and old URLs', async () => {
+    await page.goto('/app/settings?tab=data');
+    const download = page.waitForEvent('download');
+    await button('Ekspor semua data saya').click();
+    const archive = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+    expect(archive.user.email).toBe(email);
+    expect(archive.documents).toHaveLength(0);
+    expect(archive.meetings).toHaveLength(4);
+    expect(archive.meetings.some((m) => m.source === 'live' && m.status === 'done')).toBeTruthy();
+    for (const m of archive.meetings) {
+      expect(m.summary.model).toContain('groq/');
+      expect(m.summary.action_items[0].owner).toBe('Budi');
+      expect(m.segments.length).toBeGreaterThan(0);
+    }
+    for (const kind of ['llm_in_tokens', 'llm_out_tokens'])
+      expect(archive.usage_events.some((e) => e.kind === kind && e.amount > 0 && !e.cost_usd)).toBeTruthy();
+    fixture('quota');
+    await page.goto('/app/m/' + meeting);
+    await page.getByRole('tab', { name: 'Tanya' }).click();
+    await ask('Berapa anggaran?', /Kuota|habis/);
+    await button('Hapus rapat').click();
+    await button('Hapus permanen').click();
+    await expect(page).toHaveURL(origin + '/app');
+    expect((await page.request.get(api + '/meetings/' + meeting)).status()).toBe(404);
+    await page.goto('/app/settings?tab=data');
+    await button('Hapus akun saya').click();
+    await page.locator('dialog[open] input').fill(changed);
+    await button('Hapus akun permanen').click();
+    await expect(page).toHaveURL(origin + '/');
+    fixture('deleted');
+    expect((await options()).registration_remaining).toBe(20);
+    await login(changed, 401);
+  });
+});
