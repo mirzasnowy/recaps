@@ -9,6 +9,14 @@ set -euo pipefail
 
 DUMP="${1:?pakai: restore.sh <file.dump> [nama-db]}"
 DB="${2:?tentukan nama database tujuan secara eksplisit}"
+restore_options=(--single-transaction)
+if [[ $# -eq 3 && "$3" == "--portable" ]]; then
+  # Keep the restore role as the owner and avoid replaying grants from the source.
+  restore_options+=(--no-owner --no-privileges)
+elif [[ $# -ne 2 ]]; then
+  echo 'Usage: restore.sh DUMP DATABASE [--portable]' >&2
+  exit 2
+fi
 [[ "$DB" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]] || exit 2
 
 [ -f "$DUMP" ] || { echo "file tidak ditemukan" >&2; exit 1; }
@@ -26,14 +34,14 @@ empty="SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespa
 echo "Memulihkan $DUMP ke database '$DB' ..."
 if [ -n "${PGHOST:-}" ]; then
   [[ "$(psql -XAt -v ON_ERROR_STOP=1 -h "$PGHOST" -U "${PGUSER:-recaps}" -d "$DB" -c "$empty")" == 0 ]] || exit 4
-  pg_restore -h "$PGHOST" -U "${PGUSER:-recaps}" -d "$DB" --single-transaction "$DUMP"
+  pg_restore -h "$PGHOST" -U "${PGUSER:-recaps}" -d "$DB" "${restore_options[@]}" "$DUMP"
 else
   # Buat DB tujuan bila belum ada (untuk latihan restore), lalu restore.
   docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U recaps -tc \
     "SELECT 1 FROM pg_database WHERE datname = '$DB'" | grep -q 1 \
     || docker compose exec -T postgres createdb -U recaps "$DB"
   [[ "$(docker compose exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U recaps -d "$DB" -c "$empty")" == 0 ]] || exit 4
-  docker compose exec -T postgres pg_restore -U recaps -d "$DB" --single-transaction < "$DUMP"
+  docker compose exec -T postgres pg_restore -U recaps -d "$DB" "${restore_options[@]}" < "$DUMP"
 fi
 
 echo "Restore selesai. Pemeriksaan cepat (jumlah baris tabel inti):"

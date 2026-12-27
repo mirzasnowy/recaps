@@ -173,6 +173,27 @@ sebelum perubahan bucket produksi atau DNS.
 
 `docker compose --profile backup run --rm --no-deps backup` menghasilkan dump di `./backups`, validasi katalog sebelum retensi. Draft timer `ops/recaps-backup.timer` ada di workspace dan belum menjadi bagian rilis. Pasang penjadwalan hanya setelah unit cocok dengan project dan direktori deployment. Salin dump terenkripsi ke bucket privat dan salinan kedua ke Tencent melalui kredensial sempit. Gunakan checksum dan uji dekripsi. Konfirmasi keberhasilan file terbaru di luar host. `bash scripts/restore.sh /path/to/verified.dump recaps_restore_test` memulihkan ke database terpisah. Periksa versi Alembic, jumlah, kepemilikan, isi dan smoke. Untuk data object storage yang memang dipertahankan, pulihkan ke prefix/bucket terisolasi dan verifikasi GET, metadata, checksum dan pemilik sebelum menghubungkan aplikasi. Audio kedaluwarsa tunduk [ADR](../adr/005-audio-tidak-dibackup.md).
 
+### Cadangan terenkripsi di dua tujuan
+
+Unit `recaps-offsite-backup.timer` menjalankan `scripts/backup-offsite.sh` setiap pukul 02.30 WIB. Siapkan `age` dan `rclone` pada host. Buat konfigurasi root dengan mode 0600 di `/etc/recaps/backup-offsite.env` yang memuat `COMPOSE_FILE` sesuai deployment serta `RECAPS_BACKUP_OCI` dan `RECAPS_BACKUP_TENCENT` dalam bentuk `remote:bucket/prefix`. Gunakan dua konfigurasi remote yang mengarah ke layanan berbeda. Simpan konfigurasi rclone dan daftar penerima age di jalur `LoadCredential` unit. Simpan identitas privat pemulihan di luar host.
+
+Dump PostgreSQL dikirim langsung ke age. Skrip mengunggah ciphertext, membaca ulang isinya di kedua tujuan, dan mencocokkan SHA-256. File `/var/lib/recaps-backup/last-success` hanya diperbarui setelah kedua ciphertext dan checksum terverifikasi. Alert jika file tidak ada, usianya melebihi target, atau unit gagal. Skrip tidak menghapus salinan remote. Terapkan retensi bucket sesuai persetujuan operator.
+
+Jika profil di origin hanya boleh upload dan list, set `RECAPS_BACKUP_MODE=upload-only` dan `RECAPS_BACKUP_MAX_BYTES` ke batas ciphertext per tujuan. Misalnya 1 MiB untuk satu database QA kecil. Skrip membatasi percobaan dan mencatat `last-upload` setelah kedua objek dan checksum diterima. Usia berkas ini hanya mengukur pengiriman. Untuk bukti kesehatan backup, pengawas perlu memverifikasi salinan di kedua tujuan lewat profil baca terpisah. Konfirmasi profil origin gagal membaca isi objek, menulis ke luar tujuan uji dan menghapus objek fixture. Gunakan konfigurasi backend yang mendukung upload dengan izin itu. Batas byte hanya membatasi arsip, sementara biaya VM, percobaan API, retensi dan transfer harus dinilai terpisah.
+
+Untuk satu latihan terjadwal, gunakan proyek Compose PostgreSQL QA terpisah dan timer systemd sekali jalan dengan batas waktu unit. Simpan lingkungan, penerima age dan konfigurasi rclone uji di direktori privat yang terpisah dari konfigurasi produksi. Catat waktu timer, waktu snapshot, status keluar unit, dan ukuran arsip. Pertahankan timer berulang dalam keadaan nonaktif sampai hasil dua pemulihan dikonfirmasi.
+
+Jalankan unit sekali dan verifikasi kedua tujuan serta pemulihan sebelum mengaktifkan timer berulang. Di host pemulihan yang terpisah, siapkan PostgreSQL dan ekstensi yang sesuai dengan sumber. Buat dua database kosong dengan nama berawalan `recaps_restore_` dan pemilik peran pemulihan. Tetapkan `PGHOST` dan `PGUSER` khusus server itu. Set `RECAPS_RESTORE_RCLONE_CONFIG` ke profil rclone baca-saja dan `RECAPS_RESTORE_AGE_IDENTITY` ke jalur identitas pemulihan di luar origin. Gunakan `TMPDIR` privat pada media terenkripsi atau tmpfs yang cukup untuk ciphertext dan dump. Ambil nama arsip dari `last-success` untuk mode verified atau dari `last-upload` untuk diperiksa secara mandiri.
+
+Set `RECAPS_RESTORE_EXPECTED_SHA256` dari receipt yang diambil melalui jalur tepercaya di luar storage, misalnya SSH operator yang sudah diverifikasi. Nilainya harus sama saat memulihkan dari kedua tujuan.
+
+```bash
+bash scripts/restore-offsite.sh "$OCI_BACKUP_REMOTE" "$ARCHIVE" recaps_restore_oci
+bash scripts/restore-offsite.sh "$TENCENT_BACKUP_REMOTE" "$ARCHIVE" recaps_restore_tencent
+```
+
+Skrip memverifikasi checksum ciphertext dan dekripsi sebelum menulis ke DB. `pg_restore` memakai satu transaksi, dengan pemilik dan hak dari lingkungan pemulihan. Gunakan `verify-migration.py` untuk mencocokkan versi skema, relasi pemilik dan isi dengan snapshot acuan. Uji layanan sebelum mencatat RTO dari mulai pemulihan sampai smoke lulus. Catat waktu pemulihan DB per tujuan dan titik data terakhir yang kembali saat mengukur RPO. Uji usia hasil penjadwalan, termasuk kegagalan satu siklus. Jalur ini mencadangkan PostgreSQL. Ikuti kebijakan retensi audio dan pulihkan objek yang dipertahankan secara terpisah.
+
 | Insiden | Tindakan |
 |---|---|
 | Oracle down | Tencent kirim alert/status, cek console dan disk, pulihkan VM/DB dari salinan luar host sesuai persetujuan. |
