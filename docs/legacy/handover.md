@@ -4,7 +4,17 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di bagian berikut. Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [uji ulang Luna](#uji-ulang-luna). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Uji ulang Luna
+
+28 Desember 2026 WIB. [#57](https://github.com/mirzasnowy/recaps/pull/57) masuk melalui squash ke cabang kandidat [#52](https://github.com/mirzasnowy/recaps/pull/52) dengan SHA `3829365ea0cc5a1eb7313e95e56b522df4fc1802`. Staging E5 memakai tree yang sama dengan [build PR](https://github.com/mirzasnowy/recaps/actions/runs/52158228158) `b3fd99e`, CI 6/6. Lihat [checks kandidat](https://github.com/mirzasnowy/recaps/pull/52/checks) untuk hasil pada SHA gabungan. Main dan tag tetap ditahan. Catatan `25b80c9` di bawah adalah bukti sebelum perbaikan.
+
+- [CodeQL #52](https://github.com/mirzasnowy/recaps/runs/161286780926) menahan promosi karena regex pemisah pertanyaan berisiko lambat pada spasi berulang. Perlu perbaikan dan pemeriksaan ulang sebelum main.
+- Luna menemukan hasil transkrip dan ekspor tertunda hingga reload, pertanyaan majemuk dijawab sebagian serta sitasi memakai awal potongan gabungan pada audio bilingual 37 detik. Web sekarang meminta hasil final saat status selesai. Q&A membagi klausa tanya dan menautkan kutipan ke waktu segmen sumber. Tes lokal memakai fixture, 146 tes API lulus dan satu dilewati, tiga tes browser lulus. Contoh dua sitasi di detik 6 dan 20 berasal dari fixture.
+- Build lokal E5 memakai dependensi image sebelumnya, tanpa perubahan skema. Image ID API `sha256:7e018c301ec3f7a5f5d8d0b0fa2965b1d366cb86b848590327634304f1780dd9` dan web `sha256:4c47744636e79e350a9a81d80b5729221b3832e9b8baf3d11de104da8c2ea6b3`. Cek readiness publik dan privat, stream, heartbeat worker dan login HTTPS lulus. Untuk rollback gunakan pasangan image sebelumnya `25b80c9` pada konfigurasi staging yang sama dan ulang pemeriksaan kesehatan. Pertahankan relay akun selama uji.
+- API staging memakai SMTP OCI melalui STARTTLS. Akun QA yang sama dipindah ke inbox operator sesuai izin. Relay menerima satu aktivasi. Bukti inbox lama dari lab terpisah. Luna perlu membuka aktivasi, meminta reset, membuka tautan dan login ulang. Jangan menyimpan tautan atau kode. Ulangi unggahan bilingual, cek transkrip dan ekspor tanpa reload, ringkasan, aksi, jawaban kedua klausa, waktu dan posisi lompat tiap kutipan, ekspor dan hapus. Hapus akun QA setelah uji selesai.
+- Tunggu hasil Luna di [#22](https://github.com/mirzasnowy/recaps/issues/22). Bila ada blocker, perbaiki melalui PR kandidat berikutnya. Hanya jika Luna menyatakan lulus, periksa SHA, CI dan efek CD sebelum merge #52 serta tag. Undangan, pendaftaran publik dan billing tetap ditahan. Batch selanjutnya mencakup mutu ringkasan dan typo, riwayat Q&A, ekspor JSON, diarization.
 
 ### Status P0 setelah merge 55 dan 56
 
