@@ -1,11 +1,16 @@
 """Synthetic regression set for evidence selection and summary fidelity."""
 
 import json
+import uuid
 from types import SimpleNamespace
 
 import pytest
 
+from app.db import SessionLocal
+from app.jobs.common import replace_segments_and_chunks
+from app.models import Meeting, User
 from app.services import qa
+from app.services.asr.base import AsrSegment
 from app.services.llm.extractive import ExtractiveLlmClient
 from app.services.prompts import REFUSAL, SUMMARY_SYSTEM_PROMPT
 from tests.conftest import parse_sse
@@ -25,6 +30,34 @@ def test_evidence_cannot_be_rewritten(source, draft, expected):
     answer, citations = qa.supported_response("Berapa diskon?", draft, [block])
     assert answer == expected
     assert bool(citations) == (answer != REFUSAL)
+
+
+def test_compound_question_cites_each_segment_inside_one_chunk(user_a):
+    _, account = user_a
+    with SessionLocal() as db:
+        user = db.get(User, uuid.UUID(account["id"]))
+        meeting = Meeting(user_id=user.id, source="upload", status="done")
+        db.add(meeting)
+        db.flush()
+        replace_segments_and_chunks(db, meeting, [
+            AsrSegment(0, 6000, "Selamat pagi, berikut agenda hari ini."),
+            AsrSegment(6000, 12000, "Keputusan pendaftaran publik masih ditunda."),
+            AsrSegment(12000, 16000, "Pendaftaran publik dibahas kembali bulan depan."),
+            AsrSegment(16000, 20000, "Keputusan pendaftaran publik dicatat tim."),
+            AsrSegment(20000, 24000, "Rina menguji login dan upload."),
+        ])
+        db.flush()
+        question = ("Apa yang diputuskan tentang pendaftaran publik, dan siapa yang menguji "
+                    "login serta upload? Sertakan sitasi timestamp.")
+        events = dict(qa.ask_stream(db, user, meeting, question, False, "post"))
+        answer = events["token"]["t"]
+        assert events["done"]["outcome"] == "answered"
+        first, second = events["citations"]["items"]
+        assert (first["start_ms"], first["end_ms"]) == (6000, 12000)
+        assert (second["start_ms"], second["end_ms"]) == (20000, 24000)
+        assert first["ref"] != second["ref"]
+        assert f'ditunda.” [{first["ref"]}]' in answer
+        assert f'Rina menguji login dan upload.” [{second["ref"]}]' in answer
 
 
 def test_unchecked_tokens_never_leave_server(user_a, monkeypatch):

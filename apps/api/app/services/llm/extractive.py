@@ -74,6 +74,21 @@ def evidence_terms(text: str) -> set[str]:
     return {_FORMS.get(word, word) for word in _keywords(text)}
 
 
+def question_parts(question: str) -> list[str]:
+    # Keep coordinated objects ("login serta upload") in the same clause.
+    parts = re.split(
+        r"\?|,?\s+(?:dan|serta|and)\s+(?=(?:siapa|apa|kapan|bagaimana|mengapa|"
+        r"berapa|di mana|who|what|when|where|how|why)\b)",
+        question, flags=re.I,
+    )
+    return [
+        part.strip() for part in parts if part.strip() and not re.fullmatch(
+            r"(?:sertakan|tambahkan|include)\s+(?:sitasi|timestamp|citations?)"
+            r"(?:\s+(?:timestamp|citations?))?[.!]?", part.strip(), re.I,
+        )
+    ] or [question]
+
+
 def _keywords(text: str) -> set[str]:
     return {w for w in _WORD_RE.findall(text.lower()) if w not in _STOPWORDS and len(w) > 2}
 
@@ -157,7 +172,8 @@ class ExtractiveLlmClient:
         blocks = _parse_blocks(context)
         if not blocks:
             return REFUSAL
-        q_words = evidence_terms(question)
+        parts = [evidence_terms(part) for part in question_parts(question)[:3]]
+        q_words = set().union(*parts)
         candidates: list[tuple[int, str, str]] = []
         for ref, block_text in blocks:
             for sentence in split_sentences(block_text) or [block_text]:
@@ -171,16 +187,20 @@ class ExtractiveLlmClient:
         if not candidates or (candidates[0][0] == 0 and not is_suggestion):
             return REFUSAL
         picked: list[tuple[str, str]] = []
-        seen_refs: set[str] = set()
+        # Reserve a place for each clause before filling the remaining slots.
+        if len(parts) > 1:
+            for terms in parts:
+                _, ref, sentence = max(
+                    candidates, key=lambda row: len(terms & evidence_terms(row[2]))
+                )
+                if terms & evidence_terms(sentence) and (ref, sentence) not in picked:
+                    picked.append((ref, sentence))
         for overlap, ref, sentence in candidates:
-            if overlap == 0 and picked:
+            if len(picked) >= 3 or (overlap == 0 and picked):
                 break
             if sentence in [s for _r, s in picked]:
                 continue
             picked.append((ref, sentence))
-            seen_refs.add(ref)
-            if len(picked) >= 3:
-                break
         body = " ".join(f"{sentence} [{ref}]" for ref, sentence in picked)
         if is_suggestion:
             if live:
