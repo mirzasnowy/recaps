@@ -26,6 +26,12 @@ Sesi kedua menguji SHA yang sama dengan retensi audio fixture tujuh hari. Digest
 
 Luna memperbaiki delegasi dengan Cloudflare. Google dan Cloudflare menjawab NS/SOA yang sama. Apex dan www belum memiliki A, dan pengujian CNAME/TXT DKIM, SPF serta DMARC belum menemukan record. Rilis web dan pengiriman Grafana tetap menunggu. Belum ada monitoring permanen, TLS publik, undangan atau bukti penutupan butir 30 dari kedua sesi sementara.
 
+### Readback monitoring E5 dan Tencent
+
+27 Desember 2026 WIB. Kandidat privat `876a7ef` dibaca dengan host key ED25519 yang dipin dari OCI Console. Interval 18.22.19 hingga 19.40.07 WIB mencakup masa setelah SSH operator pertama ditutup dan sebelum koneksi readback. Timer `recaps-876-private-observe.timer` enabled dan active. Journal mencatat 212 koleksi sukses dan Prometheus menyimpan 154 timestamp koleksi berbeda dalam interval tersebut. Sampel kolektor termutakhir di journal pukul 19.39.50 WIB. Aturan SSH sementara satu IP dihapus dan semua aturan NSG awal cocok pada pembacaan akhir.
+
+Receipt `last-success` untuk backup dua target dan `verified-sgd.json` untuk biaya provider belum tersedia di jalur kolektor E5. Di Tencent, timer probe dan alert serta layanan inbox aktif. Journal mencatat empat eksekusi probe sukses antara 19.33 dan 19.39 WIB, tetapi listener forwarding privat ke readiness kandidat belum ada. Eksekusi timer Tencent belum membuktikan jalur ke kandidat atau transisi alarm dan pemulihan. Butir 30 tetap terbuka dengan 31/51. Reboot, receipt berkala, jalur Tencent mandiri dan inbox masih memerlukan bukti masing-masing.
+
 ### Monitoring persisten privat E5
 
 27 Desember 2026 WIB. Pemilik mengizinkan pemasangan privat yang tetap berjalan setelah akses operator ditutup. Staging memakai kandidat beku `876a7ef` dan kedua ID image sesi E5 kedua. Pemeriksaan instalasi membuktikan TLS dan readiness privat, PostgreSQL/Redis sehat serta API/stream/worker sehat. S3-compatible storage staging memakai volume privat dan akses terbatas pada bucket. Registrasi bebas dan billing mati. Tidak ada port aplikasi yang dipublikasikan. Grafana dan Loki terikat loopback. SMTP Grafana dinonaktifkan pada stack persisten.

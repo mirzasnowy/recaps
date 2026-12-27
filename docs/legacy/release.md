@@ -23,7 +23,7 @@ Setelah butir 30, seluruh gerbang rilis P0 dan izin operasional terpenuhi, targe
 
 **Gate operasional.** Pemilik mengonfirmasi kredit trial untuk sesi privat E5. Untuk operasi setelah trial, gunakan origin non-PAYG yang disetujui. Delegasi Cloudflare sudah diverifikasi melalui Google dan Cloudflare. Luna masih menangani CNAME DKIM, TXT SPF dan kebijakan DMARC sebelum uji inbox. Tahan record web sampai origin siap dan butir 30 serta P0 lulus. [Preflight](handover.md#preflight-butir-30).
 
-Origin privat memakai image E5 yang sudah dicatat dan volume persisten. Keep-alive timer sudah dipasang. Untuk menutup P0, buktikan readback setelah operator lepas, backup/restore dan rollback yang lengkap, pemantau Tencent serta inbox sebelum A web/tahap TLS publik. Ikuti [bukti instalasi](handover.md#monitoring-persisten-privat-e5).
+Origin privat memakai image E5 yang sudah dicatat dan volume persisten. Koleksi setelah SSH operator ditutup sudah [dibuktikan di journal dan Prometheus](handover.md#readback-monitoring-e5-dan-tencent). Sebelum A web dan TLS publik, buktikan receipt backup dan biaya terjadwal, restore dan rollback lengkap, alarm dan pemulihan pemantau Tencent mandiri serta penerimaan di inbox.
 
 ## P0 sebelum publik
 

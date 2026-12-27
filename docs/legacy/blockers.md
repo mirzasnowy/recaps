@@ -8,7 +8,7 @@ Kandidat `876a7ef`, perbaikan dependensi web dan monitoring privat dilacak pada 
 
 **Blokir operasional butir 30.** Pemilik mengonfirmasi kredit trial lewat Console dan mengizinkan sesi privat. Grafana di E5 menerima dua koleksi Prometheus dan menemukan request ID nyata di Loki. Data ini berasal dari stack sementara yang sudah dibersihkan. Luna sudah memulihkan delegasi Cloudflare. Google dan Cloudflare menjawab NS/SOA. Record A dan autentikasi email belum ada. Origin permanen, pemeriksaan Tencent tanpa laptop, dan pasangan alarm serta pemulihan per sinyal sampai inbox masih diperlukan. [Bukti E5](handover.md#e5-privat-876a7ef).
 
-Origin E5 privat dan monitoring persisten sudah aktif berdasarkan [bukti instalasi](handover.md#monitoring-persisten-privat-e5). Grafana dan Loki tetap di loopback dengan SMTP mati. Buktikan kolektor setelah SSH ditutup, receipt backup/biaya berkala, probe Tencent mandiri dan inbox keempat sinyal. Pengujian restore, hapus dan rollback kandidat juga belum lengkap.
+Origin E5 privat dan monitoring persisten tetap aktif setelah SSH operator ditutup. [Readback](handover.md#readback-monitoring-e5-dan-tencent) membuktikan 212 koleksi sukses dan 154 timestamp koleksi di Prometheus. Jalur receipt backup dan biaya masih kosong. Timer Tencent aktif dan belum punya listener privat ke kandidat. Publikasi record email, probe Tencent mandiri, alarm dan pemulihan sampai inbox, serta restore, hapus dan rollback kandidat masih terbuka.
 
 | ID dan status | Dampak / bukti | Perbaikan minimum dan regresi wajib |
 |---|---|---|
