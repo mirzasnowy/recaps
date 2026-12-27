@@ -8,7 +8,7 @@
 
 Kandidat GitHub [#52](https://github.com/mirzasnowy/recaps/pull/52) adalah `25b80c92405536a55aaf7aa78258f681e8ccab45`. Origin E5 privat persisten telah memakai paket `25b80c9` dengan TLS privat. Uji gabungan dan [recovery dependensi dan kapasitas terbatas](handover.md#recovery-dependensi-dan-kapasitas-terbatas) lulus pada lab E5 terisolasi. [Status P0 dan batas pengujian](handover.md#status-p0-setelah-merge-55-dan-56).
 
-**Kedua domain belum live.** Record web dan TLS publik menunggu [gerbang P0](release.md#p0-sebelum-publik) dan tindakan DNS oleh Luna. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
+**Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).
 

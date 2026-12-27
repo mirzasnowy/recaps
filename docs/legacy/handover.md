@@ -2,7 +2,7 @@
 
 ## Acuan 51 butir
 
-Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. Kedua domain masih belum live. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
+Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
 Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di bagian berikut. Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
 
@@ -27,7 +27,13 @@ Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di b
 - Lab jalur staging menguji Caddy dan MinIO melalui origin TLS privat yang sama. PUT bertanda tangan diterima, percobaan overwrite menerima 412, GET bertanda tangan mengembalikan byte yang sama, GET tanpa tanda tangan menerima 403, endpoint admin menerima 404 dan hapus lewat aplikasi kembali 404 dari storage. WebSocket putus tetap menyimpan dua segmen dan batch menyimpan delapan segmen. Jalur ini memakai CA lab.
 - OCI masih mencatat satu E5 RUNNING dan dua bucket cadangan dengan akses privat dalam kompartemen Recaps. Biaya Recaps SGD 1,908495 sampai batas lengkap terakhir yang dikembalikan API. Saldo kredit sekarang belum terverifikasi.
 
-Pemilik meminta staging melalui `recaps.id` dahulu, lalu merge paket yang sama ke main setelah stabil dan feedback positif. Lengkapi konfigurasi target, P0 tersisa dan koordinasi DNS web dengan Luna sesuai [issue #22](https://github.com/mirzasnowy/recaps/issues/22). Cloudflare belum menemukan A atau AAAA untuk apex maupun www. Main masih `5d16445`.
+### Staging publik kandidat 52
+
+28 Desember 2026 WIB. Luna memasang DNS web untuk apex dan www. Entri NSG `recaps-stage52-web-80` dan `recaps-stage52-web-443` membuka hanya TCP 80/443 untuk Caddy. Aturan SSH sementara ditutup. Sertifikat publik valid di kedua hostname. HTTP pada keduanya dan HTTPS pada www mengarah ke apex dengan 308. Laptop dan host Tencent masing-masing membuktikan HTTPS apex dan readiness HTTP 200. Laptop juga membuktikan login, health dan opsi akun HTTP 200 serta metrik dan admin storage HTTP 404. Pendaftaran publik dan billing live mati.
+
+Origin staging memakai kandidat `25b80c9` dengan jaringan storage internal dan jalur objek bertanda tangan melalui Caddy. Readiness privat, stream dan heartbeat worker aktif lolos sesudah perubahan. Dua percobaan awal kembali ke halaman maintenance karena konflik alokasi jaringan saat recreate paralel, kemudian pemeriksaan jumlah worker yang terlalu ketat. Pemasangan berurutan dan verifikasi heartbeat worker dari container aktif menyelesaikan keduanya. Pengujian publik mencakup permukaan web dan readiness. Uji login berakun, pengolahan audio nyata dan relay email dilacak sesuai lingkungan bukti masing-masing.
+
+Pemilik meminta merge paket yang sama ke main setelah staging stabil dan feedback positif. Main masih `5d16445`. Lanjutkan uji alur berakun, pemantauan dan feedback sendiri di [issue #22](https://github.com/mirzasnowy/recaps/issues/22).
 
 ### Preflight butir 30
 
@@ -102,7 +108,7 @@ Timer `recaps-876-private-observe.timer` enabled dan active. Dua koleksi berbeda
 
 Autentikasi OCI SMTP lewat STARTTLS dan penerimaan envelope lulus ulang. Kuota OCI 200 per hari dan laju 10 per menit. Tidak ada DATA, alarm atau pemulihan dikirim dalam pengecekan. Delegasi Cloudflare sudah terlihat di Google serta Cloudflare. Record A web sengaja ditahan sesuai arahan pemilik. DKIM, SPF dan DMARC serta pengiriman sebenarnya masih perlu verifikasi. Izin inbox mencakup tepat satu pasangan uji dan harus mencakup kondisi yang diklaim. Kebijakan bawaan Grafana mengelompokkan berdasarkan nama alert. Uji grouping di penerima lokal sebelum relay diaktifkan, atau mintakan izin volume yang sesuai.
 
-Setelah monitoring ditutup, P0 berlanjut ke [bukti terbaru](#status-p0-setelah-merge-55-dan-56). Kedua domain belum live.
+Setelah monitoring ditutup, P0 berlanjut ke [bukti terbaru](#staging-publik-kandidat-52).
 
 ### Kandidat closed beta dan monitoring
 
