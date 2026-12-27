@@ -2,6 +2,8 @@
 
 **31 dari 51 butir memiliki bukti, 20 masih terbuka.** Gunakan [checklist #43](https://github.com/mirzasnowy/recaps/blob/docs/review-community-candidate/docs/legacy/checklist.md) dan [CI pada head yang sama](https://github.com/mirzasnowy/recaps/pull/43/checks) sebagai acuan. [Jejak setiap butir](handover.md#pemetaan-draf-lokal) menjelaskan perubahan cakupan. Setiap centang berlaku untuk lingkungan dan revisi yang disebutkan.
 
+[Kandidat #52 dan monitoring #54](handover.md#kandidat-closed-beta-dan-monitoring) menambah bukti CI dan Docker lokal. Butir 30 tetap terbuka sampai pemantauan kandidat permanen, audit request ID serta pemicu dan pemulihan alert sampai ke inbox terbukti.
+
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).
 
 ## 1 · Kode dan regresi

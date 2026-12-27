@@ -4,6 +4,12 @@
 
 Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus di E5 privat untuk akses tertutup, login, unggah, Q&A, ekspor, pemulihan dan penghapusan data uji. [Butir 28](handover.md#butir-28-pemulihan-luar-host) lulus satu siklus terjadwal dari E5 sampai restore dan smoke API di luar origin. [Butir 30](handover.md#butir-30-alarm-origin-privat) membuktikan satu alarm dan pemulihan origin sampai inbox melalui tunnel privat. Sebelum staging terbatas, validasi penjadwalan berulang, monitor tanpa jembatan operator, Grafana dan jenis alarm lain, log kandidat, live dan rollback. Target undangan 15–30 pengguna tidak menentukan sesi bersamaan.
 
+## Rilis closed beta pertama
+
+Gunakan [kandidat gabungan](handover.md#kandidat-closed-beta-dan-monitoring). Bekukan satu SHA setelah CI, pemindaian, build dan uji privat E5 lulus. Catat digest API dan web dari build yang dipakai. Uji alur akun tertutup dengan audio manusia, transkrip, ringkasan, aksi, Q&A bersitasi, ekspor, hapus, isolasi, log, backup, biaya serta rollback. Di origin, data dan monitoring tetap privat.
+
+Setelah gerbang itu dan izin operasional terpenuhi, operator DNS yang ditunjuk mengarahkan `recaps.id` dan `www.recaps.id`. Verifikasi TLS dan ulang alur smoke dari internet. Undang 3–5 pengguna sesudah smoke, dengan pendaftaran publik dan billing live dimatikan. Gabungkan SHA yang sudah diuji ke main melalui merge commit dan beri tag beta setelah izin rilis terpenuhi. Gunakan staging untuk batch setelah rilis pertama. Target 15–30 adalah ekspansi pilot kemudian.
+
 ## Produk yang harus tetap berfungsi
 
 | Permintaan | Keputusan terakhir dan bukti | Yang masih harus ditunjukkan |
