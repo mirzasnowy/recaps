@@ -39,8 +39,8 @@ def finalize_live_meeting(meeting_id: str) -> None:
                 )
             meeting.status = "done"
             meeting.error_code = None
-    except Exception:
-        log.exception("finalize_live_failed", meeting_id=str(mid))
+    except Exception as error:
+        log.error("finalize_live_failed", error_type=type(error).__name__)
         with SessionLocal() as db:
             meeting = get_meeting_or_none(db, meeting_id)
             if meeting is not None:

@@ -214,19 +214,19 @@ def process_meeting(meeting_id: str) -> None:
     except UnsupportedAudio:
         _mark_failed(mid, "unsupported_format", compensate=True)
     except AsrError:
-        log.warning("process_meeting_asr_failed", meeting_id=str(mid))
+        log.warning("process_meeting_asr_failed")
         permanent = _retries_left() == 0
         _mark_failed(mid, "asr_failed", compensate=permanent)
         if not permanent:
             raise
     except LlmUnavailable:
-        log.warning("process_meeting_llm_failed", meeting_id=str(mid))
+        log.warning("process_meeting_llm_failed")
         permanent = _retries_left() == 0
         _mark_failed(mid, "llm_failed", compensate=permanent)
         if not permanent:
             raise
-    except Exception:
-        log.exception("process_meeting_failed", meeting_id=str(mid))
+    except Exception as error:
+        log.error("process_meeting_failed", error_type=type(error).__name__)
         permanent = _retries_left() == 0
         _mark_failed(mid, "internal_error", compensate=permanent)
         if not permanent:
