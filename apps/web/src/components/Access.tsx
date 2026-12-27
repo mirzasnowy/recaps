@@ -6,6 +6,8 @@ import { apiFetch, GOOGLE_LOGIN_URL } from '@/lib/api';
 
 interface Options {
   registration_open: boolean;
+  registration_limit: number;
+  registration_remaining: number | null;
   google: boolean;
   mail: boolean;
   billing: boolean;
@@ -14,12 +16,13 @@ interface Options {
   sample_audio: boolean;
   extractive: boolean;
 }
-export function useOptions() {
+export function useOptions(refreshSeats = false) {
   return useQuery({
     queryKey: ['options'],
     queryFn: () => apiFetch<Options>('/auth/options'),
     retry: false,
-    staleTime: 300000,
+    staleTime: refreshSeats ? 0 : 300000,
+    refetchInterval: refreshSeats ? 15000 : false,
   });
 }
 

@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,7 @@ from app.services.security import hash_password, new_token, token_digest, verify
 from app.services.state import clear_rate_limit, hit_rate_limit
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+BETA_SEATS = 20
 
 
 def _set_session_cookie(response: Response, raw_token: str) -> None:
@@ -99,6 +100,21 @@ def _require_registration_open() -> None:
         raise ApiError(403, "registration_closed", "Pendaftaran akun baru sedang ditutup.")
 
 
+def _remaining_seats(db: Session) -> int:
+    return max(0, BETA_SEATS - db.scalar(select(func.count()).select_from(User)))
+
+
+def _require_seat(db: Session) -> None:
+    # Serialize account creation through commit across all API workers.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
+    else:
+        # SQLite takes its writer lock even when this updates zero rows.
+        db.execute(text("UPDATE users SET id = id WHERE 0"))
+    if not _remaining_seats(db):
+        raise ApiError(409, "registration_full", "Semua kursi beta sudah terisi.")
+
+
 @router.post("/register", status_code=201)
 def register(
     payload: RegisterIn, request: Request, response: Response,
@@ -107,6 +123,7 @@ def register(
     _require_registration_open()
     if not hit_rate_limit(f"rl:register:{client_ip(request)}", 10, 3600):
         raise rate_limited()
+    _require_seat(db)
     existing = db.execute(
         select(User).where(User.email == payload.email)
     ).scalar_one_or_none()
@@ -248,11 +265,14 @@ def _google_configured() -> bool:
 
 
 @router.get("/options")
-def auth_options(request: Request):
+def auth_options(request: Request, db: Session = Depends(get_db)):
     settings = get_settings()
+    remaining = _remaining_seats(db) if settings.registration_open else None
     return {
         "google": _google_configured(),
-        "registration_open": settings.registration_open,
+        "registration_open": settings.registration_open and remaining != 0,
+        "registration_limit": BETA_SEATS,
+        "registration_remaining": remaining,
         "mail": bool(settings.smtp_host),
         "billing": settings.billing_ready,
         "billing_live": settings.billing_live,
@@ -330,6 +350,7 @@ def google_callback(
     ).scalar_one_or_none()
     if user is None:
         _require_registration_open()
+        _require_seat(db)
         user = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
         if user is not None:
             raise ApiError(409, "email_taken", "Masuk dengan metode akun yang sudah ada.")
