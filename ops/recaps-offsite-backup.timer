@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule the Recaps off-host database backup
+
+[Timer]
+OnCalendar=*-*-* 19:30:00 UTC
+Persistent=true
+Unit=recaps-offsite-backup.service
+
+[Install]
+WantedBy=timers.target
