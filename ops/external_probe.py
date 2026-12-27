@@ -6,6 +6,7 @@ import hmac
 import http.client
 import json
 import os
+import re
 import socket
 import ssl
 import time
@@ -35,12 +36,22 @@ def probe(address, host=HOST):
             return {"dns"}
     except OSError:
         return {"dns"}
+    return _probe_https(address, 443, host, ssl.create_default_context())
+
+
+def probe_private(port: int, host: str, ca_file: Path) -> set[str]:
+    """Probe a private origin through a loopback-only SSH forwarding endpoint."""
+    if not 1024 <= port <= 65535 or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.test", host):
+        raise ValueError("Use a non-privileged forwarding port and a .test hostname")
+    context = ssl.create_default_context(cafile=str(ca_file))
+    return _probe_https("127.0.0.1", port, host, context)
+
+
+def _probe_https(address: str, port: int, host: str, context: ssl.SSLContext) -> set[str]:
     issues = set()
     try:
-        with socket.create_connection((address, 443), timeout=6) as conn:
-            with ssl.create_default_context().wrap_socket(
-                conn, server_hostname=host
-            ) as tls:
+        with socket.create_connection((address, port), timeout=6) as conn:
+            with context.wrap_socket(conn, server_hostname=host) as tls:
                 expiry = ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"])
                 if expiry - time.time() < 14 * 86400:
                     issues.add("tls")
