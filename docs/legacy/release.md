@@ -8,7 +8,7 @@ Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-priva
 
 Gunakan [kandidat gabungan](handover.md#kandidat-closed-beta-dan-monitoring). Bekukan satu SHA setelah CI, pemindaian, build dan uji privat E5 lulus. Catat digest API dan web dari build yang dipakai. Uji alur akun tertutup dengan audio manusia, transkrip, ringkasan, aksi, Q&A bersitasi, ekspor, hapus, isolasi, log, backup, biaya serta rollback. Di origin, data dan monitoring tetap privat.
 
-Setelah gerbang itu dan izin operasional terpenuhi, operator DNS yang ditunjuk mengarahkan `recaps.id` dan `www.recaps.id`. Verifikasi TLS dan ulang alur smoke dari internet. Undang 3–5 pengguna sesudah smoke, dengan pendaftaran publik dan billing live dimatikan. Gabungkan SHA yang sudah diuji ke main melalui merge commit dan beri tag beta setelah izin rilis terpenuhi. Gunakan staging untuk batch setelah rilis pertama. Target 15–30 adalah ekspansi pilot kemudian.
+Setelah butir 30, seluruh gerbang rilis P0 dan izin operasional terpenuhi, targetnya **closed beta live dan dapat diakses dari internet di `recaps.id` serta `www.recaps.id`**. Luna mengarahkan DNS kedua nama. Verifikasi TLS dan ulang alur smoke dari internet. Undang 3–5 pengguna sesudah smoke, dengan pendaftaran publik dan billing live dimatikan. Gabungkan SHA yang sudah diuji ke main melalui merge commit dan beri tag beta setelah izin rilis terpenuhi. Gunakan staging untuk batch setelah rilis pertama. Target 15–30 adalah ekspansi pilot kemudian.
 
 ## Produk yang harus tetap berfungsi
 

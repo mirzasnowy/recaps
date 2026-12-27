@@ -4,7 +4,7 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 **Akses beta masih ditahan.** [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus lewat TLS privat, UI, PostgreSQL, MinIO dan readiness. [#46](https://github.com/mirzasnowy/recaps/pull/46) mengoreksi temuan ID rapat di log worker dan lulus uji lokal. [Butir 28](handover.md#butir-28-pemulihan-luar-host) lulus satu siklus terjadwal E5. Validasi timer berulang dan mekanisme kredensial layanan permanen masih diperlukan. [Butir 30](handover.md#butir-30-alarm-origin-privat) memiliki bukti dua pesan origin sampai inbox. Pantauan tanpa jembatan operator, jenis alarm lain, Grafana, audit log kandidat dan rollback dengan perubahan skema tetap terbuka.
 
-Kandidat gabungan, perbaikan dependensi web dan monitoring privat dilacak pada [handover #52–54](handover.md#kandidat-closed-beta-dan-monitoring). Akses publik memerlukan SHA rilis tunggal dengan CI, uji layanan nyata di E5, jalan mundur, serta DNS dan TLS kedua nama. Persetujuan email transaksional sudah dicatat. Kesiapan SMTP regional, pengiriman dan pemulihan alarm sampai inbox masih terbuka.
+Kandidat `876a7ef`, perbaikan dependensi web dan monitoring privat dilacak pada [handover #52–54](handover.md#kandidat-closed-beta-dan-monitoring). Akses publik memerlukan uji layanan nyata di E5, jalan mundur, serta DNS dan TLS kedua nama. Autentikasi SMTP OCI dan envelope pengirim sudah diterima. Publikasi DKIM oleh Luna, pengiriman dan pemulihan alarm sampai inbox masih terbuka.
 
 | ID dan status | Dampak / bukti | Perbaikan minimum dan regresi wajib |
 |---|---|---|
