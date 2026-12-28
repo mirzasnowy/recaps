@@ -22,7 +22,13 @@ from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
 from app.services.llm.account import AccountLlmUnavailable, for_account
 from app.services.llm.base import LlmUnavailable
-from app.services.llm.extractive import evidence_terms, question_parts
+from app.services.llm.extractive import (
+    DECISION_ORDINALS,
+    decision_positions,
+    evidence_terms,
+    question_parts,
+    split_decision_evidence,
+)
 from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
 from app.services.retrieval import (
     Retrieved,
@@ -212,6 +218,22 @@ def build_context(
             transcript_hits = []
         if not complete:
             evidence = _segment_hits(db, user, meeting, transcript_hits)
+        if account_provider and mode != "live" and not complete:
+            # Prefer explicitly numbered decisions even with weak vector similarity.
+            ordinal_phrases = [phrase for p in decision_positions(question)
+                               for phrase in DECISION_ORDINALS[p]]
+            if ordinal_phrases:
+                pinned = db.scalars(select(TranscriptSegment).where(
+                    TranscriptSegment.user_id == user.id,
+                    TranscriptSegment.meeting_id == meeting.id,
+                    or_(*(TranscriptSegment.text.ilike(f"%{phrase}%")
+                          for phrase in ordinal_phrases)),
+                ).order_by(TranscriptSegment.idx).limit(18)).all()
+                exact = [Retrieved("transcript", s.text, 2.0, s.start_ms, s.end_ms) for s in pinned]
+                seen = {(s.start_ms, s.end_ms, s.text) for s in exact}
+                evidence = exact + [
+                    s for s in evidence if (s.start_ms, s.end_ms, s.text) not in seen
+                ]
         for item in evidence:
             candidates.append(
                 ContextBlock(
@@ -391,6 +413,14 @@ class GroqAnswerSet(BaseModel):
     answers: list[dict] = Field(max_length=12)
 
 
+def _ordinal_evidence(parts: list[str], blocks: list[ContextBlock]) -> dict[int, set[str]]:
+    positions = {block.ref: decision_positions(block.source) for block in blocks}
+    return {
+        index: {ref for ref, labels in positions.items() if ordinal <= labels}
+        for index, part in enumerate(parts, 1) if len(ordinal := decision_positions(part)) == 1
+    }
+
+
 def _validated_answers(draft: str, parts: list[str], blocks: list[ContextBlock]):
     if draft.strip() == REFUSAL:
         return {}
@@ -401,6 +431,7 @@ def _validated_answers(draft: str, parts: list[str], blocks: list[ContextBlock])
     except ValidationError as exc:
         raise AccountLlmUnavailable("Format jawaban penyedia tidak sesuai. Coba lagi.") from exc
     by_ref = {b.ref: b for b in blocks}
+    targeted = _ordinal_evidence(parts, blocks)
     valid = {}
     seen_quotes = set()
     for entry in result.answers:
@@ -415,6 +446,13 @@ def _validated_answers(draft: str, parts: list[str], blocks: list[ContextBlock])
                 or _CITATION_RE.search(item.answer)
                 or item.answer.strip().casefold() == parts[item.index - 1].strip().casefold()):
             continue
+        if item.index in targeted:
+            ordinal = decision_positions(parts[item.index - 1])
+            cited_ordinals = decision_positions(item.quote) or decision_positions(source.source)
+            choices = targeted[item.index]
+            if ((choices and item.ref not in choices)
+                    or (cited_ordinals and cited_ordinals != ordinal)):
+                continue
         evidence = item.ref, " ".join(item.quote.casefold().split())
         if evidence in seen_quotes and item.index not in valid:
             continue
@@ -446,12 +484,38 @@ def _groq_answer(draft: str, parts: list[str], blocks: list[ContextBlock]):
     return _render_answers(_validated_answers(draft, parts, blocks), parts)
 
 
+def _separate_decision_evidence(blocks: list[ContextBlock]) -> list[ContextBlock]:
+    separated = []
+    next_ref = {prefix: max((int(b.ref[1:]) for b in blocks if b.ref.startswith(prefix)),
+                            default=0) for prefix in "TLK"}
+    for block in blocks:
+        parts = split_decision_evidence(block.source)
+        if len(parts) == 1:
+            separated.append(block)
+            continue
+        prefix = block.ref[0]
+        ref = block.ref
+        for i, text in enumerate(parts):
+            if i:
+                next_ref[prefix] += 1
+                ref = prefix + str(next_ref[prefix])
+            start = block.citation.get("start_ms")
+            label = f" ({_fmt_ms(start)})" if start is not None else ""
+            separated.append(ContextBlock(
+                ref, block.kind, f"[{ref}]{label} {text}", block.score,
+                {**block.citation, "ref": ref}, text,
+            ))
+    return separated
+
+
 def grounded_answer(
     db: Session, user_id, groq, blocks: list[ContextBlock], parts: list[str],
     *, mode: str = "post", meeting_id=None,
 ):
     if not blocks:
         return REFUSAL, [], 0
+    if any(decision_positions(part) for part in parts):
+        blocks = _separate_decision_evidence(blocks)
     context_text = "\n".join(b.text for b in blocks)
     numbered = "\n".join(f"{i}. {part}" for i, part in enumerate(parts, 1))
     system = (
@@ -467,6 +531,12 @@ def grounded_answer(
     )
     if mode == "live":
         system += " Rapat berlangsung. Utamakan ucapan dan keputusan yang jelas."
+    targeted = _ordinal_evidence(parts, blocks)
+    if any(targeted.values()):
+        hints = "; ".join(
+            f"bagian {index}: {', '.join(sorted(refs))}" for index, refs in targeted.items() if refs
+        )
+        system += f" Segmen dengan penanda keputusan eksplisit untuk masing-masing bagian: {hints}."
     valid = {}
     desired = 1
     if len(parts) == 1:
@@ -475,19 +545,23 @@ def grounded_answer(
         if count:
             desired = 3 if count[1].lower() in {"tiga", "three", "3"} else 2
     for attempt in range(2):
-        missing = [str(n) for n in range(1, len(parts) + 1) if n not in valid]
+        missing = [n for n in range(1, len(parts) + 1) if n not in valid]
         retry = ""
+        active_context, active_questions = context_text, numbered
         if attempt and not missing:
             retry = ("\nCari keputusan tambahan dari segmen berbeda. "
                      "Kutipan yang sudah didukung: " +
                      ", ".join(source.ref for _, source in valid[1]))
         elif attempt:
-            retry = ("\nPerbaiki JSON dan isi bagian yang belum terjawab: " +
-                     ", ".join(missing) + ". Jangan menebak.")
+            active_questions = "\n".join(f"{i}. {parts[i - 1]}" for i in missing)
+            refs = set().union(*(targeted.get(i, set()) for i in missing))
+            if refs and all(targeted.get(i) for i in missing):
+                active_context = "\n".join(b.text for b in blocks if b.ref in refs)
+            retry = "\nJawab hanya bagian yang tercantum, gunakan nomor aslinya. Jangan menebak."
         result = groq.complete([
             {"role": "system", "content": system},
             {"role": "user", "content":
-             f"KONTEKS:\n{context_text}\nPERTANYAAN:\n{numbered}{retry}"},
+             f"KONTEKS:\n{active_context}\nPERTANYAAN:\n{active_questions}{retry}"},
         ], max_tokens=1800)
         quota.record_usage(db, user_id, "llm_in_tokens", result.input_tokens, 0, meeting_id)
         quota.record_usage(db, user_id, "llm_out_tokens", result.output_tokens, 0, meeting_id)
@@ -499,12 +573,22 @@ def grounded_answer(
             if not valid:
                 raise
             break
+        seen = {(source.ref, " ".join(item.quote.casefold().split()))
+                for answers in valid.values() for item, source in answers}
         for index, answers in received.items():
-            current = valid.setdefault(index, [])
-            current.extend(entry for entry in answers if all(
-                entry[1].ref != existing[1].ref for existing in current
-            ))
-        if (len(valid) == len(parts) and len(valid.get(1, [])) >= desired) or not received:
+            if attempt and missing and index not in missing:
+                continue
+            for item, source in answers:
+                evidence = (source.ref, " ".join(item.quote.casefold().split()))
+                if evidence in seen:
+                    continue
+                current = valid.setdefault(index, [])
+                if not any(previous.ref == item.ref for previous, _ in current):
+                    current.append((item, source))
+                    seen.add(evidence)
+        if len(valid) == len(parts) and len(valid.get(1, [])) >= desired:
+            break
+        if not received and not any(targeted.values()):
             break
     return _render_answers(valid, parts)
 

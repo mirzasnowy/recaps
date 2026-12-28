@@ -74,6 +74,38 @@ def evidence_terms(text: str) -> set[str]:
     return {_FORMS.get(word, word) for word in _keywords(text)}
 
 
+DECISION_ORDINALS = {
+    1: ("keputusan pertama", "keputusan ke-1", "first decision", "decision 1"),
+    2: ("keputusan kedua", "keputusan ke-2", "second decision", "decision 2"),
+    3: ("keputusan ketiga", "keputusan ke-3", "third decision", "decision 3"),
+}
+_DECISION_POSITIONS = {
+    position: re.compile(r"\b(?:" + "|".join(map(re.escape, phrases)) + r")\b", re.I)
+    for position, phrases in DECISION_ORDINALS.items()
+}
+_DECISION_LABEL = "|".join(
+    re.escape(phrase) for phrases in DECISION_ORDINALS.values() for phrase in phrases
+)
+_DECISION_BOUNDARY = re.compile(r"(?<=[.!?\n])\s+(?=(?:" + _DECISION_LABEL + r")\b)", re.I)
+_DECISION_SEPARATOR = re.compile(
+    r",? (?:dan|serta|and) (?=(?:"
+    + _DECISION_LABEL
+    + r")\b)", re.I,
+)
+
+
+def decision_positions(text: str) -> set[int]:
+    normalized = " ".join(text.split())
+    return {position for position, pattern in _DECISION_POSITIONS.items()
+            if pattern.search(normalized)}
+
+
+def split_decision_evidence(text: str) -> list[str]:
+    if len(decision_positions(text)) < 2:
+        return [text]
+    return _DECISION_BOUNDARY.split(text)
+
+
 def question_parts(question: str) -> list[str]:
     # Collapse whitespace once so separator matching never rescans a long run.
     normalized = " ".join(question.split())
@@ -83,6 +115,12 @@ def question_parts(question: str) -> list[str]:
         r"berapa|di mana|who|what|when|where|how|why)\b)",
         normalized, flags=re.I,
     )
+    parts = [
+        clause
+        for part in parts
+        for clause in (_DECISION_SEPARATOR.split(part) if len(decision_positions(part)) > 1
+                       else [part])
+    ]
     return [
         part.strip() for part in parts if part.strip() and not re.fullmatch(
             r"(?:sertakan|tambahkan|include)\s+(?:sitasi|timestamp|citations?)"

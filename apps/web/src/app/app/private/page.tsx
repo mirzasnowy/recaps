@@ -950,7 +950,8 @@ export default function PrivatePage() {
                     onClick={() => prepare('summary')}
                     disabled={!segments.length}
                   >
-                    {ai.profiles.text.provider === 'local' ? 'Buat ringkasan lokal' : 'Buat ringkasan'}
+                    {!accountSelection && (ai.account || ai.profiles.text.provider === 'local')
+                      ? 'Buat ringkasan lokal' : 'Buat ringkasan'}
                   </button>
                 )}
                 {saved && (
@@ -1053,9 +1054,11 @@ export default function PrivatePage() {
                     <h3 className="font-semibold">Tanya rapat ini</h3>
                     {!settingsBusy && (
                       <Link className="hint underline" href={settings + '#llm'}>
-                        {ai.profiles.text.provider === 'local'
-                          ? 'Pakai LLM sendiri (BYOK)'
-                          : 'Model teks · ' + providers[ai.profiles.text.provider][0]}
+                        {accountSelection
+                          ? 'Model teks · ' + (accountProviderLabel || 'Penyedia akun') + ' · ' + accountSelection.model
+                          : ai.account || ai.profiles.text.provider === 'local'
+                            ? 'Pakai LLM sendiri (BYOK)'
+                            : 'Model teks · ' + providers[ai.profiles.text.provider][0]}
                       </Link>
                     )}
                   </div>
