@@ -243,6 +243,7 @@ class TranscriptSegment(Base):
     start_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     end_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     speaker: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(2))
     text: Mapped[str] = mapped_column(Text, nullable=False)
     edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 

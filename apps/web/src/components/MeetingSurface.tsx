@@ -6,8 +6,14 @@ export function MeetingSurface({ children, className = '' }: { children: ReactNo
   return <div className={'during ' + className}>{children}</div>;
 }
 
+export function SegmentLanguage({ language }: { language?: string | null }) {
+  const label = language === 'id' ? 'Bahasa Indonesia' : language === 'en' ? 'Bahasa Inggris' : null;
+  return label && <span className="ml-2 text-xs text-zinc-500">{label}</span>;
+}
+
 export function Utterance({
   speaker,
+  language,
   time,
   children,
   index,
@@ -15,6 +21,7 @@ export function Utterance({
   id,
 }: {
   speaker?: string | null;
+  language?: string | null;
   time: string;
   children: ReactNode;
   index: number;
@@ -34,6 +41,7 @@ export function Utterance({
       <Friend index={person} size={39} />
       <div>
         <strong>{speaker || 'Pembicara'}</strong> <time>{time}</time>
+        <SegmentLanguage language={language} />
         <p>{children}</p>
       </div>
     </div>

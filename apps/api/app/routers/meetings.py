@@ -250,7 +250,7 @@ def get_transcript(
         "segments": [
             {
                 "idx": s.idx, "start_ms": s.start_ms, "end_ms": s.end_ms,
-                "speaker": s.speaker, "text": s.text, "edited": s.edited,
+                "speaker": s.speaker, "language": s.language, "text": s.text, "edited": s.edited,
             }
             for s in segments
         ],

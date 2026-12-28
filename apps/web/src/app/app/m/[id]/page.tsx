@@ -9,7 +9,7 @@ import { ApiError, messageForError } from '@/lib/errors';
 import { formatDate, formatDuration, formatMs, statusLabel } from '@/lib/format';
 import { Markdown } from '@/lib/markdown';
 import type { Citation, Meeting, Segment, Summary } from '@/lib/types';
-import { MeetingSurface, Utterance } from '@/components/MeetingSurface';
+import { SegmentLanguage, MeetingSurface, Utterance } from '@/components/MeetingSurface';
 import CorrectionReview from '@/components/CorrectionReview';
 import AskBox from '@/components/AskBox';
 import { useDeviceAI } from '@/components/DeviceAI';
@@ -579,6 +579,7 @@ function MeetingDetailInner() {
                           [{formatMs(s.start_ms)}]
                         </button>
                         <span className="text-xs font-medium text-zinc-500">{s.speaker || 'Pembicara'}</span>
+                        <SegmentLanguage language={s.language} />
                         {s.edited ? <Badge>sudah diedit</Badge> : null}
                         <button
                           type="button"
@@ -649,7 +650,7 @@ function MeetingDetailInner() {
                 <h2>Transkrip</h2>
                 <div className="transcript" tabIndex={0} role="region" aria-label="Baca transkrip rapat">
                   {segments.map((s, i) => (
-                    <Utterance key={s.idx} index={i} speaker={s.speaker} time={formatMs(s.start_ms)}>
+                    <Utterance key={s.idx} index={i} speaker={s.speaker} language={s.language} time={formatMs(s.start_ms)}>
                       <button
                         type="button"
                         className="text-left"

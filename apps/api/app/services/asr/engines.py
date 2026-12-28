@@ -67,6 +67,34 @@ def _mixed_regions(audio):
     ))
 
 
+def _mixed_language_windows(model, audio, start: int, end: int):
+    if end <= start:
+        return
+    # VAD sometimes groups speakers across a short pause. Recheck both sides of
+    # one quiet boundary in long regions, while preserving their source offsets.
+    if end - start >= 6 * 16000:
+        import numpy as np
+
+        frame = 1600  # 100 ms
+        first = start + 3 * 16000
+        available = end - 3 * 16000 - first
+        frames = audio[first:first + (available // frame) * frame].reshape(-1, frame)
+        if len(frames):
+            energy = np.mean(np.square(frames), axis=1)
+            quietest = int(np.argmin(energy))
+            if energy[quietest] < 0.0001 and energy[quietest] < np.mean(energy) / 4:
+                split = first + quietest * frame + frame // 2
+                left, left_confidence, _ = model.detect_language(audio=audio[start:split])
+                right, right_confidence, _ = model.detect_language(audio=audio[split:end])
+                if {left, right} == {"id", "en"} and min(left_confidence, right_confidence) >= 0.8:
+                    yield start, split, left
+                    yield split, end, right
+                    return
+    _, _, scores = model.detect_language(audio=audio[start:end])
+    language = next((code for code, _ in scores if code in {"id", "en"}), "id")
+    yield start, end, language
+
+
 class FasterWhisperEngine:
     name = "faster_whisper"
 
@@ -75,25 +103,21 @@ class FasterWhisperEngine:
         try:
             model = _get_fw_model()
             audio = _read_samples(wav_path)
-            speech = _mixed_regions(audio)
             segments = []
-            for region in speech:
+            for region in _mixed_regions(audio):
                 start, end = region["start"], region["end"]
-                if end <= start:
-                    continue
-                samples = audio[start:end]
-                _language, _probability, scores = model.detect_language(audio=samples)
-                preferred = next((code for code, _ in scores if code in {"id", "en"}), "id")
-                rows, _ = model.transcribe(
-                    samples, language=preferred, vad_filter=False, condition_on_previous_text=False,
-                    beam_size=5, no_repeat_ngram_size=3,
-                )
-                for row in rows:
-                    text = row.text.strip()
-                    offset = max(start // 16, int(start / 16 + row.start * 1000))
-                    until = min(end // 16, int(start / 16 + row.end * 1000))
-                    if text and 0 <= offset < until:
-                        segments.append(AsrSegment(offset, until, text))
+                for left, right, language in _mixed_language_windows(model, audio, start, end):
+                    rows, _ = model.transcribe(
+                        audio[left:right], language=language, task="transcribe",
+                        vad_filter=False, condition_on_previous_text=False,
+                        beam_size=5, no_repeat_ngram_size=3,
+                    )
+                    for row in rows:
+                        text = row.text.strip()
+                        offset = max(left // 16, int(left / 16 + row.start * 1000))
+                        until = min(right // 16, int(left / 16 + row.end * 1000))
+                        if text and 0 <= offset < until:
+                            segments.append(AsrSegment(offset, until, text, language=language))
             return segments
         except Exception as exc:
             raise AsrError(str(exc)) from exc
@@ -109,8 +133,12 @@ class FasterWhisperEngine:
                 vad_filter=True,
                 beam_size=5,
             )
+            detected = getattr(_info, "language", None)
             return [
-                AsrSegment(int(s.start * 1000), int(s.end * 1000), s.text.strip())
+                AsrSegment(
+                    int(s.start * 1000), int(s.end * 1000), s.text.strip(),
+                    language=detected if not mixed and detected in {"id", "en"} else None,
+                )
                 for s in segs
                 if s.text.strip()
             ]

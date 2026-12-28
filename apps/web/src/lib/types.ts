@@ -41,6 +41,7 @@ export interface Segment {
   start_ms: number;
   end_ms: number;
   speaker: string | null;
+  language?: 'id' | 'en' | null;
   text: string;
   edited?: boolean;
 }

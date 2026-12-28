@@ -10,6 +10,7 @@ class AsrSegment:
     end_ms: int
     text: str
     speaker: str | None = None
+    language: str | None = None
 
 
 class AsrError(Exception):
