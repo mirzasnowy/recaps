@@ -147,7 +147,7 @@ def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypat
     assert key not in saved.text
     with SessionLocal() as db:
         assert db.get(GroqCredential, uuid.UUID(account["id"])).ciphertext == b""
-    assert browser.post(PATH + "/test").status_code == 503
+    assert browser.post(PATH + "/test").status_code == 409
     headers = {"X-Recaps-AI-Key": key}
     draft = browser.post(PATH + "/models", json={"provider": "openai", "key": key})
     assert draft.json() == {"models": ["gpt-4o-mini"]}
@@ -157,7 +157,7 @@ def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypat
     mid, _ = upload_meeting(browser)
     summary = f"/api/v1/meetings/{mid}/summary"
     assert browser.get(summary).status_code == 404
-    assert browser.post(summary).status_code == 503
+    assert browser.post(summary).status_code == 409
     generated = browser.post(summary, headers=headers).json()
     assert generated["model"] == "openai/gpt-4o-mini"
     assert generated["action_items"][0]["owner"] is None
@@ -196,3 +196,99 @@ def test_model_catalog_adapters_use_native_shapes(monkeypatch):
     assert list_text_models("gemini", "synthetic-key") == ["gemini-text-1", "gemini-text-2"]
     assert list_text_models("openrouter", "synthetic-key") == ["vendor/text:free"]
     assert len(seen) == 3
+
+
+def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, monkeypatch):
+    browser, account = user_a
+    monkeypatch.setattr(get_settings(), "byok_encryption_key", SecretStr(Fernet.generate_key()))
+    mid, _ = upload_meeting(browser)
+    uid = uuid.UUID(account["id"])
+    usable = "synthetic-browser-key-8741"
+    server = "synthetic-server-key-8741"
+    with SessionLocal() as db, db.begin():
+        meeting = db.get(Meeting, uuid.UUID(mid))
+        replace_segments_and_chunks(db, meeting, [
+            AsrSegment(6000, 12000, "Keputusan pertama, pendaftaran publik tetap ditutup."),
+            AsrSegment(15000, 21000, "Keputusan kedua, Luna menguji login dan unggah hari Jumat."),
+        ])
+
+    failures = 0
+    retry_partial = False
+    used = []
+    original_client = httpx.Client
+
+    def transport(request):
+        nonlocal failures, retry_partial
+        key = request.headers["Authorization"].removeprefix("Bearer ")
+        used.append(key)
+        data = json.loads(request.content)
+        assert data["model"] == GROQ_MODEL
+        if failures and key == server:
+            failures -= 1
+            return httpx.Response(503)
+        prompt = data["messages"][-1]["content"]
+        if "Reply with OK" in prompt:
+            result = "OK"
+        elif "PERTANYAAN:" not in prompt:
+            result = "Pintu pendaftaran tetap tertutup. Luna menguji pada Jumat."
+        else:
+            assert "pendaftaran publik tetap ditutup" in prompt
+            assert "Luna menguji login dan unggah hari Jumat" in prompt
+            answers = [
+                {"index": 1, "ref": "T1", "answer": "Publik belum boleh mendaftar.",
+                 "quote": "pendaftaran publik tetap ditutup"},
+                {"index": 2, "ref": "T2", "answer": "Luna mengecek akses dan unggahan pada Jumat.",
+                 "quote": "Luna menguji login dan unggah hari Jumat"},
+            ]
+            if retry_partial:
+                retry_partial = False
+                answers[1]["ref"] = "T1"
+            result = "Output JSON\n" + json.dumps({"answers": answers})
+        return httpx.Response(200, json={"choices": [{"message": {"content": result}}],
+                                         "usage": {"prompt_tokens": 11, "completion_tokens": 9}})
+
+    monkeypatch.setattr(httpx, "Client", lambda **kw: original_client(
+        **kw, transport=httpx.MockTransport(transport)))
+    path = f"/api/v1/meetings/{mid}/ask"
+    settings = {"provider": "groq", "model": GROQ_MODEL}
+    question = "Apa keputusan pertama dan apa keputusan kedua?"
+    headers = {"X-Recaps-AI-Key": usable, "X-Recaps-AI-Model": "groq/" + GROQ_MODEL}
+
+    def assert_answer(source, request_headers=None):
+        result = dict(parse_sse(browser.post(path, headers=request_headers, json={
+            "question": question, "mode": "post",
+        }).text))
+        assert "Publik belum boleh mendaftar." in result["token"]["t"]
+        assert "Luna mengecek akses dan unggahan pada Jumat." in result["token"]["t"]
+        first, second = result["citations"]["items"]
+        assert (first["start_ms"], second["start_ms"]) == (6000, 15000)
+        assert second["quote"] == "Luna menguji login dan unggah hari Jumat"
+        assert result["done"]["source"] == source
+        assert result["done"]["model"] == "groq/" + GROQ_MODEL
+
+    browser.put(PATH, json={**settings, "storage": "browser", "last_four": "8741"})
+    retry_partial = True
+    assert_answer("browser", headers)
+    assert used == [usable, usable]
+    browser.put(PATH, json={**settings, "storage": "server", "key": server})
+    assert_answer("server")
+    assert_answer("server", headers)
+    failures = 1
+    assert_answer("browser", headers)
+    assert used[-2:] == [server, usable]
+    with SessionLocal() as db, db.begin():
+        db.delete(db.get(GroqCredential, uid))
+    assert_answer("browser", headers)
+    result = browser.post("/api/v1/device/assist", headers=headers, json={
+        "question": question, "context": "Pendaftaran ditutup dan Luna menguji.",
+    })
+    assert "Luna menguji pada Jumat." in result.json()["text"]
+    local = dict(parse_sse(browser.post(path, json={
+        "question": question, "mode": "post",
+    }).text))
+    assert local["done"]["model"] == "extractive-fallback"
+    assert local["done"]["source"] is None
+    with SessionLocal() as db:
+        assert db.scalar(select(func.sum(UsageEvent.amount)).where(
+            UsageEvent.user_id == uid, UsageEvent.kind == "llm_in_tokens",
+        )) == 77

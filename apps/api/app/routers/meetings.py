@@ -24,12 +24,12 @@ from app.deps import (
 from app.errors import ApiError, not_found
 from app.jobs.common import save_summary
 from app.models import ExtensionMeeting, Meeting, Summary, TranscriptSegment, User
-from app.routers.account_llm import browser_key, check_connection_rate
+from app.routers.account_llm import check_connection_rate, request_connection
 from app.routers.corrections import reindex, revision, save_revision
 from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
 from app.services import quota, storage, uploads
 from app.services.http_streams import LimitedStream, stream_slot
-from app.services.llm.account import AccountLlmUnavailable, for_account, is_account_model
+from app.services.llm.account import AccountLlmUnavailable, is_account_model
 from app.services.queue import enqueue
 from app.services.summary import summarize_segments
 
@@ -300,7 +300,7 @@ def create_llm_summary(
     db.refresh(meeting, with_for_update=True)
     if meeting.status != "done" or meeting.mode != "cloud":
         raise ApiError(409, "summary_not_ready", "Tunggu sampai transkripsi selesai.")
-    provider = for_account(db, user.id, browser_key(request))
+    provider = request_connection(db, user, request)
     if provider is None:
         raise ApiError(409, "ai_key_missing", "Siapkan koneksi model bahasa di Pengaturan.")
     segments = db.scalars(select(TranscriptSegment).where(

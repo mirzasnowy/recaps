@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { recognizeHere, installed } from '@/lib/browser-whisper';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
-import { accountAiKey, useAiSettings } from '@/lib/account-ai';
+import { accountAiRequest, useAiSettings, useBrowserAi } from '@/lib/account-ai';
 import { destination, processText, providers, transcribe } from '@/lib/device-ai';
 import { apiFetch, currentUser, downloadBlob } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
@@ -88,7 +88,11 @@ export default function PrivatePage() {
   const qc = useQueryClient();
   const ai = useDeviceAI();
   const accountAI = useAiSettings(ai.account);
+  const browserAI = useBrowserAi(ai.account);
   const accountConnection = accountAI.data?.connection;
+  const accountSelection = accountConnection || browserAI.data;
+  const accountProviderLabel = accountAI.data?.providers?.find((p) => p.id === accountSelection?.provider)?.label ||
+    (accountSelection ? providers[accountSelection.provider as keyof typeof providers]?.[0] : undefined);
   const [pending, setPending] = React.useState<{
     task: 'summary' | 'ask' | 'audio';
     target: string;
@@ -461,25 +465,30 @@ export default function PrivatePage() {
       setLocalAnswer(null);
       setCloudAnswer('');
     }
-    if (profile.provider === 'local' && !(task !== 'audio' && accountConnection)) {
+    if (task !== 'audio' && ai.account && accountAI.isPending && browserAI.isPending) {
+      setError('Memuat koneksi model bahasa. Coba lagi sebentar lagi.');
+      return;
+    }
+    if ((profile.provider === 'local' || (task !== 'audio' && ai.account)) &&
+        !(task !== 'audio' && accountSelection)) {
       if (task === 'ask') setLocalAnswer(answerLocal(question, current.segments));
       if (task === 'summary') setSummary(summarizeLocal(current.segments));
       return;
     }
-    if (profile.provider === 'recaps' && (!me.data || me.isError)) {
+    if (!ai.account && profile.provider === 'recaps' && (!me.data || me.isError)) {
       setError('Masuk dulu untuk memakai AI Recaps, atau pilih kunci sendiri di Atur AI.');
       return;
     }
     try {
-      if (profile.provider === 'recaps' && options.data?.extractive && !accountConnection)
+      if (profile.provider === 'recaps' && options.data?.extractive && !accountSelection)
         throw new Error(
           'AI Recaps belum tersedia. Buka AI & salinan lalu pilih Di perangkat atau penyedia lain.',
         );
-      const excerpts = task === 'ask' ? relevantContext(question, current.segments) : current.segments;
+      const excerpts = task === 'ask' && current.segments.length > 60 ? relevantContext(question, current.segments) : current.segments;
       setPending({
         task,
-        target: task !== 'audio' && accountConnection
-          ? 'Recaps dan ' + (accountAI.data?.providers.find((p) => p.id === accountConnection.provider)?.label || 'penyedia akun')
+        target: task !== 'audio' && accountSelection
+          ? 'Recaps dan ' + (accountProviderLabel || 'penyedia akun')
           : destination(profile),
         context:
           task === 'audio' ? '' : excerpts.map((s) => '[' + formatMs(s.start_ms) + '] ' + s.text).join('\n'),
@@ -509,15 +518,15 @@ export default function PrivatePage() {
         setNotice('Transkrip ditambahkan ke catatan di perangkat ini.');
       } else {
         const query = task === 'ask' ? question.trim() : '';
-        const reply = accountConnection ? (await apiFetch<{ text: string }>('/device/assist', {
+        const reply = accountSelection ? (await apiFetch<{ text: string }>('/device/assist', {
           method: 'POST', body: { context, question: query },
-          aiKey: await accountAiKey(ai.account, accountConnection),
+          ...await accountAiRequest(ai.account, accountConnection),
         })).text : await processText(ai.profiles.text, context, query);
         if (task === 'summary') {
           await persist({ ...current, summary: reply });
           setSummary(null);
         } else setCloudAnswer(reply);
-        if (ai.profiles.text.provider === 'recaps') void qc.invalidateQueries({ queryKey: ['usage'] });
+        if (accountSelection || ai.profiles.text.provider === 'recaps') void qc.invalidateQueries({ queryKey: ['usage'] });
       }
     } catch (err) {
       setError(messageForError(err));
@@ -1039,7 +1048,7 @@ export default function PrivatePage() {
                     )}
                   </div>
                   <p className="hint">
-                    {ai.profiles.text.provider === 'local' && !accountConnection
+                    {!accountSelection && (ai.account || ai.profiles.text.provider === 'local')
                       ? 'Cari kutipan dari transkrip di browser ini.'
                       : 'Kamu bisa memeriksa kutipan sebelum mengirimnya.'}
                   </p>

@@ -43,6 +43,20 @@ def browser_key(request: Request) -> str:
     return key
 
 
+def browser_model(request: Request) -> tuple[str, str] | None:
+    value = request.headers.get("x-recaps-ai-model", "")
+    if not value:
+        return None
+    provider, _, model = value.partition("/")
+    if provider not in providers() or not re.fullmatch(r"[\w./:@~-]{1,128}", model):
+        raise ApiError(422, "invalid_ai_model", "Penyedia atau model pilihan tidak valid.")
+    return provider, model
+
+
+def request_connection(db: Session, user: User, request: Request):
+    return for_account(db, user.id, browser_key(request), browser_model(request))
+
+
 def check_connection_rate(user: User, name: str) -> None:
     if not hit_rate_limit(f"rl:account-llm:{name}:{user.id}", 8, 60):
         raise rate_limited()
@@ -134,11 +148,13 @@ def remove(user: User = Depends(get_current_user), db: Session = Depends(get_db)
 def test_connection(request: Request, user: User = Depends(get_current_user),
                     db: Session = Depends(get_db)):
     check_connection_rate(user, "test")
-    provider = for_account(db, user.id, browser_key(request))
+    provider = request_connection(db, user, request)
     if provider is None:
         raise ApiError(409, "ai_key_missing", "Simpan satu koneksi AI terlebih dahulu.")
     try:
-        result = provider.complete([{"role": "user", "content": "Reply with OK."}], max_tokens=128)
+        result = provider.complete(
+            [{"role": "user", "content": "Reply with OK."}], max_tokens=128, timeout=6,
+        )
         if not result.text:
             raise AccountLlmUnavailable("Model tidak mengembalikan jawaban.")
     except AccountLlmUnavailable as exc:
@@ -147,4 +163,4 @@ def test_connection(request: Request, user: User = Depends(get_current_user),
         raise ApiError(503, "account_llm_unavailable", str(exc)) from exc
     provider.row.verified = True
     db.commit()
-    return _status(provider.row)
+    return {**_status(provider.row), "source": provider.source}

@@ -124,9 +124,9 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await login(password, 401);
     await login(changed);
   });
+  const key = 'gsk_' + randomUUID() + '4321';
   await test.step('Groq settings persist across login', async () => {
     await page.goto('/app/settings?tab=ai#llm');
-    const key = 'gsk_' + randomUUID() + '4321';
     await expect(page.locator('input[type=password]')).toHaveCount(1);
     await expect(page.getByLabel('Kunci API Groq')).toBeVisible();
     await page.locator('#text-provider').selectOption('openai');
@@ -191,6 +191,47 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     expect((await second.request.get(api + '/me')).status()).toBe(200);
     expect((await second.request.get(api + '/meetings/' + meeting)).status()).toBe(404);
     await second.close();
+  });
+  await test.step('same meeting response through both key locations and missing credentials', async () => {
+    const goToAsk = async () => {
+      await page.goto('/app/m/' + meeting);
+      await page.getByRole('tab', { name: 'Tanya' }).click();
+    };
+    const question = 'Berapa anggaran dan siapa yang menyiapkan dokumen?';
+    const result = page.locator('.answers article').last();
+    await goToAsk();
+    await ask(question, 'Penanggung jawabnya Budi.');
+    await expect(result).toContainText('kunci browser');
+    await page.goto('/app/settings?tab=ai#llm');
+    await page.locator('#text-storage').selectOption('server');
+    await page.locator('#text-key').fill(key);
+    await button('Muat daftar model').click();
+    await expect(page.locator('#text-model option')).toHaveCount(3);
+    await button('Simpan perubahan').click();
+    await expect(page.getByText(/Groq tersimpan.*4321/)).toBeVisible();
+    const serverOnly = await browser.newContext({ storageState: await context.storageState() });
+    const otherPage = await serverOnly.newPage();
+    await otherPage.goto(origin + '/app/m/' + meeting);
+    await otherPage.getByRole('tab', { name: 'Tanya' }).click();
+    const otherQuestion = otherPage.getByLabel('Pertanyaan', { exact: true });
+    await otherQuestion.fill(question);
+    await otherQuestion.press('Enter');
+    await expect(otherPage.locator('.answers')).toContainText('Penanggung jawabnya Budi.');
+    await expect(otherPage.locator('.answers')).toContainText('kunci server');
+    await goToAsk();
+    fixture('provider-failure');
+    await ask(question, 'Penanggung jawabnya Budi.');
+    await expect(result).toContainText('kunci browser');
+    fixture('remove-connection');
+    await goToAsk();
+    await ask(question, 'Penanggung jawabnya Budi.');
+    await expect(result).toContainText('kunci browser');
+    await otherPage.reload();
+    await otherPage.getByRole('tab', { name: 'Tanya' }).click();
+    await otherQuestion.fill(question);
+    await otherQuestion.press('Enter');
+    await expect(otherPage.locator('.answers')).toContainText('Jawaban ekstraktif dari sumber.');
+    await serverOnly.close();
   });
   await test.step('reference added, cited and deleted', async () => {
     await page.goto('/app/kb');
@@ -257,6 +298,10 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await button('Hapus permanen').click();
     await expect(page).toHaveURL(origin + '/app');
     expect((await page.request.get(api + '/meetings/' + meeting)).status()).toBe(404);
+    for (const target of [meeting, randomUUID()]) {
+      await page.goto('/app/m/' + target);
+      await expect(page.getByText('Rapat tidak ditemukan atau sudah dihapus.')).toBeVisible();
+    }
     await page.goto('/app/settings?tab=data');
     await button('Hapus akun saya').click();
     await page.locator('dialog[open] input').fill(changed);

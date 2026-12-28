@@ -3,7 +3,8 @@
 import React from 'react';
 import { Friend } from '@/components/Cast';
 import { useQuery } from '@tanstack/react-query';
-import { API_BASE } from '@/lib/api';
+import { API_BASE, currentUser } from '@/lib/api';
+import { useAiSettings } from '@/lib/account-ai';
 import { PublicFooter, PublicHeader } from '@/components/chrome';
 import { Badge, btnSecondary, Spinner } from '@/components/ui';
 
@@ -28,6 +29,10 @@ async function check(path: string, name: string): Promise<Check> {
 }
 
 export default function StatusPage() {
+  const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false });
+  const ai = useAiSettings(me.data?.id);
+  const connection = ai.data?.connection;
+  const provider = ai.data?.providers?.find((p) => p.id === connection?.provider)?.label;
   const q = useQuery({
     queryKey: ['status'],
     queryFn: async () => {
@@ -76,6 +81,18 @@ export default function StatusPage() {
               <Badge tone={c.ok ? 'teal' : 'red'}>{c.ok ? 'Operasional' : 'Periksa koneksi'}</Badge>
             </div>
           ))}
+          <div className="spread status-line">
+            <div>
+              <strong>Model bahasa (AI)</strong>
+              <p className="hint">{connection
+                ? (provider || 'Penyedia akun') + ' · ' + connection.model + ' · ' +
+                  (connection.connected ? 'Tes koneksi terakhir berhasil' : 'Belum lulus tes koneksi')
+                : 'Status koneksi penyedia tersedia setelah masuk dan menyimpan kunci akun.'}</p>
+            </div>
+            <Badge tone={connection?.connected ? 'teal' : 'zinc'}>
+              {connection?.connected ? 'Pernah teruji' : 'Belum teruji'}
+            </Badge>
+          </div>
           {q.data && (
             <p className="hint">
               Diperiksa dari browser ini pada {q.data.at.toLocaleTimeString('id-ID')}. Diperbarui setiap

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  aiSettings, encryptBrowserKey, getBrowserKey, getEncryptedKey, setEncryptedKey,
+  accountAiRequest, aiSettings, encryptBrowserKey, getBrowserKey, getEncryptedKey, setEncryptedKey,
   useAiSettings, type AiSettings, type Connection,
 } from '@/lib/account-ai';
 import { apiFetch } from '@/lib/api';
@@ -27,6 +27,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const [models, setModels] = useState<string[]>([]);
   const [storage, setStorage] = useState<Connection['storage']>(initial.connection?.storage || 'browser');
   const [key, setKey] = useState('');
+  const [testNotice, setTestNotice] = useState('');
   const label = initial.providers.find((p) => p.id === provider)?.label || 'penyedia';
   const currentLabel = initial.providers.find((p) => p.id === current?.provider)?.label;
   const [localKey, setLocalKey] = useState<boolean | null>(null);
@@ -63,9 +64,12 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const action = useMutation({
     mutationFn: async (operation: 'save' | 'test' | 'remove') => {
       if (operation === 'test') {
-        const aiKey = current?.storage === 'browser' ? await getBrowserKey(userId) : undefined;
-        if (current?.storage === 'browser' && !aiKey) throw new Error('Kunci belum tersimpan di browser ini.');
-        return apiFetch<AiSettings>(aiSettings + '/test', { method: 'POST', aiKey });
+        const request = await accountAiRequest(userId, current);
+        if (current?.storage === 'browser' && !request.aiKey)
+          throw new Error('Kunci belum tersimpan di browser ini.');
+        return apiFetch<AiSettings>(aiSettings + '/test', {
+          method: 'POST', ...request, signal: AbortSignal.timeout(18000),
+        });
       }
       if (operation === 'remove') {
         const result = await apiFetch<AiSettings>(aiSettings, { method: 'DELETE' });
@@ -78,28 +82,43 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         const result = await apiFetch<AiSettings>(aiSettings, {
           method: 'PUT', body: { ...draft, ...(value && { key: value }) },
         });
-        await setEncryptedKey(userId).catch(() => {});
+        if (value) {
+          await setEncryptedKey(userId, await encryptBrowserKey(userId, value, {
+            ...draft, last_four: value.slice(-4),
+          })).catch(() => {});
+        } else {
+          const backup = await getEncryptedKey(userId).catch(() => undefined);
+          if (backup) await setEncryptedKey(userId, { ...backup, connection: {
+            ...draft, last_four: result.connection?.last_four || '',
+          } }).catch(() => {});
+        }
         return result;
       }
       const previous = await getEncryptedKey(userId);
       const localKey = value || await getBrowserKey(userId);
       if (!localKey || !/^[!-~]{4,512}$/.test(localKey)) throw new Error('Masukkan kunci API yang valid.');
-      if (value) await setEncryptedKey(userId, await encryptBrowserKey(userId, value));
+      const selection = { ...draft, last_four: localKey.slice(-4) };
+      await setEncryptedKey(userId, value || !previous
+        ? await encryptBrowserKey(userId, localKey, selection)
+        : { ...previous, connection: selection });
       try {
         return await apiFetch<AiSettings>(aiSettings, {
           method: 'PUT', body: { ...draft, last_four: localKey.slice(-4) },
         });
       } catch (error) {
-        if (value) await setEncryptedKey(userId, previous);
+        await setEncryptedKey(userId, previous);
         throw error;
       }
     },
-    onSuccess: (data) => {
+    onSuccess: (data, op) => {
       cache.setQueryData(queryKey, data);
+      void cache.invalidateQueries({ queryKey: ['browser-ai', userId] });
+      setTestNotice(op === 'test' ? 'Tes koneksi berhasil. Respons model diterima lewat ' +
+        (data.source === 'browser' ? 'kunci browser.' : 'kunci server.') : '');
       setKey('');
       setLocalKey(data.connection?.storage === 'browser');
     },
-    onError: () => { void cache.invalidateQueries({ queryKey }); },
+    onError: () => { setTestNotice(''); void cache.invalidateQueries({ queryKey }); },
   });
 
   const busy = catalog.isPending || action.isPending;
@@ -162,7 +181,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       <p className="hint">
         {storage === 'browser'
           ? 'Browser menyimpan kunci terenkripsi. Saat memproses teks cloud, Recaps menerima kunci lewat HTTPS untuk permintaan itu saja.'
-          : 'Kunci disimpan terenkripsi di server agar dapat dipakai di perangkat lain dan saat pemrosesan berjalan di latar belakang.'}
+          : 'Kunci terenkripsi di server untuk pemrosesan latar belakang. Browser ini menyimpan salinan terenkripsi untuk cadangan jika server gagal.'}
       </p>
       <p role="status" className="hint">
         {current
@@ -172,6 +191,10 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
             + ' · •••• ' + current.last_four + ' · ' + current.model
           : 'Belum ada koneksi model bahasa.'}
       </p>
+      {action.isPending && action.variables === 'test' && (
+        <p role="status">Menunggu jawaban model dari penyedia…</p>
+      )}
+      {testNotice && <p role="status">{testNotice}</p>}
       {action.error && <Alert kind="error">{messageForError(action.error)}</Alert>}
       <div className="row flex-wrap">
         <button className={btnPrimary} disabled={busy || (loadFirst ? !key.trim() :
@@ -181,7 +204,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         </button>
         {current && <>
           <button type="button" className={btnSecondary} disabled={localMissing || changed || !!key.trim() || busy}
-            onClick={() => action.mutate('test')}>Tes koneksi</button>
+            onClick={() => { setTestNotice(''); action.mutate('test'); }}>Tes koneksi</button>
           <button type="button" className={btnSecondary} disabled={busy}
             onClick={() => action.mutate('remove')}>Hapus kunci</button>
         </>}

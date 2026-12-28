@@ -24,7 +24,7 @@ def main():
                       SMTP_FROM="Recaps <no-reply@recaps.id>",
                       BYOK_ENCRYPTION_KEY=Fernet.generate_key().decode())
     from app.db import SessionLocal
-    from app.models import PlanMeter, User
+    from app.models import GroqCredential, PlanMeter, User
     from app.services import email, registration
     from app.services.llm.account import PROVIDERS
 
@@ -42,6 +42,12 @@ def main():
                 sample = db.scalar(select(User).where(User.email.like("%@recaps.invalid")))
                 sample.email_verified_at = datetime.now(UTC)
                 sample.is_internal = True
+            elif sys.argv[1] == "provider-failure":
+                (lab / "provider-failure").touch()
+            elif sys.argv[1] == "remove-connection":
+                connection = db.get(GroqCredential, user.id)
+                if connection:
+                    db.delete(connection)
             elif sys.argv[1] == "quota":
                 meter = db.get(PlanMeter, user.id)
                 meter.requests = meter.daily = 50
@@ -63,11 +69,17 @@ def main():
                 {"id": model}, {"id": "other-text-model"}, {"id": "whisper-large-v3"},
             ]})
         assert str(request.url) == base + "/chat/completions"
+        failure = lab / "provider-failure"
+        if failure.exists():
+            failure.unlink()
+            return httpx.Response(503)
         data = json.loads(request.content)
         assert data["model"] == model
         prompt = data["messages"][-1]["content"]
         if prompt == "Reply with OK.":
             result = "OK"
+        elif len(data["messages"]) == 3:
+            result = "Ringkasan dari model bahasa. Budi memegang tindak lanjut."
         elif "TRANSKRIP:" in prompt:
             assert "Budi" in prompt
             result = json.dumps(dict(summary_md="Tim memulai proyek bertahap.",

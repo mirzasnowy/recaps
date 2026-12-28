@@ -217,3 +217,35 @@ def test_failed_resend_leaves_existing_link_usable(client, monkeypatch):
     assert client.post(f"{path}/verify-email", json={
         "token": result.json()["dev_verify_token"],
     }).status_code == 200
+
+
+def test_unverified_seat_is_released_at_exact_hour_without_waiting_for_cleanup():
+    from app.services.registration import next_seat_release_ms, remaining_seats, remove_expired
+
+    now = datetime.now(UTC)
+    with SessionLocal() as db, db.begin():
+        reserved = User(email="cutoff@example.org", created_at=now - timedelta(hours=1))
+        verified = User(email="kept@example.org", created_at=now - timedelta(hours=2),
+                        email_verified_at=now - timedelta(hours=2))
+        db.add_all([reserved, verified])
+        db.flush()
+        early = now - timedelta(milliseconds=1)
+        assert remaining_seats(db, now=early) == 18
+        assert next_seat_release_ms(db, early) == 1
+        assert remaining_seats(db, now=now) == 19
+        assert next_seat_release_ms(db, now) is None
+        assert remove_expired(db) == 1
+        assert remaining_seats(db, now=now) == 19
+
+
+def test_verified_signed_in_status_without_registration_cookie(client, user_a):
+    _, account = user_a
+    with SessionLocal() as db, db.begin():
+        user = db.scalar(select(User).where(User.email == account["email"]))
+        user.email_verified_at = datetime.now(UTC)
+    signed_in = client.post("/api/v1/auth/login", json={
+        "email": account["email"], "password": "kata-sandi-kuat-123",
+    })
+    assert signed_in.status_code == 200
+    assert auth.VERIFICATION_COOKIE not in client.cookies
+    assert client.get("/api/v1/auth/verification-status").json() == {"status": "verified"}

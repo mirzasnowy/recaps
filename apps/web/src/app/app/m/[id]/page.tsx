@@ -13,7 +13,7 @@ import { MeetingSurface, Utterance } from '@/components/MeetingSurface';
 import CorrectionReview from '@/components/CorrectionReview';
 import AskBox from '@/components/AskBox';
 import { useDeviceAI } from '@/components/DeviceAI';
-import { accountAiKey, useAiSettings } from '@/lib/account-ai';
+import { accountAiRequest, useAiSettings, useBrowserAi } from '@/lib/account-ai';
 import { FileText, AudioLines, MessageCircle, ListChecks } from 'lucide-react';
 import {
   Alert,
@@ -45,6 +45,7 @@ function MeetingDetailInner() {
   const qc = useQueryClient();
   const { account } = useDeviceAI();
   const ai = useAiSettings(account);
+  const browserAI = useBrowserAi(account);
   const initialTab = (
     TABS.some((t) => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'ringkasan'
   ) as TabId;
@@ -62,7 +63,11 @@ function MeetingDetailInner() {
 
   const meeting = useQuery({
     queryKey: ['meeting', id],
-    queryFn: () => apiFetch<Meeting>(`/meetings/${id}`),
+    queryFn: () => apiFetch<Meeting>(`/meetings/${id}`, {
+      signal: AbortSignal.timeout(12000),
+    }),
+    retry: (count, err) => !(err instanceof ApiError && [401, 403, 404].includes(err.status))
+      && count < 1,
     refetchInterval: (q) => {
       const m = q.state.data;
       return m && !['done', 'failed'].includes(m.status) ? 3000 : false;
@@ -85,19 +90,20 @@ function MeetingDetailInner() {
 
   const generate = useMutation({
     mutationFn: async () => apiFetch<Summary & { version: number }>(`/meetings/${id}/summary`, {
-      method: 'POST', aiKey: await accountAiKey(account, ai.data?.connection),
+      method: 'POST', ...await accountAiRequest(account, ai.data?.connection),
     }),
     onSuccess: (data) => { qc.setQueryData(['summary', id], data); },
   });
   const attempted = React.useRef<string | null>(null);
-  const connection = ai.data?.connection;
+  const connection = ai.data?.connection || browserAI.data;
   const missingSummary = summary.error instanceof ApiError && summary.error.status === 404;
+  const extractiveSummary = summary.data?.model === 'extractive-fallback';
   React.useEffect(() => {
-    if (!done || !connection || !missingSummary || !account || attempted.current === id
+    if (!done || !connection || !(missingSummary || extractiveSummary) || !account || attempted.current === id
       || meeting.data?.error_code === 'account_llm_unavailable') return;
     attempted.current = id;
     generate.mutate();
-  }, [account, connection, done, generate, id, meeting.data?.error_code, missingSummary]);
+  }, [account, connection, done, generate, id, meeting.data?.error_code, missingSummary, extractiveSummary]);
   const segments = transcript.data?.segments || [];
   const actionItems = summary.data?.action_items || [];
 
@@ -249,6 +255,9 @@ function MeetingDetailInner() {
   }
 
   if (meeting.isPending) return <Skeleton rows={5} />;
+  if (meeting.error instanceof ApiError && meeting.error.status === 404) return (
+    <EmptyState>Rapat tidak ditemukan atau sudah dihapus.</EmptyState>
+  );
   if (meeting.isError) return <ErrorState error={meeting.error} onRetry={() => meeting.refetch()} />;
   const m = meeting.data;
 
