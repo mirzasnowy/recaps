@@ -70,25 +70,28 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       setCatalogError('');
       setCatalogReady(false);
       deadline = window.setTimeout(() => abort.abort(), 15000);
-      const request = usingSavedKey ? await accountAiRequest(userId, current) : {};
-      if (!active) return;
-      apiFetch<{ models: string[] }>(aiSettings + '/models', {
-        method: 'POST', body: { provider, ...(validKey ? { key: value } : {}) },
-        signal: abort.signal, ...request,
-      }).then(({ models: available }) => {
+      try {
+        // Catalogs are scoped to a provider and key, independent of the
+        // selected model. Older browser records contain only the encrypted key.
+        const savedKey = usingSavedKey ? await getBrowserKey(userId).catch(() => undefined) : undefined;
+        if (!active) return;
+        const { models: available } = await apiFetch<{ models: string[] }>(aiSettings + '/models', {
+          method: 'POST', body: { provider, ...(validKey ? { key: value } : {}) },
+          signal: abort.signal, aiKey: savedKey?.slice(-4) === ending ? savedKey : undefined,
+        });
         if (!active) return;
         setModels(available);
         setCatalogReady(true);
         setModel((previous) => available.includes(previous) ? previous :
           preferred && available.includes(preferred) ? preferred : '');
-      }).catch((error) => {
+      } catch (error) {
         if (active) setCatalogError(abort.signal.aborted
           ? 'Penyedia terlalu lama merespons. Periksa kunci dan koneksi lalu coba lagi.'
           : messageForError(error));
-      }).finally(() => {
+      } finally {
         clearTimeout(deadline);
         if (active) setCatalogLoading(false);
-      });
+      }
     }, usingSavedKey ? 0 : 650);
     return () => {
       active = false;
@@ -96,7 +99,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       clearTimeout(deadline);
       abort.abort();
     };
-  }, [preferred, provider, validKey, value, usingSavedKey, userId, current, catalogAttempt]);
+  }, [preferred, provider, validKey, value, usingSavedKey, userId, ending, location, catalogAttempt]);
 
   function resetCatalog() {
     setModels([]);
@@ -183,7 +186,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       void cache.invalidateQueries({ queryKey: ['browser-ai', userId] });
       setKey('');
       setLocalKey(data.connection?.storage === 'browser');
-      setCatalogReady(false);
+      if (op === 'remove' || !usingSavedKey) setCatalogReady(false);
       setTestError('');
       setTestNotice('');
       if (op === 'save' && data.connection) await testSaved(data.connection, true);
