@@ -91,7 +91,7 @@ export default function PrivatePage() {
   const browserAI = useBrowserAi(ai.account);
   const accountConnection = accountAI.data?.connection;
   const accountSelection = accountConnection || browserAI.data;
-  const accountProviderLabel = accountAI.data?.providers.find((p) => p.id === accountSelection?.provider)?.label ||
+  const accountProviderLabel = accountAI.data?.providers?.find((p) => p.id === accountSelection?.provider)?.label ||
     (accountSelection ? providers[accountSelection.provider as keyof typeof providers]?.[0] : undefined);
   const [pending, setPending] = React.useState<{
     task: 'summary' | 'ask' | 'audio';
