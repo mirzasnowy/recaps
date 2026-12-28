@@ -290,7 +290,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     expect(afterRecaps.asks_today).toBe(beforeRecaps.asks_today + 1);
     expect(afterRecaps.minutes_used).toBe(beforeRecaps.minutes_used);
     await otherPage.goto(origin + '/app/usage');
-    await expect(otherPage.getByText(/Jatah AI Recaps|Kredit transkripsi dan AI Recaps/)).toBeVisible();
+    await expect(otherPage.getByRole('heading', { name: 'Pemakaian & paket' })).toBeVisible();
     await otherPage.reload();
     await expect(otherPage.getByText(new RegExp('AI Recaps(?: hari ini)?: ' + afterRecaps.asks_today + ' dari 50')))
       .toBeVisible();
