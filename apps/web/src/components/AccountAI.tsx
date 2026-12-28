@@ -14,6 +14,8 @@ export default function AccountAI({ userId }: { userId: string }) {
   const state = useAiSettings(userId);
   if (state.isError) return <Alert kind="error">{messageForError(state.error)}</Alert>;
   if (!state.data) return <p role="status">Memuat pengaturan model bahasa…</p>;
+  if (!state.data.providers?.length)
+    return <Alert kind="warn">Daftar penyedia belum tersedia. Coba muat ulang halaman.</Alert>;
   return <Editor userId={userId} initial={state.data} />;
 }
 
@@ -27,7 +29,15 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const [models, setModels] = useState<string[]>([]);
   const [storage, setStorage] = useState<Connection['storage']>(initial.connection?.storage || 'browser');
   const [key, setKey] = useState('');
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogReady, setCatalogReady] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [testNotice, setTestNotice] = useState('');
+  const [testError, setTestError] = useState('');
+  const [backupWarning, setBackupWarning] = useState(false);
+  const value = key.trim();
+  const validKey = /^[!-~]{4,512}$/.test(value);
   const label = initial.providers.find((p) => p.id === provider)?.label || 'penyedia';
   const currentLabel = initial.providers.find((p) => p.id === current?.provider)?.label;
   const [localKey, setLocalKey] = useState<boolean | null>(null);
@@ -42,94 +52,118 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
     }
     return () => { alive = false; };
   }, [userId, location, ending]);
-  const changed = !current || current.provider !== provider || current.storage !== storage || current.model !== model.trim();
   const localMissing = current?.storage === 'browser' && localKey === false;
-  const needsKey = !current || current.provider !== provider || current.storage !== storage || localMissing;
-  const catalog = useMutation({
-    mutationFn: async () => {
-      const value = key.trim();
-      const aiKey = !value && current?.provider === provider && current.storage === 'browser'
-        ? await getBrowserKey(userId) : undefined;
-      return apiFetch<{ models: string[] }>(aiSettings + '/models', {
-        method: 'POST', aiKey, body: { provider, ...(value && { key: value }) },
+  useEffect(() => {
+    if (!provider || !validKey) return;
+    let active = true;
+    const abort = new AbortController();
+    let deadline: number | undefined;
+    const timer = window.setTimeout(() => {
+      setCatalogLoading(true);
+      deadline = window.setTimeout(() => abort.abort(), 15000);
+      apiFetch<{ models: string[] }>(aiSettings + '/models', {
+        method: 'POST', body: { provider, key: value },
+        signal: abort.signal,
+      }).then(({ models: available }) => {
+        if (!active) return;
+        setModels(available);
+        setCatalogReady(true);
+        const preferred = initial.providers.find((item) => item.id === provider)?.default_model;
+        setModel((previous) => available.includes(previous) ? previous :
+          preferred && available.includes(preferred) ? preferred : '');
+      }).catch((error) => {
+        if (active) setCatalogError(abort.signal.aborted
+          ? 'Penyedia terlalu lama merespons. Periksa kunci dan koneksi lalu coba lagi.'
+          : messageForError(error));
+      }).finally(() => {
+        clearTimeout(deadline);
+        if (active) setCatalogLoading(false);
       });
-    },
-    onSuccess: ({ models: available }) => {
-      setModels(available);
-      const preferred = initial.providers.find((p) => p.id === provider)?.default_model;
-      setModel((previous) => available.includes(previous) ? previous :
-        preferred && available.includes(preferred) ? preferred : '');
-    },
-  });
+    }, 650);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      clearTimeout(deadline);
+      abort.abort();
+    };
+  }, [initial.providers, provider, validKey, value]);
+
+  function resetCatalog() {
+    setModels([]);
+    setCatalogReady(false);
+    setCatalogLoading(false);
+    setCatalogError('');
+    setTestNotice('');
+    setTestError('');
+    setBackupWarning(false);
+    action.reset();
+  }
+
   const action = useMutation({
-    mutationFn: async (operation: 'save' | 'test' | 'remove') => {
-      if (operation === 'test') {
-        const request = await accountAiRequest(userId, current);
-        if (current?.storage === 'browser' && !request.aiKey)
-          throw new Error('Kunci belum tersimpan di browser ini.');
-        return apiFetch<AiSettings>(aiSettings + '/test', {
-          method: 'POST', ...request, signal: AbortSignal.timeout(18000),
-        });
-      }
+    mutationFn: async (operation: 'save' | 'remove') => {
       if (operation === 'remove') {
         const result = await apiFetch<AiSettings>(aiSettings, { method: 'DELETE' });
         await setEncryptedKey(userId).catch(() => {});
         return result;
       }
-      const value = key.trim();
-      const draft = { provider, model: model.trim(), storage };
+      const draft = { provider, model, storage };
+      const selection = { ...draft, last_four: value.slice(-4) };
       if (storage === 'server') {
         const result = await apiFetch<AiSettings>(aiSettings, {
-          method: 'PUT', body: { ...draft, ...(value && { key: value }) },
+          method: 'PUT', body: { ...draft, key: value },
         });
-        if (value) {
-          await setEncryptedKey(userId, await encryptBrowserKey(userId, value, {
-            ...draft, last_four: value.slice(-4),
-          })).catch(() => {});
-        } else {
-          const backup = await getEncryptedKey(userId).catch(() => undefined);
-          if (backup) await setEncryptedKey(userId, { ...backup, connection: {
-            ...draft, last_four: result.connection?.last_four || '',
-          } }).catch(() => {});
+        try {
+          await setEncryptedKey(userId, await encryptBrowserKey(userId, value, selection));
+        } catch {
+          setBackupWarning(true);
         }
         return result;
       }
       const previous = await getEncryptedKey(userId);
-      const localKey = value || await getBrowserKey(userId);
-      if (!localKey || !/^[!-~]{4,512}$/.test(localKey)) throw new Error('Masukkan kunci API yang valid.');
-      const selection = { ...draft, last_four: localKey.slice(-4) };
-      await setEncryptedKey(userId, value || !previous
-        ? await encryptBrowserKey(userId, localKey, selection)
-        : { ...previous, connection: selection });
+      await setEncryptedKey(userId, await encryptBrowserKey(userId, value, selection));
       try {
         return await apiFetch<AiSettings>(aiSettings, {
-          method: 'PUT', body: { ...draft, last_four: localKey.slice(-4) },
+          method: 'PUT', body: selection,
         });
       } catch (error) {
         await setEncryptedKey(userId, previous);
         throw error;
       }
     },
-    onSuccess: (data, op) => {
+    onSuccess: async (data, op) => {
       cache.setQueryData(queryKey, data);
       void cache.invalidateQueries({ queryKey: ['browser-ai', userId] });
-      setTestNotice(op === 'test' ? 'Tes koneksi berhasil. Respons model diterima lewat ' +
-        (data.source === 'browser' ? 'kunci browser.' : 'kunci server.') : '');
       setKey('');
       setLocalKey(data.connection?.storage === 'browser');
+      setCatalogReady(false);
+      setTestError('');
+      setTestNotice('');
+      if (op !== 'save' || !data.connection) return;
+      setTesting(true);
+      try {
+        const request = await accountAiRequest(userId, data.connection);
+        const tested = await apiFetch<AiSettings>(aiSettings + '/test', {
+          method: 'POST', ...request, signal: AbortSignal.timeout(18000),
+        });
+        cache.setQueryData(queryKey, tested);
+        setTestNotice('Model menjawab melalui kunci ' +
+          (tested.source === 'browser' ? 'browser.' : 'server.'));
+      } catch (error) {
+        setTestError('Koneksi disimpan, tetapi model gagal menjawab. ' + messageForError(error));
+      } finally {
+        setTesting(false);
+      }
     },
-    onError: () => { setTestNotice(''); void cache.invalidateQueries({ queryKey }); },
+    onError: () => { void cache.invalidateQueries({ queryKey }); },
   });
 
-  const busy = catalog.isPending || action.isPending;
-  const loadFirst = models.length === 0 && (!!key.trim() || !current || current.provider !== provider);
-  const options = models.length ? models : current?.provider === provider ? [current.model] : [];
+  const busy = testing || action.isPending;
+  const canSave = !busy && validKey && catalogReady && models.includes(model);
+  const options = validKey ? models : current?.provider === provider ? [current.model] : [];
   return (
-    <form className="stack provider-fields" onSubmit={(e) => {
-      e.preventDefault();
-      if (busy) return;
-      if (loadFirst) catalog.mutate();
-      else if (model && (!needsKey || key.trim())) action.mutate('save');
+    <form className="stack provider-fields" onSubmit={(event) => {
+      event.preventDefault();
+      if (canSave) action.mutate('save');
     }}>
       <h3>Ringkasan dan tanya jawab</h3>
       <p className="hint">Satu koneksi untuk ringkasan, tugas, tanya jawab rapat dan referensi, serta Tanya AI live. Pemakaian mengikuti tarif penyedia yang dipilih.</p>
@@ -137,10 +171,8 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         <select className={inputCls} id="text-provider" disabled={busy} value={provider} onChange={(e) => {
           setProvider(e.target.value);
           setModel(current?.provider === e.target.value ? current.model : '');
-          setModels([]);
-          catalog.reset();
           setKey('');
-          action.reset();
+          resetCatalog();
         }}>
           {initial.providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
@@ -149,26 +181,20 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         <input id="text-key" className={inputCls} type="password" maxLength={512}
           value={key} disabled={busy} autoComplete="off" spellCheck={false} onChange={(e) => {
             setKey(e.target.value);
-            setModels([]);
-            catalog.reset();
+            resetCatalog();
           }} />
       </Field>
       <Field id="text-model" label="Model ringkasan dan tanya jawab">
         <select id="text-model" className={inputCls} value={model} disabled={busy || !options.length}
           onChange={(e) => setModel(e.target.value)}>
-          <option value="">{options.length ? 'Pilih model' : 'Muat daftar model dari penyedia'}</option>
+          <option value="">{options.length ? 'Pilih model' : 'Masukkan kunci untuk memuat model'}</option>
           {options.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
       </Field>
-      {!loadFirst && (
-        <button type="button" className="text-action"
-          disabled={busy || (!key.trim() && (!current || current.provider !== provider || localMissing))}
-          onClick={() => catalog.mutate()}>
-          Perbarui daftar model
-        </button>
-      )}
-      {catalog.isSuccess && !models.length && <Alert kind="warn">Penyedia belum mengembalikan model teks.</Alert>}
-      {catalog.error && <Alert kind="error">{messageForError(catalog.error)}</Alert>}
+      {catalogLoading && <p role="status">Memuat daftar model…</p>}
+      {catalogReady && !models.length &&
+        <Alert kind="warn">Penyedia belum mengembalikan model teks.</Alert>}
+      {catalogError && <Alert kind="error">{catalogError}</Alert>}
       <Field id="text-storage" label="Simpan kunci terenkripsi di">
         <select id="text-storage" className={inputCls} disabled={busy} value={storage} onChange={(e) => {
           setStorage(e.target.value === 'server' ? 'server' : 'browser');
@@ -187,28 +213,25 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         {current
           ? (currentLabel || 'Penyedia') + (
             localMissing ? ' belum tersimpan di browser ini.' :
-              current.connected ? ' terhubung' : ' tersimpan. Jalankan tes koneksi.')
+              current.connected ? ' terhubung' : ' tersimpan. Koneksi model belum lulus.')
             + ' · •••• ' + current.last_four + ' · ' + current.model
           : 'Belum ada koneksi model bahasa.'}
       </p>
-      {action.isPending && action.variables === 'test' && (
-        <p role="status">Menunggu jawaban model dari penyedia…</p>
-      )}
+      {testing && <p role="status">Menunggu jawaban model dari penyedia…</p>}
       {testNotice && <p role="status">{testNotice}</p>}
+      {testError && <Alert kind="error">{testError}</Alert>}
+      {backupWarning && <Alert kind="warn">Cadangan kunci di browser tidak bisa disimpan.</Alert>}
       {action.error && <Alert kind="error">{messageForError(action.error)}</Alert>}
       <div className="row flex-wrap">
-        <button className={btnPrimary} disabled={busy || (loadFirst ? !key.trim() :
-          !model || (needsKey && !key.trim()) || (!changed && !key.trim()))}>
-          {catalog.isPending ? 'Memuat model…' : loadFirst ? 'Muat daftar model' :
-            current ? 'Simpan perubahan' : 'Simpan koneksi'}
-        </button>
-        {current && <>
-          <button type="button" className={btnSecondary} disabled={localMissing || changed || !!key.trim() || busy}
-            onClick={() => { setTestNotice(''); action.mutate('test'); }}>Tes koneksi</button>
+        <button className={btnPrimary} disabled={!canSave}>Simpan</button>
+      </div>
+      {current && (
+        <details className="hint">
+          <summary>Kelola koneksi tersimpan</summary>
           <button type="button" className={btnSecondary} disabled={busy}
             onClick={() => action.mutate('remove')}>Hapus kunci</button>
-        </>}
-      </div>
+        </details>
+      )}
     </form>
   );
 }

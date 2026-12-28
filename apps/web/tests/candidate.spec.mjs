@@ -134,14 +134,14 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.locator('#text-provider').selectOption('groq');
     await expect(page.locator('#text-model')).toBeDisabled();
     await expect(page.locator('#text-storage')).toHaveValue('browser');
+    await expect(button('Simpan')).toBeDisabled();
     await page.locator('#text-key').fill(key);
-    await page.locator('#text-key').press('Enter');
     await expect(page.locator('#text-model option')).toHaveText([
       'Pilih model', 'openai/gpt-oss-20b', 'other-text-model',
     ]);
     await page.locator('#text-model').selectOption('openai/gpt-oss-20b');
-    await page.locator('#text-key').press('Enter');
-    await button('Tes koneksi').click();
+    await button('Simpan').click();
+    await expect(page.getByText(/Model menjawab melalui kunci browser/)).toBeVisible();
     const connected = page.getByText(/Groq terhubung.*4321/);
     await expect(connected).toBeVisible();
     await page.reload();
@@ -151,7 +151,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.goto('/app/settings?tab=ai#llm');
     await expect(connected).toBeVisible();
     await expect(page.locator('#text-key')).toHaveValue('');
-    await button('Tes koneksi').click();
+    await expect(button('Simpan')).toBeDisabled();
     await expect(connected).toBeVisible();
     const stored = await page.evaluate(async (uid) => new Promise((resolve, reject) => {
       const req = indexedDB.open('recaps-account-ai');
@@ -242,10 +242,9 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.goto('/app/settings?tab=ai#llm');
     await page.locator('#text-storage').selectOption('server');
     await page.locator('#text-key').fill(key);
-    await page.locator('#text-key').press('Enter');
     await expect(page.locator('#text-model')).toBeEnabled();
-    await page.locator('#text-key').press('Enter');
-    await expect(page.getByText(/Groq tersimpan.*4321/)).toBeVisible();
+    await button('Simpan').click();
+    await expect(page.getByText(/Model menjawab melalui kunci server/)).toBeVisible();
     const serverOnly = await browser.newContext({ storageState: await context.storageState() });
     const otherPage = await serverOnly.newPage();
     await otherPage.goto(origin + '/app/m/' + meeting);
