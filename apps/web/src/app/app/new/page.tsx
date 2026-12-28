@@ -1,6 +1,7 @@
 'use client';
 import { Friend } from '@/components/Cast';
 import { RoomHeading } from '@/components/RoomHeading';
+import { useOptions } from '@/components/Access';
 
 import React from 'react';
 import { Upload, FileAudio, Check, X, LockKeyhole } from 'lucide-react';
@@ -25,7 +26,7 @@ const types: Record<string, string> = {
   mp4: 'video/mp4',
   webm: 'audio/webm',
 };
-const MAX_BYTES = 500 * 1024 * 1024;
+const DEFAULT_MAX_BYTES = 500_000_000;
 
 type Phase = 'idle' | 'uploading' | 'processing' | 'done' | 'failed';
 
@@ -42,6 +43,7 @@ function UploadForm() {
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const usage = useQuery({ queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
+  const maxBytes = useOptions().data?.max_upload_bytes ?? DEFAULT_MAX_BYTES;
   const [file, setFile] = React.useState<File | null>(null);
   const [title, setTitle] = React.useState('');
   const [language, setLanguage] = React.useState('auto');
@@ -79,8 +81,8 @@ function UploadForm() {
       );
       return;
     }
-    if (f.size > MAX_BYTES) {
-      setError('File terlalu besar (maksimal 500 MB). (kode: file_too_large)');
+    if (f.size > maxBytes) {
+      setError('File terlalu besar (maksimal ' + formatBytes(maxBytes) + '). (kode: file_too_large)');
       return;
     }
     if (f.size === 0) {
@@ -157,6 +159,10 @@ function UploadForm() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!file || locked || (duplicate && !confirmDuplicate)) return;
+    if (file.size > maxBytes) {
+      setError('File terlalu besar (maksimal ' + formatBytes(maxBytes) + '). (kode: file_too_large)');
+      return;
+    }
     if (quotaFull) {
       setError('Kuota Recaps habis. Buka rekaman di Mode Privat atau lihat paket Plus.');
       return;
@@ -272,7 +278,7 @@ function UploadForm() {
                   <Friend index={2} size={82} />
                 </span>
                 <strong>{dragOver ? 'Lepaskan untuk memilih' : 'Tarik rekaman ke sini'}</strong>
-                <span id="audio-formats">MP3, M4A, WAV, MP4, WebM · Maks. 500 MB</span>
+                <span id="audio-formats">MP3, M4A, WAV, MP4, WebM · Maks. {formatBytes(maxBytes)}</span>
                 <span className={btnPrimary}>
                   <Upload />
                   Pilih file

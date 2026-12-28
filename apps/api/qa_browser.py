@@ -23,6 +23,7 @@ def main():
     os.environ.update(ASR_ENGINE="fake", SMTP_HOST="inbox.invalid",
                       SMTP_FROM="Recaps <no-reply@recaps.id>",
                       BYOK_ENCRYPTION_KEY=Fernet.generate_key().decode())
+    from app.config import get_settings
     from app.db import SessionLocal
     from app.models import GroqCredential, PlanMeter, User
     from app.services import email, registration
@@ -32,8 +33,31 @@ def main():
 
     if len(sys.argv) > 1:
         if sys.argv[1] == "oversize":
-            with (lab / "oversize.wav").open("wb") as fixture:
-                fixture.truncate(500 * 1024 * 1024 + 1)
+            import struct
+            import wave
+
+            # Valid mono PCM WAV. Keep the existing speech at the start and use a
+            # sparse silence tail to exercise the limit without moving 500 MB.
+            target = get_settings().max_upload_bytes + 2
+            frames = target - 44
+            assert frames % 2 == 0
+            with wave.open(str(lab / "short.wav"), "rb") as sample:
+                assert (sample.getnchannels(), sample.getsampwidth(), sample.getframerate()) == (
+                    1, 2, 16000,
+                )
+                speech = sample.readframes(sample.getnframes())
+            header = struct.pack(
+                "<4sI4s4sIHHIIHH4sI", b"RIFF", target - 8, b"WAVE", b"fmt ", 16,
+                1, 1, 16000, 32000, 2, 16, b"data", frames,
+            )
+            path = lab / "oversize.wav"
+            with path.open("wb") as fixture:
+                fixture.write(header)
+                fixture.write(speech)
+                fixture.truncate(target)
+            with wave.open(str(path), "rb") as check:
+                assert check.getnframes() * 2 == frames
+                assert check.readframes(16000) == speech[:32000]
             return
         with SessionLocal() as db, db.begin():
             user = db.scalar(select(User).where(User.email == "browser@example.invalid"))

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 
 const lab = process.env.RECAPS_BROWSER_LAB;
 const origin = 'http://127.0.0.1:3210';
@@ -218,7 +218,10 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await picker.setInputFiles({ name: 'empty.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(0) });
     await expect(page.getByText(/File ini kosong/)).toBeVisible();
     fixture('oversize');
-    await picker.setInputFiles(lab + '/oversize.wav');
+    const oversizedPath = lab + '/oversize.wav';
+    const size = statSync(oversizedPath).size;
+    expect(size).toBe((await options()).max_upload_bytes + 2);
+    await picker.setInputFiles(oversizedPath);
     await expect(page.getByText(/File terlalu besar/)).toBeVisible();
     const created = await page.request.post(api + '/meetings', {
       headers: { Origin: origin },
@@ -226,6 +229,12 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     });
     expect(created.status()).toBe(201);
     const id = (await created.json()).id;
+    const rejected = await page.request.post(api + '/meetings/' + id + '/upload-url', {
+      headers: { Origin: origin },
+      data: { filename: 'oversize.wav', content_type: 'audio/wav', size_bytes: size },
+    });
+    expect(rejected.status()).toBe(413);
+    expect((await rejected.json()).error.code).toBe('file_too_large');
     await page.goto('/app/m/' + id);
     await page.getByRole('tab', { name: 'Transkrip' }).click();
     for (const format of ['TXT', 'MD', 'PDF', 'JSON']) await expect(button(format)).toBeDisabled();

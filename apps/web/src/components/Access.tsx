@@ -26,6 +26,7 @@ interface Options {
   preview: boolean;
   sample_audio: boolean;
   extractive: boolean;
+  max_upload_bytes?: number;
 }
 export function useOptions(refreshSeats = false) {
   return useQuery({
