@@ -13,6 +13,7 @@ import { errorCodeOf, messageForError } from '@/lib/errors';
 import { formatBytes, LANGUAGES } from '@/lib/format';
 import type { Meeting, Usage } from '@/lib/types';
 import QuotaBanner from '@/components/QuotaBanner';
+import { useDeviceAI } from '@/components/DeviceAI';
 import { Alert, btnPrimary, btnSecondary, Field, inputCls, ProgressBar, Toggle } from '@/components/ui';
 
 const ACCEPT =
@@ -40,6 +41,8 @@ function UploadForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
+  const { account } = useDeviceAI();
+  const duplicateKey = account ? 'recaps-recent-upload-' + account : '';
   const usage = useQuery({ queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
   const [file, setFile] = React.useState<File | null>(null);
   const [title, setTitle] = React.useState('');
@@ -50,6 +53,8 @@ function UploadForm() {
   const [uploadPct, setUploadPct] = React.useState(0);
   const [meetingId, setMeetingId] = React.useState<string | null>(null);
   const [stageText, setStageText] = React.useState('Mentranskripsi');
+  const [duplicate, setDuplicate] = React.useState(false);
+  const [confirmDuplicate, setConfirmDuplicate] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -57,11 +62,17 @@ function UploadForm() {
     ? usage.data.minutes_limit > 0 && usage.data.minutes_used >= usage.data.minutes_limit
     : false;
 
+  function identity(f: File) {
+    return JSON.stringify([f.name, f.size, f.lastModified]);
+  }
+
   function pickFile(f: File | null) {
     if (!f) return;
     setError(null);
     setPhase('idle');
     setMeetingId(null);
+    setDuplicate(false);
+    setConfirmDuplicate(false);
     // An invalid replacement must never leave a previous recording ready to send.
     const fileTitle = (name: string) => name.replace(/\.[^.]+$/, '').slice(0, 200);
     const automatic = !title || (file && title === fileTitle(file.name));
@@ -83,6 +94,9 @@ function UploadForm() {
       return;
     }
     setFile(f);
+    try {
+      setDuplicate(!!duplicateKey && sessionStorage.getItem(duplicateKey) === identity(f));
+    } catch { /* The repeat hint is optional when storage is disabled. */ }
     if (automatic) setTitle(fileTitle(f.name));
   }
 
@@ -151,7 +165,7 @@ function UploadForm() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!file || locked) return;
+    if (!file || locked || (duplicate && !confirmDuplicate)) return;
     if (quotaFull) {
       setError('Kuota Recaps habis. Buka rekaman di Mode Privat atau lihat paket Plus.');
       return;
@@ -181,6 +195,9 @@ function UploadForm() {
       );
       await putFileWithProgress(up.url, file, up.headers, setUploadPct);
       await apiFetch(`/meetings/${meeting.id}/complete-upload`, { method: 'POST', body: {} });
+      try {
+        if (duplicateKey) sessionStorage.setItem(duplicateKey, identity(file));
+      } catch { /* Upload still succeeded. */ }
       setPhase('processing');
       setStageText('Mentranskripsi');
     } catch (err) {
@@ -363,10 +380,21 @@ function UploadForm() {
                 Buka rapat
               </button>
             ) : (
-              <button type="submit" className={btnPrimary} disabled={busy || quotaFull}>
+              <>
+                {duplicate && (
+                  <label className="agreement">
+                    <input type="checkbox" checked={confirmDuplicate}
+                      onChange={(event) => setConfirmDuplicate(event.target.checked)} />
+                    <span>File dengan nama, ukuran, dan waktu modifikasi yang sama baru saja
+                      diunggah di tab ini. Buat rapat baru dari file ini.</span>
+                  </label>
+                )}
+                <button type="submit" className={btnPrimary}
+                  disabled={busy || quotaFull || (duplicate && !confirmDuplicate)}>
                 <Upload />
-                {busy ? 'Mengunggah…' : 'Unggah dan proses'}
-              </button>
+                  {busy ? 'Mengunggah…' : 'Unggah dan proses'}
+                </button>
+              </>
             )}
           </>
         )}

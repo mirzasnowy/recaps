@@ -217,6 +217,7 @@ function MeetingDetailInner() {
   }
 
   async function exportFile(kind: 'txt' | 'md' | 'pdf' | 'json') {
+    if (!done || !segments.length) return;
     const title = meeting.data?.title || 'Rapat';
     const filename = (title.replace(/[^\w\- ]+/g, '').trim() || 'rapat') + '.' + kind;
     const overview = summary.data?.summary_md || '';
@@ -506,7 +507,7 @@ function MeetingDetailInner() {
                     type="button"
                     className={btnSecondary}
                     onClick={() => exportFile('txt')}
-                    disabled={!segments.length}
+                    disabled={!done || !segments.length}
                   >
                     TXT
                   </button>
@@ -514,7 +515,7 @@ function MeetingDetailInner() {
                     type="button"
                     className={btnSecondary}
                     onClick={() => exportFile('md')}
-                    disabled={!segments.length}
+                    disabled={!done || !segments.length}
                   >
                     MD
                   </button>
@@ -522,12 +523,12 @@ function MeetingDetailInner() {
                     type="button"
                     className={btnSecondary}
                     onClick={() => exportFile('pdf')}
-                    disabled={!segments.length}
+                    disabled={!done || !segments.length}
                   >
                     PDF
                   </button>
                   <button type="button" className={btnSecondary}
-                    onClick={() => void exportFile('json')} disabled={!segments.length}>
+                    onClick={() => void exportFile('json')} disabled={!done || !segments.length}>
                     JSON
                   </button>
                 </span>
