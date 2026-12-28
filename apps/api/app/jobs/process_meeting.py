@@ -18,7 +18,7 @@ from app.observability import asr_rtf, get_logger
 from app.plans import plan_for
 from app.services import quota, storage
 from app.services.asr.base import AsrError, language_for
-from app.services.asr.engines import get_asr_engine
+from app.services.asr.engines import get_asr_engine, transcribe_upload
 from app.services.llm.account import AccountLlmUnavailable, for_account
 from app.services.llm.base import LlmUnavailable
 from app.services.summary import summarize_segments
@@ -188,7 +188,7 @@ def process_meeting(meeting_id: str) -> None:
 
         engine = get_asr_engine()
         asr_started = time.perf_counter()
-        segments = engine.transcribe(wav, language_for(language))
+        segments = transcribe_upload(wav, language_for(language), engine)
         if duration > 0:
             asr_rtf.labels(engine=engine.name, mode="batch").observe(
                 (time.perf_counter() - asr_started) / duration

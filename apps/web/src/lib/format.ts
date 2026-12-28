@@ -67,5 +67,5 @@ export const LANGUAGES = [
   { value: 'auto', label: 'Otomatis' },
   { value: 'id', label: 'Indonesia' },
   { value: 'en', label: 'Inggris' },
-  { value: 'mixed', label: 'Campuran' },
+  { value: 'mixed', label: 'Campuran Indonesia–Inggris' },
 ] as const;
