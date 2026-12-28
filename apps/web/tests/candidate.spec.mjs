@@ -205,9 +205,9 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.goto('/app/settings?tab=ai#llm');
     await page.locator('#text-storage').selectOption('server');
     await page.locator('#text-key').fill(key);
-    await page.locator('#text-key').press('Enter');
-    await expect(page.locator('#text-model')).toBeEnabled();
-    await page.locator('#text-key').press('Enter');
+    await button('Muat daftar model').click();
+    await expect(page.locator('#text-model option')).toHaveCount(3);
+    await button('Simpan perubahan').click();
     await expect(page.getByText(/Groq tersimpan.*4321/)).toBeVisible();
     const serverOnly = await browser.newContext({ storageState: await context.storageState() });
     const otherPage = await serverOnly.newPage();
