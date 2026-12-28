@@ -175,7 +175,7 @@ test('after registration the check-email page survives reload without onboarding
   await page.locator('#password').fill('example-only-123');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Buat akun' }).click();
-  await expect(page).toHaveURL(/\/register\?check_email=1$/);
+  await expect(page).toHaveURL(/\/verify-email$/);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Cek email verifikasi' })).toBeVisible();
   await expect(page.locator('form')).toHaveCount(0);
@@ -370,8 +370,8 @@ test('account recovery and verification handle success and expired links', async
   );
   await page.goto('/register?verify_token=expired');
   await expect(page.getByText(/sudah kedaluwarsa/)).toBeVisible();
-  await page.getByRole('link', { name: 'Ke halaman masuk' }).click();
-  await expect(page.locator('#email')).toBeVisible();
+  await expect(page).toHaveURL(/\/verify-email$/);
+  await expect(page.getByRole('button', { name: 'Kirim ulang tautan' })).toBeVisible();
 });
 
 test('room illustrations animate their parts and respect reduced motion', async ({ page }) => {

@@ -3,10 +3,11 @@
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
+from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -17,11 +18,11 @@ from app.deps import (
     client_ip,
     email_verification_required,
     get_current_user,
-    require_verified_email,
     user_out,
 )
 from app.errors import ApiError, rate_limited
 from app.models import ApiToken, Consent, EmailToken, PlanMeter, SessionRow, User
+from app.observability import new_request_id, request_id_ctx
 from app.plans import PLANS
 from app.schemas import (
     ChangePasswordIn,
@@ -34,6 +35,7 @@ from app.schemas import (
 from app.services import email as email_service
 from app.services.registration import (
     BETA_SEATS,
+    RESERVATION_TTL,
     expired,
     lock_registration,
     remaining_seats,
@@ -43,6 +45,99 @@ from app.services.security import hash_password, new_token, token_digest, verify
 from app.services.state import clear_rate_limit, hit_rate_limit
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+VERIFICATION_COOKIE = "recaps_email_receipt"
+WAITING_MARKER = "recaps_email_pending"
+WAITING_COOKIE_TTL = 365 * 24 * 3600
+
+
+def _waiting_receipt(db: Session, request: Request) -> EmailToken | None:
+    value = request.cookies.get(VERIFICATION_COOKIE)
+    if not value or len(value) != 36:
+        return None
+    try:
+        receipt = db.get(EmailToken, UUID(value))
+    except ValueError:
+        return None
+    return receipt if receipt and receipt.kind == "verify" else None
+
+
+def _remember_verification(response: Response, receipt: EmailToken, *, pending: bool) -> None:
+    # The UUID is independent of the emailed token. It can only check status.
+    secure = not get_settings().is_dev
+    response.set_cookie(
+        VERIFICATION_COOKIE, str(receipt.id), httponly=True, secure=secure,
+        samesite="lax", max_age=WAITING_COOKIE_TTL, path="/api/v1/auth",
+    )
+    if pending:
+        response.set_cookie(
+            WAITING_MARKER, "1", secure=secure, samesite="lax", max_age=WAITING_COOKIE_TTL,
+        )
+    else:
+        response.delete_cookie(WAITING_MARKER, secure=secure, samesite="lax")
+
+
+def _waiting_status(db: Session, request: Request) -> str:
+    receipt = _waiting_receipt(db, request)
+    if not receipt:
+        return "expired" if request.cookies.get(VERIFICATION_COOKIE) else "unknown"
+    user = db.get(User, receipt.user_id)
+    if user and user.email_verified_at is not None:
+        return "verified"
+    if not user or expired(user):
+        return "expired"
+    return "waiting"
+
+
+@router.get("/verification-status")
+def verification_status(request: Request, response: Response, db: Session = Depends(get_db)):
+    status = _waiting_status(db, request)
+    if status == "verified":
+        response.delete_cookie(WAITING_MARKER, secure=not get_settings().is_dev, samesite="lax")
+    return {"status": status}
+
+
+@router.post("/resend-verification")
+def resend_verification(
+    request: Request, response: Response, payload: LoginIn | None = None,
+    db: Session = Depends(get_db),
+):
+    if not hit_rate_limit(f"rl:verify-resend:ip:{client_ip(request)}", 16, 300):
+        raise rate_limited()
+    receipt = _waiting_receipt(db, request)
+    user = db.get(User, receipt.user_id) if receipt else None
+    if receipt is None and payload is not None:
+        user = db.scalar(select(User).where(User.email == payload.email))
+        if user and not verify_password(user.password_hash, payload.password):
+            user = None
+    if user is None or user.is_internal:
+        raise ApiError(401, "invalid_credentials", "Reservasi tidak ditemukan atau sandi salah.")
+    if expired(user):
+        raise ApiError(409, "verification_expired", "Reservasi kursimu sudah kedaluwarsa.")
+    if not email_verification_required(user):
+        return {"status": "verified"}
+    if not hit_rate_limit(f"rl:verify-resend:user:{user.id}", 1, 30):
+        raise ApiError(429, "verification_resend_cooldown",
+                       "Tunggu 30 detik sebelum meminta tautan lagi.")
+
+    # Do not extend the reservation or invalidate a usable link on an SMTP failure.
+    created = user.created_at
+    deadline = (created if created.tzinfo else created.replace(tzinfo=UTC)) + RESERVATION_TTL
+    raw = new_token()
+    row = EmailToken(user_id=user.id, kind="verify", token_hash=token_digest(raw),
+                     expires_at=deadline)
+    db.add(row)
+    db.commit()
+    if not email_service.send_verify_email(user.email, raw):
+        db.delete(row)
+        db.commit()
+        raise ApiError(503, "verification_delivery_failed", "Email belum terkirim. Coba lagi.")
+    db.execute(update(EmailToken).where(
+        EmailToken.user_id == user.id, EmailToken.kind == "verify", EmailToken.used_at.is_(None),
+        EmailToken.created_at < row.created_at,
+    ).values(used_at=datetime.now(UTC)).execution_options(synchronize_session=False))
+    db.commit()
+    _remember_verification(response, row, pending=True)
+    return {"status": "sent"}
 
 
 def _set_session_cookie(response: Response, raw_token: str) -> None:
@@ -72,21 +167,18 @@ def create_session(db: Session, user: User, response: Response) -> None:
     _set_session_cookie(response, raw)
 
 
-def _create_email_token(db: Session, user: User, kind: str, hours: int) -> str:
+def _create_email_token(db: Session, user: User, kind: str, hours: int) -> tuple[str, EmailToken]:
     raw = new_token()
     db.execute(
         delete(EmailToken).where(EmailToken.user_id == user.id, EmailToken.kind == kind)
     )
-    db.add(
-        EmailToken(
-            user_id=user.id,
-            kind=kind,
-            token_hash=token_digest(raw),
-            expires_at=datetime.now(UTC) + timedelta(hours=hours),
-        )
+    row = EmailToken(
+        user_id=user.id, kind=kind, token_hash=token_digest(raw),
+        expires_at=datetime.now(UTC) + timedelta(hours=hours),
     )
+    db.add(row)
     db.commit()
-    return raw
+    return raw, row
 
 
 def _consume_email_token(db: Session, raw: str, kind: str) -> EmailToken:
@@ -102,6 +194,7 @@ def _consume_email_token(db: Session, raw: str, kind: str) -> EmailToken:
         )
         .values(used_at=now)
         .returning(EmailToken)
+        .execution_options(synchronize_session=False, populate_existing=True)
     ).scalar_one_or_none()
     if row is None:
         raise ApiError(400, "invalid_token", "Tautan tidak valid atau sudah kedaluwarsa.")
@@ -139,10 +232,12 @@ def register(
     if payload.accept_terms:
         db.add(Consent(user_id=user.id, kind="terms", version="1"))
         db.add(Consent(user_id=user.id, kind="privacy", version="1"))
-    raw_verify = _create_email_token(db, user, "verify", hours=1)
+    raw_verify, receipt = _create_email_token(db, user, "verify", hours=1)
     email_service.send_verify_email(user.email, raw_verify)
     verification_required = email_verification_required(user)
-    if not verification_required:
+    if verification_required:
+        _remember_verification(response, receipt, pending=True)
+    else:
         create_session(db, user, response)
     body = {"user": user_out(user), "verification_required": verification_required}
     if get_settings().expose_dev_tokens and get_settings().is_dev:
@@ -165,7 +260,19 @@ def login(
     ).scalar_one_or_none()
     if user is None or expired(user) or not verify_password(user.password_hash, payload.password):
         raise ApiError(401, "invalid_credentials", "Email atau kata sandi salah.")
-    require_verified_email(user)
+    if email_verification_required(user):
+        waiting = JSONResponse(status_code=403, content={"error": {
+            "code": "email_verification_required",
+            "message": "Cek email untuk memverifikasi akunmu.",
+            "request_id": request_id_ctx.get() or new_request_id(),
+        }})
+        token = db.scalar(select(EmailToken).where(
+            EmailToken.user_id == user.id, EmailToken.kind == "verify",
+            EmailToken.used_at.is_(None),
+        ).order_by(EmailToken.created_at.desc()).limit(1))
+        if token:
+            _remember_verification(waiting, token, pending=True)
+        return waiting
     clear_rate_limit(key)
     create_session(db, user, response)
     return {"user": user_out(user)}
@@ -186,16 +293,25 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 
 @router.post("/verify-email")
-def verify_email(payload: VerifyEmailIn, db: Session = Depends(get_db)):
+def verify_email(
+    payload: VerifyEmailIn, request: Request, response: Response, db: Session = Depends(get_db),
+):
     lock_registration(db)
+    pending = _waiting_receipt(db, request)
     row = _consume_email_token(db, payload.token, "verify")
     user = db.get(User, row.user_id)
     if user is None or expired(user):
         raise ApiError(400, "invalid_token", "Tautan verifikasi sudah kedaluwarsa.")
     if user.email_verified_at is None:
         user.email_verified_at = datetime.now(UTC)
+    db.execute(update(EmailToken).where(
+        EmailToken.user_id == user.id, EmailToken.kind == "verify", EmailToken.used_at.is_(None),
+    ).values(used_at=datetime.now(UTC)))
+    matched = pending is None or pending.user_id == row.user_id
     db.commit()
-    return {"ok": True}
+    if matched:
+        _remember_verification(response, row, pending=False)
+    return {"ok": True, "matches_pending": matched}
 
 
 @router.post("/forgot-password")
@@ -214,7 +330,7 @@ def forgot_password(
         "message": "Jika email terdaftar, tautan atur ulang sudah dikirim.",
     }
     if user is not None and not expired(user):
-        raw = _create_email_token(db, user, "reset", hours=1)
+        raw, _ = _create_email_token(db, user, "reset", hours=1)
         email_service.send_reset_email(user.email, raw)
         if get_settings().expose_dev_tokens and get_settings().is_dev:
             body["dev_reset_token"] = raw

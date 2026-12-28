@@ -36,12 +36,12 @@ def send_email(to: str, subject: str, body: str) -> bool:
         return False
 
 
-def send_verify_email(email: str, raw_token: str) -> None:
+def send_verify_email(email: str, raw_token: str) -> bool:
     origin = get_settings().allowed_origins[0] if get_settings().allowed_origins else ""
-    send_email(
+    return send_email(
         email,
         "Verifikasi email Recaps",
-        f"Buka tautan ini untuk memverifikasi emailmu:\n{origin}/register?token={raw_token}\n"
+        f"Buka tautan ini untuk memverifikasi emailmu:\n{origin}/verify-email?token={raw_token}\n"
         "Tautan dan reservasi kursi berlaku 1 jam sejak pendaftaran.",
     )
 

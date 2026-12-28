@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import Providers from './providers';
+import { VerificationGate } from '@/components/VerificationGate';
 import { ServiceWorkerRegister } from '@/components/chrome';
 import { OnlineIndicator } from '@/components/pwa';
 import '@fontsource-variable/inter/index.css';
@@ -43,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         <Providers>
           <OnlineIndicator />
-          {children}
+          <VerificationGate>{children}</VerificationGate>
         </Providers>
         <ServiceWorkerRegister />
       </body>

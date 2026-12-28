@@ -131,7 +131,10 @@ def test_public_signup_requires_verification_before_session(client, monkeypatch)
     monkeypatch.setattr(auth.email_service, "send_verify_email", delivery)
     account = {"email": "pending@example.org", "password": "example-only-password"}
     result = client.post("/api/v1/auth/register", json=account)
-    assert result.status_code == 201 and "set-cookie" not in result.headers
+    assert result.status_code == 201
+    assert get_settings().session_cookie_name not in client.cookies
+    assert auth.VERIFICATION_COOKIE in client.cookies
+    assert client.get("/api/v1/auth/verification-status").json() == {"status": "waiting"}
     assert client.get("/api/v1/me").status_code == 401
     blocked = client.post("/api/v1/auth/login", json=account)
     assert blocked.status_code == 403
@@ -139,6 +142,8 @@ def test_public_signup_requires_verification_before_session(client, monkeypatch)
     raw = result.json()["dev_verify_token"]
     delivery.assert_called_once_with(account["email"], raw)
     assert client.post("/api/v1/auth/verify-email", json={"token": raw}).status_code == 200
+    assert client.get("/api/v1/auth/verification-status").json() == {"status": "verified"}
+    assert client.get("/api/v1/me").status_code == 401
     assert client.post("/api/v1/auth/login", json=account).status_code == 200
     assert client.get("/api/v1/me").json()["user"]["email_verified"] is True
 
@@ -171,3 +176,44 @@ def test_closed_registration_keeps_existing_logins(client, user_a, monkeypatch):
         db.commit()
     assert client.get(callback, follow_redirects=False).status_code == 302
     assert client.get("/api/v1/me").json()["user"]["email"] == "fixture@example.org"
+
+
+def test_resend_immediately_keeps_seat_deadline_and_replaces_the_link(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "smtp_host", "qa-smtp")
+    delivery = MagicMock(return_value=True)
+    monkeypatch.setattr(auth.email_service, "send_verify_email", delivery)
+    path = "/api/v1/auth"
+    account = {"email": "wait@example.org", "password": "fixture-password-only"}
+    response = client.post(f"{path}/register", json=account)
+    first = response.json()["dev_verify_token"]
+    with SessionLocal() as db:
+        created = db.scalar(select(User.created_at))
+    assert client.post(f"{path}/resend-verification").json() == {"status": "sent"}
+    second = delivery.call_args.args[1]
+    assert second != first
+    assert client.get(f"{path}/verification-status").json() == {"status": "waiting"}
+    assert client.post(f"{path}/resend-verification").json()["error"]["code"] == (
+        "verification_resend_cooldown"
+    )
+    assert client.post(f"{path}/verify-email", json={"token": first}).status_code == 400
+    with SessionLocal() as db:
+        latest = db.scalar(select(EmailToken).where(EmailToken.used_at.is_(None)))
+        assert latest.expires_at == created + timedelta(hours=1)
+    with TestClient(app) as other:
+        assert other.post(f"{path}/verify-email", json={"token": second}).status_code == 200
+    assert client.get(f"{path}/verification-status").json() == {"status": "verified"}
+    assert client.get("/api/v1/me").status_code == 401
+
+
+def test_failed_resend_leaves_existing_link_usable(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "smtp_host", "qa-smtp")
+    delivery = MagicMock(side_effect=[True, False])
+    monkeypatch.setattr(auth.email_service, "send_verify_email", delivery)
+    path = "/api/v1/auth"
+    result = client.post(f"{path}/register", json={
+        "email": "mail-fail@example.org", "password": "fixture-password-only",
+    })
+    assert client.post(f"{path}/resend-verification").status_code == 503
+    assert client.post(f"{path}/verify-email", json={
+        "token": result.json()["dev_verify_token"],
+    }).status_code == 200

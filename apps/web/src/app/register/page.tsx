@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
 import { errorCodeOf, messageForError } from '@/lib/errors';
+import { rememberEmailWait, useWaitingForEmail, verificationPage } from '@/lib/email-verification';
 import { SignInChoices, useOptions } from '@/components/Access';
 import { Entry } from '@/components/chrome';
 import { Alert, btnPrimary, btnSecondary, Field, inputCls, Spinner } from '@/components/ui';
@@ -16,7 +17,7 @@ function RegisterForm() {
   const params = useSearchParams();
   const qc = useQueryClient();
   const options = useOptions(true);
-  const verified = React.useRef('');
+  const waiting = useWaitingForEmail();
   const verifyToken = params.get('verify_token') || params.get('token');
   const checkEmail = params.get('check_email') === '1';
   const [email, setEmail] = React.useState('');
@@ -25,22 +26,16 @@ function RegisterForm() {
   const [accept, setAccept] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [verifyState, setVerifyState] = React.useState<'idle' | 'busy' | 'done' | 'error'>('idle');
+
 
   React.useEffect(() => {
-    if (!verifyToken || verified.current === verifyToken) return;
-    verified.current = verifyToken;
-    setVerifyState('busy');
-    apiFetch('/auth/verify-email', { method: 'POST', body: { token: verifyToken } })
-      .then(() => {
-        void qc.invalidateQueries({ queryKey: ['me'] });
-        setVerifyState('done');
-      })
-      .catch((err) => {
-        setVerifyState('error');
-        setError(messageForError(err));
-      });
-  }, [verifyToken, qc]);
+    if (verifyToken) {
+      router.replace(verificationPage + '?token=' + encodeURIComponent(verifyToken));
+    } else if (checkEmail || waiting) {
+      if (checkEmail) rememberEmailWait(true);
+      router.replace(verificationPage);
+    }
+  }, [router, verifyToken, checkEmail, waiting]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -53,7 +48,11 @@ function RegisterForm() {
       });
       qc.clear();
       setPassword('');
-      router.replace(result.verification_required === false ? '/onboarding' : '/register?check_email=1');
+      if (result.verification_required === false) router.replace('/onboarding');
+      else {
+        rememberEmailWait(true);
+        router.replace(verificationPage);
+      }
     } catch (err) {
       const code = errorCodeOf(err);
       if (code === 'registration_closed' || code === 'registration_full') {
@@ -68,44 +67,7 @@ function RegisterForm() {
     }
   }
 
-  if (verifyToken) {
-    return (
-      <div className="step auth">
-        <h1>Verifikasi email</h1>
-        {verifyState === 'busy' ? <Spinner label="Memverifikasi…" /> : null}
-        {verifyState === 'done' ? (
-          <>
-            <div className="mt-4">
-              <Alert kind="success">Email kamu terverifikasi. Selamat datang di Recaps.</Alert>
-            </div>
-            <Link href="/login?next=/onboarding" className={`${btnPrimary} mt-6`}>
-              Masuk ke Recaps
-            </Link>
-          </>
-        ) : null}
-        {verifyState === 'error' ? (
-          <>
-            <div className="mt-4">
-              <Alert kind="error">{error}</Alert>
-            </div>
-            <Link href="/login" className={`${btnSecondary} mt-6`}>
-              Ke halaman masuk
-            </Link>
-          </>
-        ) : null}
-      </div>
-    );
-  }
-
-  if (checkEmail) {
-    return (
-      <div className="step auth">
-        <h1>Cek email verifikasi</h1>
-        <p className="auth-lead">Buka tautan dari Recaps di kotak masuk atau spam. Setelah satu jam, reservasi berakhir dan kamu bisa daftar lagi.</p>
-        <Link href="/login?next=/onboarding" className={`${btnPrimary} mt-6`}>Masuk setelah verifikasi</Link>
-      </div>
-    );
-  }
+  if (verifyToken || checkEmail || waiting) return <Spinner label="Membuka halaman verifikasi…" />;
 
   if (options.isPending) return <Spinner label="Memeriksa pendaftaran…" />;
   if (!options.isSuccess || options.data.registration_open !== true) {
