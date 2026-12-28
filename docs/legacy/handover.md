@@ -4,9 +4,60 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [retest Q&A dan koneksi LLM](#retest-qa-dan-koneksi-llm). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [kapasitas dan retest Luna](#kapasitas-dan-retest-luna). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Kapasitas dan retest Luna
+
+Staging memakai `13fcb78c87829b502385d9853abc6202a0e0ffe4` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [bukti kapasitas dan retest Luna](handover.md#kapasitas-dan-retest-luna). Rilis dan tag menunggu retest Luna.
+
+Luna belum meluluskan afe57d5 pada 28 Desember 2026. [PR #75](https://github.com/mirzasnowy/recaps/pull/75) memisahkan pertanyaan keputusan pertama dan kedua, memeriksa kelengkapan bukti dan mencoba kembali bagian yang hilang. Mode Privat mengikuti label penyedia akun. Tes koneksi tersimpan dapat dipanggil tanpa menempel ulang kunci. [PR #76](https://github.com/mirzasnowy/recaps/pull/76) memisahkan kuota pertanyaan dengan kunci sendiri dari hitungan AI Recaps. [PR #77](https://github.com/mirzasnowy/recaps/pull/77) menambahkan pembatas unggah, penundaan otomatis, saklar dan sinyal HTTP 429. Ketiganya masuk kandidat setelah CI. Tree build 3af38c3 cocok dengan kandidat. #52 tetap draft, 9 dari 9 pemeriksaan hijau. #64 terpisah.
+
+Pada 28 Desember 2026 sekitar 20.14 WIB, aktivasi kandidat memeriksa kecocokan image, readiness privat dan publik, heartbeat worker, TLS dan autentikasi SMTP. Antrean kosong sebelum aktivasi, cadangan terkini dan tidak ada migrasi. HTTPS publik untuk beranda, login, register, health dan readiness menjawab 200. Sisa 18 dari 20 kursi, billing tertutup, endpoint metrik dan administrasi storage 404. Aturan SSH sementara dipulihkan.
+
+#### Bukti kandidat
+
+- [CI browser](https://github.com/mirzasnowy/recaps/actions/runs/52291036124/job/161714398262) lulus 35 tes tampilan, 10 preview, satu skenario kandidat dan satu uji Whisper lokal. Satu preview memerlukan WAV eksternal dan dilewati. Skenario kandidat memakai akun baru, inbox dan penyedia simulasi, ASR deterministik serta mikrofon Chromium simulasi. Mencakup verifikasi, reset, kuota, penolakan mikrofon, transkrip live, jawaban dengan sitasi, stop, data tersimpan, ekspor dan penghapusan. Audio kosong, tipe salah dan terlalu besar ditolak. Ekspor sebelum selesai nonaktif. Unggah berulang memunculkan peringatan. Catatan duplikat diterima sebagai dokumen baru.
+- Paket Gratis memberi 300 menit dan 50 permintaan AI Recaps sekali. CI menguji pertanyaan dengan BYOK tidak mengurangi sisa kuota, termasuk saat 50 sudah terpakai. Tanpa BYOK, satu pertanyaan menambah hitungan satu, tetap setelah reload, dan ditolak saat habis. Token BYOK dicatat. Biaya transkripsi, batas paket dan pembatas permintaan tetap berlaku. Tidak ada kunci LLM terkelola aktif di E5 saat pemeriksaan. Jawaban ekstraktif harus ditandai.
+- [CI API](https://github.com/mirzasnowy/recaps/actions/runs/52291036124/job/161714398298) mencakup pemulihan dump ke basis data pengujian kosong dan pemeriksaan kompatibilitas rollback. Pemeriksaan data yang sengaja diubah mengharapkan penolakan. Lokal 56 tes fokus lulus setelah proses bersih dengan tes penghapusan lebih dahulu. Urutan awal gagal karena pemeriksaan seluruh direktori melihat file akun fixture lain. Empat tes data akun juga lulus sendiri. Cakupan termasuk isolasi pemilik, kuota, format dan ukuran, kredensial fiktif, log dan sesi live. Tidak ada eksploitasi atau pengujian beban publik.
+
+#### Lab E5 terisolasi
+
+Jaringan tanpa port dan egress, data sementara, image kandidat, dua proses API, satu worker RQ, PostgreSQL dan Redis terpisah dari staging. Trafik baca terjadwal bersamaan dengan satu login, unggah, transkripsi, Q&A dan pemeriksaan penolakan akun kedua per tahap. Penyimpanan file lokal. CPU dan RAM mencakup API, worker dan klien uji dalam satu cgroup, di luar database dan Redis. Kedalaman antrean diambil saat sampel baca.
+
+| Target baca per detik | Baca | Error baca | p95 baca ms | CPU satu inti | RAM sampel MiB | Antrean puncak | Alur detik |
+|---|---|---|---|---|---|---|---|
+| 1 | 10 | 0 | 7,7 | 10,3% | 359,6 | 0 | 1,08 |
+| 2 | 20 | 0 | 5,7 | 10,5% | 361,5 | 0 | 1,06 |
+| 4 | 40 | 0 | 6,9 | 11,4% | 362,1 | 0 | 1,04 |
+
+Angka di tabel dari satu run lengkap setelah putus SSH pada percobaan awal. ASR deterministik dan Q&A ekstraktif. Token verifikasi ulang ditolak 400. Akun kedua mendapat 404 untuk rapat dan transkrip. Sesudah 15 pembuatan rapat, nomor 16 mendapat 429. Redis mencatat alamat klien lab, template endpoint dan ID request yang cocok dalam buffer privat maksimal 500 entri, TTL 600 detik. Saat detik 62 permintaan diterima kembali 201. Dengan enam job menunggu, rapat baru mendapat 503, baca dan health tetap 200. Saat nol, kembali 201. Tiga transkrip sama, nol OOM, tanpa restart. Penundaan saat kedalaman mencapai enam adalah pemeriksaan sebelum menerima pekerjaan baru. Pekerjaan yang sudah diterima tetap dapat selesai.
+
+#### Whisper Small dengan worker terpisah
+
+Pada uji awal gabungan, batas berhenti lab 2.520 MiB terlewati pada tahap kedua dengan 2.698,8 MiB. Pengukuran berikutnya mengikuti pemisahan API dan worker staging, masing-masing maksimal 3 GiB dan dibatasi satu CPU untuk lab. Angka berikut dari satu run lengkap dengan Whisper Small dan embedding E5 lokal, audio uji 20 detik yang sama pada tiap tahap, 18 detik baca terjadwal per tahap. Laju aktual dihitung hingga alur pengguna dan baca selesai. Karena alur pertama berlangsung lebih lama, rata-ratanya kurang dari target.
+
+| Target | Aktual baca/detik | Baca | Error baca | p95 baca ms | CPU API dan klien | RAM sampel API MiB | Antrean puncak | Alur detik |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0,82 | 18 | 0 | 73,4 | 21,0% | 281,0 | 0 | 21,63 |
+| 2 | 2,00 | 36 | 0 | 19,8 | 23,1% | 2.075,0 | 0 | 15,47 |
+| 4 | 4,00 | 72 | 0 | 6,4 | 4,8% | 1.987,7 | 0 | 11,93 |
+
+Worker memakai sekitar 36,6 detik CPU kumulatif pada sampel terakhir. Puncak cgroup API 2.311,3 MiB dan worker 2.115,6 MiB, tanpa OOM. Login, unggah, proses dan Q&A menghasilkan jawaban ekstraktif beserta sitasi pada ketiga tahap. Masing-masing satu segmen, transkrip tetap sama saat dibaca ulang, akses akun kedua 404. Antrean staging tetap nol saat dicek awal dan akhir. Jangkauan hanya satu unggahan per tahap. Tidak mengukur akurasi, banyak unggahan bersamaan, perangkat HP, Groq asli atau lalu lintas melalui internet.
+
+#### Pemantauan dan batas bukti
+
+Grafana E5 permanen awalnya tanpa SMTP. Setelah perubahan, login relay TLS berhasil, SMTP aktif, delapan aturan dimuat, Prometheus membaca jumlah 429 dan audit Loki sehat. Pertahankan override docker-compose.monitoring.email.yml dan berkas privat operator saat membuat ulang Grafana. Alarm memeriksa minimal 30 respons 429 selama jendela 10 menit dari maksimum 2.000 baris log, kondisi bertahan dua menit. Kuota juga bisa menghasilkan 429. Latihan pertama terputus dan operator belum menerima email. Pada pengulangan di Grafana terisolasi dengan aturan kandidat dan metrik sintetis 0, 30, lalu 0, webhook merekam firing dan resolved untuk Sustained request throttling. Operator mengonfirmasi kedua email masuk. Tidak membanjiri staging untuk memicu alarm. Rantai penuh dari trafik nyata hingga inbox belum diuji.
+
+Dua receipt biaya Recaps menunjukkan SGD 4,6944 dari ambang anggaran 50. Angka tertunda dan tidak membuktikan biaya marginal nol. Timer biaya, observasi, backup aktif. Receipt backup berumur sekitar 17 jam. CPU belum dibatasi pada container staging, RAM API, worker dan stream masing-masing 3 GiB. RQ timeout tiga jam. Kontrol cloud_ingest_enabled, cloud_live_enabled dan cloud_ask_enabled memerlukan muat ulang konfigurasi. Tidak ada bukti WAF, challenge otomatis, pemutusan biaya OCI, pemulihan penuh SHA ini di luar host, atau pengalihan berdasarkan CPU atau RAM. Titik tumbang dan kapasitas produksi belum diketahui.
+
+#### Langkah Luna
+
+Uji dari browser HP dengan kunci sendiri tetap di browser. Klik Tes koneksi tersimpan. Tanya keputusan pertama dan kedua di rapat serta Mode Privat. Cocokkan kutipan dan waktu masing-masing pada sumber. Cek penyedia, pemakaian, reload dan login ulang. Uji mikrofon fisik, Tanya AI live dan stop hingga tersimpan. Ulangi alur browser lengkap di bawah, dari daftar hingga hapus data uji sendiri. Catat gagal atau belum teruji per langkah tanpa data privat. Hanya Luna meluluskan kandidat, lalu baru pertimbangkan main dan tag.
+
 
 ### Retest Q&A dan koneksi LLM
+
+Riwayat pada afe57d5. Instruksi di bawah memakai SHA lama. Pakai kandidat terbaru di atas.
 
 Staging memakai `afe57d5280a11a58f967f8756dae74f410499dea` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [retest Q&A dan pemakaian kunci yang sama](handover.md#retest-qa-dan-koneksi-llm). Rilis dan tag menunggu retest Luna.
 
