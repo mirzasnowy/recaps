@@ -11,10 +11,13 @@ from app.db import SessionLocal
 from app.jobs.common import replace_segments_and_chunks
 from app.models import GroqCredential, Meeting, QaLog, UsageEvent
 from app.services.asr.base import AsrSegment
-from app.services.llm.groq import GROQ_MODEL, GROQ_URL
+from app.services.llm.account import PROVIDERS
 from tests.conftest import parse_sse, upload_meeting
 
-PATH = "/api/v1/settings/groq"
+_, BASE, GROQ_MODEL = PROVIDERS["groq"]
+GROQ_URL = BASE + "/chat/completions"
+
+PATH = "/api/v1/settings/llm"
 
 
 def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b, monkeypatch):
@@ -36,7 +39,7 @@ def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b,
         requests.append(prompt)
         if fail:
             return httpx.Response(429)
-        if prompt == "Reply OK.":
+        if prompt == "Reply with OK.":
             text = "OK"
         elif "TRANSKRIP" in prompt:
             text = json.dumps({"summary_md": "Ringkasan baru yang disintesis.",
@@ -53,16 +56,18 @@ def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b,
 
     monkeypatch.setattr(httpx, "Client", lambda **kw: original_client(
         **kw, transport=httpx.MockTransport(transport)))
-    saved = browser.put(PATH, json={"key": key})
+    saved = browser.put(PATH, json={"provider": "groq", "model": GROQ_MODEL,
+                                    "storage": "server", "key": key})
     assert saved.status_code == 200 and key not in saved.text
-    assert saved.json()["last_four"] == key[-4:] and not saved.json()["connected"]
-    assert not other.get(PATH).json()["saved"]
-    assert browser.post(PATH + "/test").json()["connected"]
+    assert saved.json()["connection"]["last_four"] == key[-4:]
+    assert not saved.json()["connection"]["connected"]
+    assert other.get(PATH).json()["connection"] is None
+    assert browser.post(PATH + "/test").json()["connection"]["connected"]
     assert browser.post("/api/v1/auth/logout").status_code == 200
     assert browser.post("/api/v1/auth/login", json={
         "email": account["email"], "password": "kata-sandi-kuat-123",
     }).status_code == 200
-    assert browser.get(PATH).json()["connected"]
+    assert browser.get(PATH).json()["connection"]["connected"]
     with SessionLocal() as db:
         assert key.encode() not in db.get(GroqCredential, uid).ciphertext
 
@@ -106,5 +111,5 @@ def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b,
     failed = dict(parse_sse(browser.post(path, json={
         "question": "Kapan laporan dikirim?", "mode": "post",
     }).text))
-    assert failed["error"]["code"] == "groq_unavailable" and "token" not in failed
-    assert browser.delete(PATH).json()["saved"] is False
+    assert failed["error"]["code"] == "account_llm_unavailable" and "token" not in failed
+    assert browser.delete(PATH).json()["connection"] is None

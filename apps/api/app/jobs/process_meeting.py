@@ -19,15 +19,15 @@ from app.plans import plan_for
 from app.services import quota, storage
 from app.services.asr.base import AsrError, language_for
 from app.services.asr.engines import get_asr_engine
+from app.services.llm.account import AccountLlmUnavailable, for_account
 from app.services.llm.base import LlmUnavailable
-from app.services.llm.groq import GroqUnavailable, for_account
 from app.services.summary import summarize_segments
 
 log = get_logger("recaps.job.process_meeting")
 
 ERROR_CODES = {
     "unsupported_format", "audio_too_long", "quota_exceeded",
-    "asr_failed", "llm_failed", "groq_unavailable", "internal_error",
+    "asr_failed", "llm_failed", "account_llm_unavailable", "internal_error",
 }
 
 
@@ -204,12 +204,21 @@ def process_meeting(meeting_id: str) -> None:
 
         with SessionLocal() as db:
             groq = for_account(db, meeting.user_id)
-        summary = summarize_segments(segments, groq)
+        # Browser keys never enter the background queue. The meeting can display
+        # its transcript immediately and ask for the user's browser key for AI.
+        try:
+            summary = (None if groq and groq.row.storage == "browser"
+                       else summarize_segments(segments, groq))
+            ai_error = None
+        except AccountLlmUnavailable:
+            summary = None
+            ai_error = "account_llm_unavailable"
         with SessionLocal() as db, db.begin():
             meeting = db.get(Meeting, mid)
-            save_summary(db, meeting, summary)
+            if summary is not None:
+                save_summary(db, meeting, summary)
             meeting.status = "done"
-            meeting.error_code = None
+            meeting.error_code = ai_error
     except quota.QuotaExceeded:
         _mark_failed(mid, "quota_exceeded", compensate=True)
     except AudioTooLong:
@@ -222,11 +231,10 @@ def process_meeting(meeting_id: str) -> None:
         _mark_failed(mid, "asr_failed", compensate=permanent)
         if not permanent:
             raise
-    except LlmUnavailable as error:
+    except LlmUnavailable:
         log.warning("process_meeting_llm_failed")
         permanent = _retries_left() == 0
-        code = "groq_unavailable" if isinstance(error, GroqUnavailable) else "llm_failed"
-        _mark_failed(mid, code, compensate=permanent)
+        _mark_failed(mid, "llm_failed", compensate=permanent)
         if not permanent:
             raise
     except Exception as error:

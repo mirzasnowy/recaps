@@ -99,20 +99,42 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await login(changed);
   });
   await test.step('Groq settings persist across login', async () => {
-    await page.goto('/app/settings?tab=ai');
+    await page.goto('/app/settings?tab=ai#llm');
     const key = 'gsk_' + randomUUID() + '4321';
-    await page.locator('#groq-key').fill(key);
-    await button('Simpan kunci').click();
-    await page.locator('section').filter({ has: page.locator('#groq-key') }).last().getByText('Tes koneksi', { exact: true }).click();
+    await expect(page.locator('input[type=password]')).toHaveCount(1);
+    await expect(page.getByLabel('Kunci API Groq')).toBeVisible();
+    await page.locator('#text-provider').selectOption('openai');
+    await expect(page.getByLabel('Kunci API OpenAI')).toBeVisible();
+    await page.locator('#text-provider').selectOption('groq');
+    await expect(page.locator('#text-model')).toHaveValue('openai/gpt-oss-20b');
+    await expect(page.locator('#text-storage')).toHaveValue('browser');
+    await page.locator('#text-key').fill(key);
+    await button('Simpan koneksi').click();
+    await button('Tes koneksi').click();
     const connected = page.getByText(/Groq terhubung.*4321/);
     await expect(connected).toBeVisible();
     await page.reload();
     await expect(connected).toBeVisible();
     await logout();
     await login(changed);
-    await page.goto('/app/settings?tab=ai');
+    await page.goto('/app/settings?tab=ai#llm');
     await expect(connected).toBeVisible();
-    await expect(page.locator('#groq-key')).toHaveValue('');
+    await expect(page.locator('#text-key')).toHaveValue('');
+    await button('Tes koneksi').click();
+    await expect(connected).toBeVisible();
+    const stored = await page.evaluate(async (uid) => new Promise((resolve, reject) => {
+      const req = indexedDB.open('recaps-account-ai');
+      req.onerror = reject;
+      req.onsuccess = () => {
+        const read = req.result.transaction('connections').objectStore('connections').get(uid);
+        read.onerror = reject;
+        read.onsuccess = () => {
+          resolve({ extractable: read.result.key.extractable, bytes: read.result.cipher.byteLength });
+          req.result.close();
+        };
+      };
+    }), (await (await page.request.get(api + '/me')).json()).user.id);
+    expect(stored).toEqual({ extractable: false, bytes: key.length + 16 });
     expect(await page.evaluate((k) => JSON.stringify([sessionStorage, localStorage]).includes(k), key)).toBeFalsy();
   });
   let meeting;
@@ -165,6 +187,8 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(page.locator('.answers .suggestions button').first()).toContainText('[L');
     await button('Selesai').click();
     await expect(page.getByText('Rekaman selesai')).toBeVisible();
+    await page.getByRole('link', { name: 'Buka detail rapat' }).click();
+    await expect(page.getByText(/Tim memulai proyek bertahap/).first()).toBeVisible({ timeout: 25000 });
   });
   await test.step('export, meter enforcement, deletion and old URLs', async () => {
     await page.goto('/app/settings?tab=data');

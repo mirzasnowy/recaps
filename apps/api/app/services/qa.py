@@ -20,9 +20,9 @@ from app.observability import (
 from app.services import prices, quota
 from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
+from app.services.llm.account import AccountLlmUnavailable, for_account
 from app.services.llm.base import LlmUnavailable
 from app.services.llm.extractive import evidence_terms, question_parts
-from app.services.llm.groq import GROQ_MODEL, GroqUnavailable, for_account
 from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
 from app.services.retrieval import (
     Retrieved,
@@ -365,7 +365,7 @@ def _groq_answer(draft: str, parts: list[str], blocks: list[ContextBlock]):
             draft.strip().removeprefix("```json").removesuffix("```").strip()
         )
     except ValidationError as exc:
-        raise GroqUnavailable("Groq mengirim format jawaban yang tidak valid.") from exc
+        raise AccountLlmUnavailable("Penyedia mengirim format jawaban yang tidak valid.") from exc
     by_ref = {b.ref: b for b in blocks}
     valid = {}
     for item in result.answers:
@@ -398,14 +398,15 @@ def ask_stream(
     question: str,
     use_kb: bool,
     mode: str,
+    browser_key: str = "",
 ) -> Iterator[tuple[str, dict]]:
     """Hasilkan event SSE (token/citations/done/error) sesuai kontrak 7."""
     total_started = time.perf_counter()
-    groq = for_account(db, user.id)
+    groq = for_account(db, user.id, browser_key)
     blocks, timings = build_context(
         db, user, meeting, question, use_kb, mode, account_provider=groq is not None
     )
-    model = f"groq/{GROQ_MODEL}" if groq else llm_model_name("qa")
+    model = groq.model_id if groq else llm_model_name("qa")
     parts = question_parts(question)[:3]
     answered_count = 0
     answer_parts: list[str] = []
@@ -439,8 +440,8 @@ def ask_stream(
             answer, citations, answered_count = _groq_answer(result.text, parts, blocks)
             answer_parts.append(answer)
             yield "token", {"t": answer}
-        except GroqUnavailable as exc:
-            error_code = "groq_unavailable"
+        except AccountLlmUnavailable as exc:
+            error_code = "account_llm_unavailable"
             yield "error", {"code": error_code, "message": str(exc)}
         timings["llm_first_token"] = int((time.perf_counter() - total_started) * 1000)
     else:

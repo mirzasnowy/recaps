@@ -12,6 +12,8 @@ import type { Citation, Meeting, Segment, Summary } from '@/lib/types';
 import { MeetingSurface, Utterance } from '@/components/MeetingSurface';
 import CorrectionReview from '@/components/CorrectionReview';
 import AskBox from '@/components/AskBox';
+import { useDeviceAI } from '@/components/DeviceAI';
+import { accountAiKey, useAiSettings } from '@/lib/account-ai';
 import { FileText, AudioLines, MessageCircle, ListChecks } from 'lucide-react';
 import {
   Alert,
@@ -41,6 +43,8 @@ function MeetingDetailInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
+  const { account } = useDeviceAI();
+  const ai = useAiSettings(account);
   const initialTab = (
     TABS.some((t) => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'ringkasan'
   ) as TabId;
@@ -79,6 +83,21 @@ function MeetingDetailInner() {
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
   });
 
+  const generate = useMutation({
+    mutationFn: async () => apiFetch<Summary & { version: number }>(`/meetings/${id}/summary`, {
+      method: 'POST', aiKey: await accountAiKey(account, ai.data?.connection),
+    }),
+    onSuccess: (data) => { qc.setQueryData(['summary', id], data); },
+  });
+  const attempted = React.useRef<string | null>(null);
+  const connection = ai.data?.connection;
+  const missingSummary = summary.error instanceof ApiError && summary.error.status === 404;
+  React.useEffect(() => {
+    if (!done || !connection || !missingSummary || !account || attempted.current === id
+      || meeting.data?.error_code === 'account_llm_unavailable') return;
+    attempted.current = id;
+    generate.mutate();
+  }, [account, connection, done, generate, id, meeting.data?.error_code, missingSummary]);
   const segments = transcript.data?.segments || [];
   const actionItems = summary.data?.action_items || [];
 
@@ -390,16 +409,30 @@ function MeetingDetailInner() {
           )}
           {done && (tab === 'ringkasan' || tab === 'aksi') && summary.data && transcript.data &&
             summary.data.version < transcript.data.version && (
-              <Alert>Ringkasan dan tugas berasal dari transkrip asli. Koreksi tersimpan di transkrip dan tersedia untuk tanya jawab. Koreksi belum dikirim ulang ke Groq.</Alert>
+              <Alert>Ringkasan dan tugas berasal dari transkrip asli. Koreksi tersimpan di transkrip dan tersedia untuk tanya jawab. Buat ringkasan ulang untuk menyertakan koreksi.</Alert>
             )}
           {done && tab === 'transkrip' && transcript.data?.can_correct && <CorrectionReview id={id} />}
           {tab === 'ringkasan' ? (
             <section id="ringkasan" role="tabpanel" aria-label="Ringkasan" className={cardCls}>
               {!done ? <Spinner label="Ringkasan dibuat setelah transkrip selesai…" /> : null}
               {done && summary.isPending ? <Skeleton rows={4} /> : null}
-              {done && summary.isError ? (
+              {done && (generate.isPending || generate.error) && (
+                generate.isPending ? <Spinner label="Meminta ringkasan dari model bahasa…" /> :
+                  <Alert kind="error">{messageForError(generate.error)}</Alert>
+              )}
+              {done && summary.data?.model === 'extractive-fallback' && (
+                <p className="hint">Ringkasan berupa kutipan transkrip. Rekaman ini belum diringkas oleh model bahasa.</p>
+              )}
+              {done && connection && !generate.isPending && (
+                <button type="button" className={btnSecondary} onClick={() => generate.mutate()}>
+                  {summary.data ? 'Buat ringkasan ulang' : 'Buat ringkasan dan tugas'}
+                </button>
+              )}
+              {done && summary.isError && !generate.isPending ? (
                 summary.error instanceof ApiError && summary.error.status === 404 ? (
-                  <EmptyState>Ringkasan belum tersedia untuk rapat ini.</EmptyState>
+                  <EmptyState>{meeting.data?.error_code === 'account_llm_unavailable'
+                    ? 'Penyedia tidak bisa membuat ringkasan. Periksa koneksi AI lalu coba lagi.'
+                    : 'Ringkasan belum tersedia untuk rapat ini.'}</EmptyState>
                 ) : (
                   <ErrorState error={summary.error} onRetry={() => summary.refetch()} />
                 )

@@ -14,6 +14,7 @@ import {
 } from '@/lib/device-ai';
 import { btnSecondary, inputCls } from './ui';
 import './device-tools.css';
+import AccountAI from './AccountAI';
 
 function useProfiles(account?: string | null) {
   const previousAccount = React.useRef(account);
@@ -34,6 +35,7 @@ function useProfiles(account?: string | null) {
         const saved = JSON.parse(localStorage.getItem('recaps-ai-' + task) || 'null');
         if (
           !saved ||
+          (task === 'audio' && !['local', 'whisper'].includes(saved.provider)) ||
           (saved.provider === 'whisper' && task !== 'audio') ||
           !Object.hasOwn(providers, saved.provider) ||
           typeof saved.model !== 'string'
@@ -59,7 +61,7 @@ function useProfiles(account?: string | null) {
       /* Keep using the in-memory profile. */
     }
   }
-  return { profiles, update };
+  return { profiles, update, account };
 }
 
 const ProfilesContext = React.createContext<ReturnType<typeof useProfiles> | null>(null);
@@ -121,13 +123,13 @@ function ProfileEditor({
             <option value="local">{task === 'audio' ? 'Tulis atau tempel teks' : 'Di perangkat'}</option>
             {task === 'audio' && <option value="whisper">Whisper di perangkat · tanpa API</option>}
             {task === 'text' && <option value="recaps">AI Recaps · kuota akun</option>}
-            <optgroup label={task === 'audio' ? 'Kunci API sendiri (BYOK)' : 'Model bahasa sendiri (BYOK)'}>
+            {task === 'text' && <optgroup label="Model bahasa sendiri (BYOK)">
               {services.map((id) => (
                 <option key={id} value={id}>
                   {providers[id][0]}
                 </option>
               ))}
-            </optgroup>
+            </optgroup>}
           </select>
         </label>
         {p.provider === 'whisper' ? (
@@ -135,7 +137,7 @@ function ProfileEditor({
         ) : p.provider === 'local' ? (
           <p className="hint">
             {task === 'audio'
-              ? 'Ketik sendiri, gunakan Whisper di perangkat, atau pilih layanan transkripsi.'
+              ? 'Ketik sendiri atau gunakan Whisper di perangkat.'
               : 'Pencarian kutipan berjalan di browser. Pilih GPT, Gemini, Claude, atau model lain untuk memakai LLM.'}
           </p>
         ) : p.provider === 'recaps' ? (
@@ -237,7 +239,7 @@ export function DeviceAI({ ai, signedIn }: { ai: ReturnType<typeof useDeviceAI>;
     <section id="ai" className="panel device-tools stack">
       <header>
         <h2>Atur AI</h2>
-        <p className="hint">Pilih layanan per tugas. Kunci API sendiri (BYOK) bisa dipakai tanpa akun.</p>
+        <p className="hint">Atur transkripsi di perangkat dan koneksi model bahasa untuk membuat ringkasan dan jawaban.</p>
       </header>
       <div className="provider-choice" role="group" aria-label="Jenis pemrosesan">
         {(['audio', 'text'] as const).map((task) => (
@@ -254,13 +256,13 @@ export function DeviceAI({ ai, signedIn }: { ai: ReturnType<typeof useDeviceAI>;
           </button>
         ))}
       </div>
-      <ProfileEditor
+      {active === "text" && ai.account ? <div id="llm"><AccountAI key={ai.account} userId={ai.account} /></div> : <ProfileEditor
         key={active}
         task={active}
         profile={ai.profiles[active]}
         update={ai.update}
         signedIn={signedIn}
-      />
+      />}
       {signedIn && active === 'audio' && (
         <p className="hint provider-cloud">
           Ingin memakai kuota transkripsi Recaps?{' '}

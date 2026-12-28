@@ -11,6 +11,7 @@ export async function streamPost(
   body: unknown,
   onEvent: (event: string, data: Record<string, unknown>) => void,
   signal?: AbortSignal,
+  aiKey?: string,
 ): Promise<void> {
   let res: Response;
   try {
@@ -18,7 +19,11 @@ export async function streamPost(
       method: 'POST',
       credentials: 'include',
       signal,
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      headers: {
+        'Content-Type': 'application/json', Accept: 'text/event-stream',
+        ...(aiKey && { 'X-Recaps-AI-Key': aiKey }),
+      },
+      redirect: aiKey ? 'error' : 'follow',
       body: JSON.stringify(body),
     });
   } catch (e) {

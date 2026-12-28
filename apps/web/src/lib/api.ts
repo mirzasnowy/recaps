@@ -42,6 +42,7 @@ export interface ApiOptions {
   method?: string;
   body?: unknown;
   signal?: AbortSignal;
+  aiKey?: string;
 }
 
 /** Semua panggilan API: cookie sesi lewat credentials:'include'. */
@@ -53,7 +54,11 @@ export async function apiFetch<T>(path: string, opts: ApiOptions = {}): Promise<
       credentials: 'include',
       cache: 'no-store',
       signal: opts.signal,
-      headers: opts.body !== undefined && !(opts.body instanceof FormData) ? { 'Content-Type': 'application/json' } : undefined,
+      headers: {
+        ...(opts.body !== undefined && !(opts.body instanceof FormData) && { 'Content-Type': 'application/json' }),
+        ...(opts.aiKey && { 'X-Recaps-AI-Key': opts.aiKey }),
+      },
+      redirect: opts.aiKey ? 'error' : 'follow',
       body: opts.body instanceof FormData ? opts.body : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch (e) {

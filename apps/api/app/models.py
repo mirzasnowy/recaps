@@ -93,6 +93,9 @@ class GroqCredential(Base):
     )
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     last_four: Mapped[str] = mapped_column(String(4), nullable=False)
+    provider: Mapped[str] = mapped_column(String(24), nullable=False, default="groq")
+    model: Mapped[str] = mapped_column(String(128), nullable=False, default="openai/gpt-oss-20b")
+    storage: Mapped[str] = mapped_column(String(12), nullable=False, default="server")
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 

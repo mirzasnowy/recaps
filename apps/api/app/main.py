@@ -27,11 +27,11 @@ from app.observability import (
     request_id_ctx,
 )
 from app.routers import (
+    account_llm,
     ask,
     auth,
     billing,
     corrections,
-    groq,
     kb,
     meetings,
     notes,
@@ -53,7 +53,7 @@ app.add_middleware(
     allow_origins=_settings.allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Request-ID"],
+    allow_headers=["Content-Type", "Authorization", "X-Request-ID", "X-Recaps-AI-Key"],
 )
 
 
@@ -171,7 +171,7 @@ async def observability_middleware(request: Request, call_next):
 
 
 app.include_router(auth.router)
-app.include_router(groq.router)
+app.include_router(account_llm.router)
 app.include_router(corrections.router)
 app.include_router(settings.router)
 app.include_router(meetings.router)

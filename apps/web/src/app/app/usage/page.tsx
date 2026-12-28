@@ -51,7 +51,7 @@ export default function UsagePage() {
   return (
     <div className="stack room usage-room">
       <RoomHeading room="usage" title="Pemakaian &amp; paket" description={u?.introductory
-        ? 'Kredit Gratis diberikan sekali. Ringkasan dan tanya jawab cloud tetap mengikuti kuota akun saat memakai Groq. Mode Privat tetap tersedia.'
+        ? 'Kredit Gratis diberikan sekali. Ringkasan dan tanya jawab cloud tetap mengikuti kuota akun saat memakai penyedia sendiri. Mode Privat tetap tersedia.'
         : 'Menit diperbarui setiap tanggal 1 dan permintaan AI setiap hari pada 00.00 UTC.'} />
       {u ? <QuotaBanner usage={u} /> : null}
       {usage.isPending ? <Skeleton rows={4} /> : null}
