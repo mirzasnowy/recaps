@@ -5,8 +5,10 @@ import uuid
 from sqlalchemy import func, select
 
 from app.db import SessionLocal
+from app.jobs import process_meeting as meeting_jobs
 from app.jobs.process_meeting import process_meeting
 from app.models import Meeting, Summary, TranscriptChunk, TranscriptSegment, UsageEvent
+from app.services.asr.base import AsrSegment
 from tests.conftest import make_wav_bytes, upload_meeting
 
 
@@ -43,6 +45,20 @@ def test_upload_to_transcript_summary_action_items(user_a):
     events = c.get(f"/api/v1/meetings/{meeting_id}/events")
     assert events.status_code == 200
     assert "event: done" in events.text
+
+
+def test_transcript_segments_expose_asr_languages(user_a, monkeypatch):
+    c, _user = user_a
+    monkeypatch.setattr(meeting_jobs, "transcribe_upload", lambda *_: [
+        AsrSegment(0, 800, "Ringkasan rapat.", language="id"),
+        AsrSegment(800, 1600, "The proposal is ready.", language="en"),
+    ])
+    meeting_id, result = upload_meeting(c)
+    assert result["status"] == "done"
+    transcript = c.get(f"/api/v1/meetings/{meeting_id}/transcript").json()
+    assert [(s["language"], s["start_ms"]) for s in transcript["segments"]] == [
+        ("id", 0), ("en", 800),
+    ]
 
 
 def test_job_idempotent_second_run(user_a):

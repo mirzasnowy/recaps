@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from app.services import summary
 from app.services.asr import engines
 from app.services.asr.base import AsrSegment, language_for
@@ -46,7 +48,25 @@ def test_short_bilingual_upload_uses_language_boundaries_and_original_timestamps
     ])
     rows = engines.transcribe_upload("fixture.wav", "mixed", engine)
     assert calls == ["en", "id"]
-    assert rows == [AsrSegment(250, 1750, "en"), AsrSegment(3250, 4750, "id")]
+    assert rows == [
+        AsrSegment(250, 1750, "en", language="en"),
+        AsrSegment(3250, 4750, "id", language="id"),
+    ]
+
+
+def test_short_pause_can_separate_languages_inside_one_vad_region():
+    np = pytest.importorskip("numpy")
+
+    audio = np.concatenate([np.full(64000, 0.2), np.zeros(1600), np.full(64000, -0.2)])
+
+    def detect_language(*, audio):
+        code = "id" if audio.mean() > 0 else "en"
+        return code, 0.95, [(code, 0.95)]
+
+    model = SimpleNamespace(detect_language=detect_language)
+    assert list(engines._mixed_language_windows(model, audio, 0, len(audio))) == [
+        (0, 64800, "id"), (64800, len(audio), "en"),
+    ]
 
 def test_summary_receives_meeting_language_and_preserves_distinct_owners(monkeypatch):
     calls = []

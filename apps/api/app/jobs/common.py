@@ -29,6 +29,7 @@ def replace_segments_and_chunks(db: Session, meeting: Meeting, segments) -> None
                 start_ms=int(seg.start_ms),
                 end_ms=int(seg.end_ms),
                 speaker=getattr(seg, "speaker", None),
+                language=getattr(seg, "language", None),
                 text=seg.text,
                 edited=False,
             )
