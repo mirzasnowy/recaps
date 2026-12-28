@@ -6,7 +6,7 @@ const runtime = '/whisper-core/3.8.1/';
 const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
 const cacheName = 'whisper-local-v1-' + revision;
 const files = [
-  '/whisper-worker.mjs?v=2',
+  '/whisper-worker.mjs?v=3',
   ...['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(
     (name) => runtime + name,
   ),

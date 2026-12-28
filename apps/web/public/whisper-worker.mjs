@@ -1,4 +1,24 @@
 // One job per worker. The caller terminates it after use to release the WASM heap.
+
+const rate = 16000;
+
+// Automatic language detection runs independently after each nearby pause.
+function automaticWindowEnd(samples, from) {
+  if (samples.length - from <= 9 * rate) return samples.length;
+  const block = rate / 20;
+  let quietest = Infinity;
+  let end = from + 8 * rate;
+  for (let cut = from + 5 * rate; cut <= from + 9 * rate; cut += block) {
+    let energy = 0;
+    for (let i = cut - block; i < cut + block; i++) energy += samples[i] * samples[i];
+    if (energy < quietest) {
+      quietest = energy;
+      end = cut;
+    }
+  }
+  return end;
+}
+
 self.onmessage = async ({ data }) => {
   const { cacheName, model, revision, runtime, samples, language } = data;
   let phase = 'runtime';
@@ -40,9 +60,10 @@ self.onmessage = async ({ data }) => {
     });
     phase = 'inference';
     const segments = [];
-    const step = 16000 * 120;
-    for (let from = 0; from < samples.length; from += step) {
-      const part = samples.subarray(from, Math.min(from + step, samples.length));
+    for (let from = 0; from < samples.length;) {
+      const until = language ? Math.min(from + rate * 120, samples.length)
+        : automaticWindowEnd(samples, from);
+      const part = samples.subarray(from, until);
       self.postMessage({ progress: Math.round((from / samples.length) * 100) });
       const result = await recognizer(part, {
         ...(language ? { language } : {}),
@@ -56,7 +77,7 @@ self.onmessage = async ({ data }) => {
       for (const chunk of chunks) {
         const text = chunk.text.trim();
         if (!text) continue;
-        const duration = part.length / 16000;
+        const duration = part.length / rate;
         const start = Math.min(duration, Math.max(0, chunk.timestamp?.[0] ?? 0));
         const end = Math.min(duration, Math.max(start, chunk.timestamp?.[1] ?? duration));
         if (start >= end) continue;
@@ -66,6 +87,7 @@ self.onmessage = async ({ data }) => {
           end_ms: Math.round(from / 16 + end * 1000),
         });
       }
+      from = until;
     }
     self.postMessage({ segments });
   } catch {
