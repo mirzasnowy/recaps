@@ -109,6 +109,7 @@ self.onmessage = async ({ data }) => {
     });
     phase = 'inference';
     const segments = [];
+    let retriesLeft = 3;
     for (let from = 0; from < samples.length;) {
       const until = fixedLanguage ? Math.min(from + rate * 120, samples.length)
         : automaticWindowEnd(samples, from);
@@ -119,7 +120,7 @@ self.onmessage = async ({ data }) => {
       if (!part.some((sample) => Math.abs(sample) > 0.001)) continue;
       const selected = fixedLanguage ||
         await detectLanguage(recognizer, part, LogitsProcessorList, shortlist);
-      const result = await recognizer(part, {
+      const options = {
         language: selected,
         task: 'transcribe',
         // Limit repeated hallucinations on short clips and silence.
@@ -128,21 +129,33 @@ self.onmessage = async ({ data }) => {
         chunk_length_s: 25,
         stride_length_s: 4,
         return_timestamps: true,
-      });
-      const chunks = (result.chunks ?? []).filter((chunk) => chunk.text?.trim());
-      if (!chunks.length && result.text?.trim()) chunks.push({ text: result.text, timestamp: [0, null] });
-      for (const chunk of chunks) {
-        const text = chunk.text.trim();
-        if (!text) continue;
-        const duration = part.length / rate;
+      };
+      const result = await recognizer(part, options);
+      const duration = part.length / rate;
+      const entries = [];
+      for (const chunk of result.chunks ?? []) {
+        const text = chunk.text?.trim();
         const start = Math.min(duration, Math.max(0, chunk.timestamp?.[0] ?? 0));
         const end = Math.min(duration, Math.max(start, chunk.timestamp?.[1] ?? duration));
-        if (start >= end) continue;
-        segments.push({
-          text,
-          start_ms: Math.round(startSample / 16 + start * 1000),
-          end_ms: Math.round(startSample / 16 + end * 1000),
-        });
+        if (text && Number.isFinite(start) && Number.isFinite(end) && start < end) {
+          entries.push({ text, start, end });
+        }
+      }
+      if (!entries.length) {
+        let text = result.text?.trim();
+        if (!text && retriesLeft > 0 && duration <= 30) {
+          retriesLeft--;
+          const retry = await recognizer(part, { ...options, return_timestamps: false });
+          text = retry.text?.trim();
+        }
+        // The decoder can produce text with no usable timestamps. Keep the real
+        // bounds of the source window in that case.
+        if (text) entries.push({ text, start: 0, end: duration });
+      }
+      for (const { text, start, end } of entries) {
+        const startMs = Math.round(startSample / 16 + start * 1000);
+        const endMs = Math.round(startSample / 16 + end * 1000);
+        if (endMs > startMs) segments.push({ text, start_ms: startMs, end_ms: endMs });
       }
     }
     self.postMessage({ segments });

@@ -6,7 +6,7 @@ const runtime = '/whisper-core/3.8.1/';
 const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
 const cacheName = 'whisper-local-v1-' + revision;
 const files = [
-  '/whisper-worker.mjs?v=6',
+  '/whisper-worker.mjs?v=7',
   ...['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(
     (name) => runtime + name,
   ),
@@ -136,14 +136,25 @@ export async function recognizeHere(
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       job.onmessage = ({ data }) => {
         watchdog();
+        if (data.error === 'inference') {
+          return reject(new Error(
+            'Whisper gagal mengenali audio. Pilih bahasa yang sesuai, coba klip yang lebih pendek, atau tambahkan teks manual. Rekaman masih tersimpan.',
+          ));
+        }
         if (data.error) return failed();
         if (data.progress != null)
           return status('Membuat transkrip di perangkat…' + (data.progress ? ' ' + data.progress + '%' : ''));
-        if (!data.segments?.length)
+        const segments: PrivateSegment[] = Array.isArray(data.segments)
+          ? data.segments.filter((segment: PrivateSegment) =>
+            typeof segment?.text === 'string' && !!segment.text.trim() &&
+            Number.isFinite(segment.start_ms) && Number.isFinite(segment.end_ms) &&
+            segment.start_ms >= 0 && segment.end_ms > segment.start_ms)
+          : [];
+        if (!segments.length)
           return reject(new Error(
             'Whisper tidak menemukan ucapan. Putar rekaman untuk memeriksa suara, lalu coba Deteksi otomatis atau file lain. Rekaman masih tersimpan.',
           ));
-        resolve(data.segments);
+        resolve(segments);
       };
       job.postMessage(
         { samples, language, model, revision, runtime: new URL(runtime, location.origin).href, cacheName },

@@ -16,6 +16,7 @@ import { RoomIllustration } from '@/components/RoomIllustration';
 import { privateStore } from '@/lib/private';
 import './dashboard.css';
 import { currentUser, apiFetch } from '@/lib/api';
+import { useAiSettings } from '@/lib/account-ai';
 import { isUnauthorized, messageForError } from '@/lib/errors';
 import { formatDate, formatDuration, statusLabel } from '@/lib/format';
 import type { Meeting, Usage } from '@/lib/types';
@@ -34,6 +35,9 @@ import { InstallPrompt } from '@/components/pwa';
 
 export default function DashboardPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
+  const ai = useAiSettings(me.isError ? undefined : me.data?.id);
+  const model = ai.data?.connection;
+  const provider = ai.data?.providers?.find((item) => item.id === model?.provider)?.label;
   const [scope, setScope] = React.useState<'private' | 'cloud'>();
   const [accountCheckTimedOut, setAccountCheckTimedOut] = React.useState(false);
   React.useEffect(() => {
@@ -112,6 +116,9 @@ export default function DashboardPage() {
             </div>
           ) : <Link className="text-action" href="/login?next=/app">Masuk untuk simpan di cloud <ArrowUpRight size={16}/></Link>}
         </div>
+        {provider && model?.connected && (
+          <p className="hint">AI (BYOK) · {provider} · {model.model}</p>
+        )}
       </header>
       {me.isError && !isUnauthorized(me.error) && <Alert kind="info">Cloud sedang tidak terhubung. Kamu tetap bisa bekerja di perangkat ini. <button className="text-action" onClick={()=>me.refetch()}>Coba sambungkan lagi</button></Alert>}
       <div className="meeting-actions">

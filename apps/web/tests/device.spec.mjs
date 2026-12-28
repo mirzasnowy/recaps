@@ -103,6 +103,18 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   await expect(page.locator('#ai input[type=password]')).toHaveValue('');
 });
 
+test('a guest sees the local transcribe action as soon as an audio file is saved', async ({ page }) => {
+  await page.route('**/api/v1/**', (route) => route.abort());
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/app/private?start=file');
+  await page.locator('#private-file').setInputFiles({
+    name: 'sample.wav', mimeType: 'audio/wav', buffer: Buffer.from('WAV fixture'),
+  });
+  await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Bahasa rekaman' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Siapkan Whisper dan transkripsi' })).toBeEnabled();
+});
+
 test('a phone exposes local transcription and no second provider key', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/api/v1/**', (route) => route.fulfill({ status: 401, json: {} }));
@@ -183,6 +195,20 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
       await expect(transcript).toContainText(/proposal|friday|budget|million|server|twenty/i);
       await expect(transcript).toContainText(/budi|laporan|jumat|desember/i);
     }
+    const silence = Buffer.alloc(44 + 32000);
+    silence.write('RIFF', 0); silence.writeUInt32LE(silence.length - 8, 4);
+    silence.write('WAVEfmt ', 8); silence.writeUInt32LE(16, 16);
+    silence.writeUInt16LE(1, 20); silence.writeUInt16LE(1, 22);
+    silence.writeUInt32LE(16000, 24); silence.writeUInt32LE(32000, 28);
+    silence.writeUInt16LE(2, 32); silence.writeUInt16LE(16, 34);
+    silence.write('data', 36); silence.writeUInt32LE(32000, 40);
+    await page.locator('#private-file').setInputFiles({
+      name: 'silence.wav', mimeType: 'audio/wav', buffer: silence,
+    });
+    await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
+    await run.click();
+    await expect(page.getByText(/Tidak ada suara yang terbaca/)).toBeVisible();
+    await expect(page.getByText(/Transkrip tersimpan di perangkat ini/)).toHaveCount(0);
     // Use the same fixture as a browser microphone, then process the completed WebM offline.
     await page.getByRole('button', { name: 'Rekam', exact: true }).click();
     await page.locator('#private-title').fill('Rekam offline');
