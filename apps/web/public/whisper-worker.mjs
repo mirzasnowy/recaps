@@ -1,5 +1,42 @@
 // One job per worker. The caller terminates it after use to release the WASM heap.
 
+async function detectLanguage(recognizer, samples, LogitsProcessorList) {
+  // Transformers.js 3.8.1 chooses English when language is omitted. Score the
+  // pinned Whisper model's language tokens after only its start token instead.
+  const model = recognizer.model;
+  const config = model.generation_config;
+  const candidates = Object.entries(config.lang_to_id);
+  const { input_features } = await recognizer.processor(samples);
+  const processors = new LogitsProcessorList();
+  let detected;
+  processors.push((_, logits) => {
+    let best = -Infinity;
+    let selected;
+    for (const [label, id] of candidates) {
+      if (logits.data[id] > best) {
+        best = logits.data[id];
+        detected = label.slice(2, -2);
+        selected = id;
+      }
+    }
+    if (selected === undefined) throw new Error('Language scores unavailable');
+    logits.data.fill(-Infinity);
+    logits.data[selected] = 0;
+    return logits;
+  });
+  await model.generate({
+    inputs: input_features,
+    decoder_input_ids: [config.decoder_start_token_id],
+    logits_processor: processors,
+    max_new_tokens: 1,
+    do_sample: false,
+    return_timestamps: false,
+  });
+  if (!detected) throw new Error('Language detection unavailable');
+  return detected;
+}
+
+
 const rate = 16000;
 
 // Automatic language detection runs independently after each nearby pause.
@@ -31,7 +68,7 @@ self.onmessage = async ({ data }) => {
     };
     const moduleUrl = async (file) =>
       URL.createObjectURL(new Blob([await read(file)], { type: 'text/javascript' }));
-    const { env, pipeline } = await import(await moduleUrl('transformers.min.js'));
+    const { env, pipeline, LogitsProcessorList } = await import(await moduleUrl('transformers.min.js'));
     env.allowRemoteModels = false;
     env.allowLocalModels = true;
     env.localModelPath = 'https://huggingface.co/';
@@ -63,10 +100,14 @@ self.onmessage = async ({ data }) => {
     for (let from = 0; from < samples.length;) {
       const until = language ? Math.min(from + rate * 120, samples.length)
         : automaticWindowEnd(samples, from);
+      const startSample = from;
       const part = samples.subarray(from, until);
-      self.postMessage({ progress: Math.round((from / samples.length) * 100) });
+      from = until;
+      self.postMessage({ progress: Math.round((startSample / samples.length) * 100) });
+      if (!part.some((sample) => Math.abs(sample) > 0.001)) continue;
+      const selected = language || await detectLanguage(recognizer, part, LogitsProcessorList);
       const result = await recognizer(part, {
-        ...(language ? { language } : {}),
+        language: selected,
         task: 'transcribe',
         chunk_length_s: 25,
         stride_length_s: 4,
@@ -83,11 +124,10 @@ self.onmessage = async ({ data }) => {
         if (start >= end) continue;
         segments.push({
           text,
-          start_ms: Math.round(from / 16 + start * 1000),
-          end_ms: Math.round(from / 16 + end * 1000),
+          start_ms: Math.round(startSample / 16 + start * 1000),
+          end_ms: Math.round(startSample / 16 + end * 1000),
         });
       }
-      from = until;
     }
     self.postMessage({ segments });
   } catch {
