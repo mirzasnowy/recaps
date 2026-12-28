@@ -123,7 +123,7 @@ export function useTextConnection(user?: string | null) {
   const cloud = useAiSettings(user);
   const browser = useBrowserAi(user);
   const connection = cloud.data?.connection;
-  const selection = connection ?? (cloud.isError || cloud.isPending ? browser.data : null);
+  const selection = connection ?? browser.data;
   const label = cloud.data?.providers?.find((provider) => provider.id === selection?.provider)?.label
     ?? (selection ? providers[selection.provider as Provider]?.[0] ?? selection.provider : undefined);
   return { cloud, browser, connection, selection, label };
