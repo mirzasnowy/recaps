@@ -354,13 +354,6 @@ export default function KbPage() {
         </div>
       </div>
       <ConfirmDialog
-        open={!!toDelete}
-        title="Hapus dokumen ini?"
-        body={
-          <>
-            <p>“{toDelete?.filename}” dan indeksnya akan dihapus permanen.</p>
-            {error && <Alert kind="error">{error}</Alert>}
-      <ConfirmDialog
         open={!!duplicate} title="Isi referensi sudah ada"
         body="Referensi dengan isi yang sama sudah ada di akunmu. Simpan salinan lagi?"
         confirmLabel="Simpan salinan" onCancel={() => setDuplicate(null)}
@@ -373,6 +366,13 @@ export default function KbPage() {
           });
         }}
       />
+      <ConfirmDialog
+        open={!!toDelete}
+        title="Hapus dokumen ini?"
+        body={
+          <>
+            <p>“{toDelete?.filename}” dan indeksnya akan dihapus permanen.</p>
+            {error && <Alert kind="error">{error}</Alert>}
           </>
         }
         confirmLabel="Hapus permanen"
