@@ -37,7 +37,9 @@ def probe(address, host=HOST):
             return {"dns"}
     except OSError:
         return {"dns"}
-    return _probe_https(address, 443, host, ssl.create_default_context())
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return _probe_https(address, 443, host, context)
 
 
 def probe_origin(address, primary_host):
@@ -56,6 +58,7 @@ def probe_private(port: int, host: str, ca_file: Path) -> set[str]:
     if not 1024 <= port <= 65535 or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.test", host):
         raise ValueError("Use a non-privileged forwarding port and a .test hostname")
     context = ssl.create_default_context(cafile=str(ca_file))
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     return _probe_https("127.0.0.1", port, host, context)
 
 
