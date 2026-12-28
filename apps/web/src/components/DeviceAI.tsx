@@ -16,6 +16,7 @@ import {
 import { btnSecondary, inputCls } from './ui';
 import './device-tools.css';
 import AccountAI from './AccountAI';
+import { useAiSettings, useBrowserAi } from '@/lib/account-ai';
 
 function useProfiles(account?: string | null) {
   const previousAccount = React.useRef(account);
@@ -256,6 +257,11 @@ function ProfileEditor({
 }
 export function DeviceAI({ ai, signedIn }: { ai: ReturnType<typeof useDeviceAI>; signedIn: boolean }) {
   const [active, setActive] = React.useState<Task>('audio');
+  const accountSettings = useAiSettings(ai.account);
+  const browserAI = useBrowserAi(ai.account);
+  const selected = accountSettings.data?.connection || browserAI.data;
+  const label = accountSettings.data?.providers.find((item) => item.id === selected?.provider)?.label ||
+    (selected ? providers[selected.provider as Provider]?.[0] : undefined);
   React.useEffect(() => {
     function sync() {
       setActive(location.hash === '#llm' ? 'text' : 'audio');
@@ -279,7 +285,9 @@ export function DeviceAI({ ai, signedIn }: { ai: ReturnType<typeof useDeviceAI>;
               <small>
                 {ai.profiles[task].provider === 'local' && task === 'audio'
                   ? 'Teks manual'
-                  : providers[ai.profiles[task].provider][0]}
+                  : task === 'text' && ai.account
+                    ? label || 'Belum terhubung'
+                    : providers[ai.profiles[task].provider][0]}
               </small>
             </span>
           </button>

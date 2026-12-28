@@ -17,7 +17,7 @@ from app.deps import (
 )
 from app.errors import rate_limited
 from app.models import User
-from app.routers.account_llm import browser_key
+from app.routers.account_llm import browser_key, browser_model
 from app.schemas import AskIn, FeedbackIn
 from app.services import quota
 from app.services.http_streams import LimitedStream, stream_slot
@@ -62,7 +62,8 @@ def ask_meeting(
     _check_ask_quota(db, user, request)
     use_kb = payload.use_kb and meeting.use_kb
     return _sse_response(
-        ask_stream(db, user, meeting, payload.question, use_kb, payload.mode, browser_key(request))
+        ask_stream(db, user, meeting, payload.question, use_kb, payload.mode,
+                   browser_key(request), browser_model(request))
     )
 
 
@@ -75,7 +76,8 @@ def ask_kb(
 ):
     _check_ask_quota(db, user, request)
     return _sse_response(
-        ask_stream(db, user, None, payload.question, True, "post", browser_key(request))
+        ask_stream(db, user, None, payload.question, True, "post",
+                   browser_key(request), browser_model(request))
     )
 
 

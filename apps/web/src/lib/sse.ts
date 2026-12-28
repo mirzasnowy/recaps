@@ -1,5 +1,6 @@
 import { ApiError } from './errors';
 import { apiUrl } from './api';
+import type { AiRequest } from './account-ai';
 
 /**
  * Membaca aliran SSE dari POST (EventSource hanya mendukung GET).
@@ -11,7 +12,7 @@ export async function streamPost(
   body: unknown,
   onEvent: (event: string, data: Record<string, unknown>) => void,
   signal?: AbortSignal,
-  aiKey?: string,
+  { aiKey, aiModel }: AiRequest = {},
 ): Promise<void> {
   let res: Response;
   try {
@@ -22,6 +23,7 @@ export async function streamPost(
       headers: {
         'Content-Type': 'application/json', Accept: 'text/event-stream',
         ...(aiKey && { 'X-Recaps-AI-Key': aiKey }),
+        ...(aiModel && { 'X-Recaps-AI-Model': aiModel }),
       },
       redirect: aiKey ? 'error' : 'follow',
       body: JSON.stringify(body),

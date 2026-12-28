@@ -13,7 +13,7 @@ from pathlib import Path
 from app.config import get_settings
 from app.db import SessionLocal
 from app.jobs.common import get_meeting_or_none, replace_segments_and_chunks, save_summary
-from app.models import Meeting, User
+from app.models import GroqCredential, Meeting, User
 from app.observability import asr_rtf, get_logger
 from app.plans import plan_for
 from app.services import quota, storage
@@ -204,10 +204,11 @@ def process_meeting(meeting_id: str) -> None:
 
         with SessionLocal() as db:
             groq = for_account(db, meeting.user_id)
+            connection = db.get(GroqCredential, meeting.user_id)
         # Browser keys never enter the background queue. The meeting can display
         # its transcript immediately and ask for the user's browser key for AI.
         try:
-            summary = (None if groq and groq.row.storage == "browser"
+            summary = (None if connection and connection.storage == "browser"
                        else summarize_segments(segments, groq))
             ai_error = None
         except AccountLlmUnavailable:

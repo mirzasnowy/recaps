@@ -12,11 +12,11 @@ from app.db import get_db
 from app.deps import get_current_user, iso
 from app.errors import ApiError, not_found
 from app.models import CloudNote, User, utcnow
-from app.routers.account_llm import browser_key
+from app.routers.account_llm import request_connection
 from app.routers.ask import _check_ask_quota
 from app.services import quota, storage
 from app.services.llm import get_llm_client, llm_model_name
-from app.services.llm.account import AccountLlmUnavailable, for_account
+from app.services.llm.account import AccountLlmUnavailable
 from app.services.llm.base import LlmUnavailable
 
 router = APIRouter(prefix="/api/v1/device", tags=["device"])
@@ -170,7 +170,7 @@ def assist(payload: TextRequest, request: Request, user: User = Depends(get_curr
            db: Session = Depends(get_db)):
     """Process a device excerpt without adding a transcript to account history."""
     model = llm_model_name("qa" if payload.question else "summary")
-    provider = for_account(db, user.id, browser_key(request))
+    provider = request_connection(db, user, request)
     if model == "extractive-fallback" and not provider:
         raise ApiError(503, "ai_offline", "AI Recaps belum aktif. Pilih lokal atau kunci sendiri.")
     _check_ask_quota(db, user, request)

@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.jobs.common import get_meeting_or_none, rebuild_chunks_from_segments, save_summary
-from app.models import Summary, TranscriptSegment
+from app.models import GroqCredential, Summary, TranscriptSegment
 from app.observability import get_logger
 from app.services.llm.account import AccountLlmUnavailable, for_account
 from app.services.summary import summarize_segments
@@ -30,10 +30,11 @@ def finalize_live_meeting(meeting_id: str) -> None:
                 .order_by(TranscriptSegment.idx)
             ).scalars().all()
             groq = for_account(db, meeting.user_id)
+            connection = db.get(GroqCredential, meeting.user_id)
         # Browser keys never enter the background queue. The meeting can display
         # its transcript immediately and ask for the user's browser key for AI.
         try:
-            summary = (None if groq and groq.row.storage == "browser"
+            summary = (None if connection and connection.storage == "browser"
                        else summarize_segments(segments, groq))
             ai_error = None
         except AccountLlmUnavailable:

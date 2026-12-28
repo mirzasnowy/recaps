@@ -8,7 +8,7 @@ import { Markdown, citationLabel } from '@/lib/markdown';
 import type { Citation } from '@/lib/types';
 import { Alert, Toggle } from './ui';
 import { useDeviceAI } from './DeviceAI';
-import { accountAiKey, useAiSettings } from '@/lib/account-ai';
+import { accountAiRequest, useAiSettings } from '@/lib/account-ai';
 import { ArrowUp, Square, ThumbsUp, ThumbsDown, BookOpen } from 'lucide-react';
 import { Exchange, Evidence } from './MeetingSurface';
 import { Mark } from './chrome';
@@ -25,6 +25,8 @@ interface QaEntry {
   feedback?: 1 | -1;
   streaming: boolean;
   error?: string;
+  model?: string;
+  source?: string;
 }
 
 export default function AskBox({
@@ -87,7 +89,10 @@ export default function AskBox({
           } else if (event === 'citations' && Array.isArray(data.items)) {
             patch((en) => ({ ...en, citations: data.items as Citation[] }));
           } else if (event === 'done') {
-            patch((en) => ({ ...en, qaId: data.qa_id as number, streaming: false }));
+            patch((en) => ({ ...en, qaId: data.qa_id as number, streaming: false,
+              model: typeof data.model === 'string' ? data.model : undefined,
+              source: typeof data.source === 'string' ? data.source : undefined,
+            }));
           } else if (event === 'error') {
             patch((en) => ({
               ...en,
@@ -97,7 +102,7 @@ export default function AskBox({
           }
         },
         ctrl.signal,
-        await accountAiKey(account, ai.data?.connection),
+        await accountAiRequest(account, ai.data?.connection),
       );
       patch((en) => ({ ...en, streaming: false }));
     } catch (err) {
@@ -230,6 +235,10 @@ export default function AskBox({
                   Mencari jawaban…
                 </p>
               ) : null}
+              {en.model === 'extractive-fallback' && (
+                <p className="hint">Jawaban ekstraktif dari sumber. Model bahasa tidak digunakan.</p>
+              )}
+              {en.source && en.model && <p className="hint">Model {en.model} · kunci {en.source}</p>}
               {en.error && <Alert kind="error">{en.error}</Alert>}
               {en.citations.length > 0 && (
                 <div className="suggestions">

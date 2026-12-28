@@ -143,16 +143,13 @@ def encrypt_key(user_id: uuid.UUID, key: str) -> bytes:
 class AccountLlm:
     row: GroqCredential
     browser_key: str = field(repr=False, default="")
+    source: str | None = field(init=False, default=None)
 
     @property
     def model_id(self) -> str:
         return f"{self.row.provider}/{self.row.model}"
 
-    def _key(self):
-        if self.row.storage == "browser":
-            if not self.browser_key or self.browser_key[-4:] != self.row.last_four:
-                raise AccountLlmUnavailable("Buka koneksi AI di browser yang menyimpan kuncinya.")
-            return self.browser_key
+    def _server_key(self):
         try:
             data = credential_cipher().decrypt(self.row.ciphertext)
             if not data.startswith(self.row.user_id.bytes):
@@ -161,12 +158,38 @@ class AccountLlm:
         except (InvalidToken, UnicodeError) as exc:
             raise AccountLlmUnavailable("Kunci tidak dapat dibuka. Simpan ulang.") from exc
 
-    def complete(self, messages, *, max_tokens, temperature=0.2) -> LlmResult:
+    def _key(self) -> str:
+        if self.row.ciphertext and self.source != "browser":
+            try:
+                return self._server_key()
+            except AccountLlmUnavailable:
+                if not self.browser_key:
+                    raise
+        if self.browser_key:
+            return self.browser_key
+        raise AccountLlmUnavailable("Buka Recaps di browser yang menyimpan kunci koneksi AI.")
+
+    def complete(self, messages, *, max_tokens, temperature=0.2, timeout=35) -> LlmResult:
+        if self.row.ciphertext and self.source != "browser":
+            try:
+                result = self._complete(self._server_key(), messages, max_tokens, temperature,
+                                        min(timeout, 8) if self.browser_key else timeout)
+                self.source = "server"
+                return result
+            except AccountLlmUnavailable:
+                if not self.browser_key:
+                    raise
+        if not self.browser_key:
+            raise AccountLlmUnavailable("Buka Recaps di browser yang menyimpan kunci koneksi AI.")
+        result = self._complete(self.browser_key, messages, max_tokens, temperature, timeout)
+        self.source = "browser"
+        return result
+
+    def _complete(self, key, messages, max_tokens, temperature, timeout) -> LlmResult:
         provider = providers().get(self.row.provider)
         if not provider:
             raise AccountLlmUnavailable("Penyedia ini belum dikonfigurasi di Recaps.")
         label, base, _ = provider
-        key = self._key()
         token_field = ("max_completion_tokens" if self.row.provider in {"groq", "openai"}
                        else "max_tokens")
         options = {"model": self.row.model, "messages": messages, token_field: max_tokens}
@@ -175,7 +198,8 @@ class AccountLlm:
         if self.row.provider == "groq" and self.row.model.startswith("openai/gpt-oss-"):
             options["reasoning_effort"] = "low"
         try:
-            with httpx.Client(timeout=httpx.Timeout(45, connect=5), trust_env=False) as client:
+            limits = httpx.Timeout(timeout, connect=min(5, timeout))
+            with httpx.Client(timeout=limits, trust_env=False) as client:
                 response = client.post(
                     base + "/chat/completions",
                     headers={"Authorization": f"Bearer {key}"},
@@ -208,9 +232,24 @@ class AccountLlm:
             raise AccountLlmUnavailable(f"Format jawaban {label} tidak sesuai.") from exc
 
 
-def for_account(db: Session, user_id: uuid.UUID, browser_key: str = "") -> AccountLlm | None:
+def for_account(
+    db: Session, user_id: uuid.UUID, browser_key: str = "",
+    browser_model: tuple[str, str] | None = None,
+) -> AccountLlm | None:
     row = db.get(GroqCredential, user_id)
-    return AccountLlm(row, browser_key) if row else None
+    if row:
+        if browser_model and browser_model != (row.provider, row.model):
+            browser_key = ""
+        if browser_key and browser_key[-4:] != row.last_four:
+            browser_key = ""
+        return AccountLlm(row, browser_key) if row.ciphertext or browser_key else None
+    if browser_key and browser_model:
+        provider, model = browser_model
+        transient = GroqCredential(user_id=user_id, provider=provider, model=model,
+                                   storage="browser", last_four=browser_key[-4:],
+                                   ciphertext=b"", verified=False)
+        return AccountLlm(transient, browser_key)
+    return None
 
 
 def is_account_model(model: str) -> bool:

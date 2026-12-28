@@ -22,13 +22,25 @@ def expired(user: User) -> bool:
     )
 
 
-def remaining_seats(db: Session) -> int:
-    cutoff = datetime.now(UTC) - RESERVATION_TTL
+def remaining_seats(db: Session, *, now: datetime | None = None) -> int:
+    cutoff = (now or datetime.now(UTC)) - RESERVATION_TTL
     occupied = db.scalar(select(func.count()).select_from(User).where(
         User.is_internal.is_(False),
         or_(User.email_verified_at.is_not(None), User.created_at > cutoff),
     ))
     return max(0, BETA_SEATS - occupied)
+
+
+def next_seat_release_ms(db: Session, now: datetime) -> int | None:
+    first = db.scalar(select(func.min(User.created_at)).where(
+        User.is_internal.is_(False), User.email_verified_at.is_(None),
+        User.created_at > now - RESERVATION_TTL,
+    ))
+    if first is None:
+        return None
+    if first.tzinfo is None:
+        first = first.replace(tzinfo=UTC)
+    return max(0, int((first + RESERVATION_TTL - now).total_seconds() * 1000))
 
 
 def lock_registration(db: Session) -> None:

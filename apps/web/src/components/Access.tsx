@@ -16,6 +16,7 @@ interface Options {
   registration_open: boolean;
   registration_limit: number;
   registration_remaining: number | null;
+  registration_release_ms?: number | null;
   google: boolean;
   mail: boolean;
   billing: boolean;
@@ -31,7 +32,13 @@ export function useOptions(refreshSeats = false) {
     queryFn: () => apiFetch<Options>('/auth/options'),
     retry: false,
     staleTime: refreshSeats ? 0 : 300000,
-    refetchInterval: refreshSeats ? 15000 : false,
+    refetchInterval: (query) => {
+      if (!refreshSeats) return false;
+      const release = query.state.data?.registration_release_ms;
+      return release == null ? 15000 : Math.max(250, Math.min(15000, release + 75));
+    },
+    refetchOnWindowFocus: refreshSeats,
+    refetchOnReconnect: refreshSeats,
   });
 }
 

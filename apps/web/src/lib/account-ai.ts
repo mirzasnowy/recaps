@@ -12,8 +12,15 @@ export type Connection = {
 export type AiSettings = {
   connection: Connection | null;
   providers: { id: string; label: string; default_model: string }[];
+  source?: "browser" | "server";
 };
-type EncryptedKey = { cipher: ArrayBuffer; iv: Uint8Array<ArrayBuffer>; key: CryptoKey };
+type EncryptedKey = {
+  cipher: ArrayBuffer;
+  iv: Uint8Array<ArrayBuffer>;
+  key: CryptoKey;
+  connection?: Pick<Connection, 'provider' | 'model' | 'last_four'>;
+};
+export type AiRequest = { aiKey?: string; aiModel?: string };
 
 async function openVault(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -50,29 +57,54 @@ export async function setEncryptedKey(user: string, value?: EncryptedKey) {
   else await vault('readwrite', (store) => store.delete(user));
 }
 
-export async function encryptBrowserKey(user: string, value: string): Promise<EncryptedKey> {
+export async function encryptBrowserKey(user: string, value: string,
+  connection?: EncryptedKey['connection']): Promise<EncryptedKey> {
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = new TextEncoder();
   const cipher = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: data.encode(user) }, key, data.encode(value),
   );
-  return { key, iv, cipher };
+  return { key, iv, cipher, connection };
 }
 
-export async function getBrowserKey(user?: string | null): Promise<string | undefined> {
-  if (!user) return;
-  const record = await getEncryptedKey(user);
-  if (!record) return;
+async function decryptBrowserKey(user: string, record: EncryptedKey): Promise<string> {
   const decrypted = await crypto.subtle.decrypt({
     name: 'AES-GCM', iv: record.iv, additionalData: new TextEncoder().encode(user),
   }, record.key, record.cipher);
   return new TextDecoder().decode(decrypted);
 }
 
-export async function accountAiKey(user?: string | null, connection?: Connection | null) {
-  if (connection?.storage !== 'browser') return undefined;
-  return getBrowserKey(user);
+export async function getBrowserKey(user?: string | null): Promise<string | undefined> {
+  if (!user) return;
+  const record = await getEncryptedKey(user);
+  if (record) return decryptBrowserKey(user, record);
+}
+
+export async function accountAiRequest(
+  user?: string | null, connection?: Connection | null,
+): Promise<AiRequest> {
+  if (!user) return {};
+  try {
+    const record = await getEncryptedKey(user);
+    const selection = record?.connection || connection;
+    if (!record || !selection) return {};
+    if (connection && (selection.provider !== connection.provider ||
+      selection.model !== connection.model || selection.last_four !== connection.last_four)) return {};
+    return { aiKey: await decryptBrowserKey(user, record),
+      aiModel: selection.provider + '/' + selection.model };
+  } catch {
+    return {};
+  }
+}
+
+export function useBrowserAi(user?: string | null) {
+  return useQuery({
+    queryKey: ['browser-ai', user],
+    queryFn: async () => user ? (await getEncryptedKey(user))?.connection || null : null,
+    enabled: !!user,
+    retry: false,
+  });
 }
 
 export function useAiSettings(user?: string | null) {

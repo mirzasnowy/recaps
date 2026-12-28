@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import get_db
 from app.deps import (
+    authenticate,
     client_ip,
     email_verification_required,
     get_current_user,
@@ -38,6 +39,7 @@ from app.services.registration import (
     RESERVATION_TTL,
     expired,
     lock_registration,
+    next_seat_release_ms,
     remaining_seats,
     require_seat,
 )
@@ -91,6 +93,10 @@ def _waiting_status(db: Session, request: Request) -> str:
 @router.get("/verification-status")
 def verification_status(request: Request, response: Response, db: Session = Depends(get_db)):
     status = _waiting_status(db, request)
+    if status in {"unknown", "expired"}:
+        signed_in = authenticate(db, request)
+        if signed_in and signed_in.email_verified_at is not None:
+            status = "verified"
     if status == "verified":
         response.delete_cookie(WAITING_MARKER, secure=not get_settings().is_dev, samesite="lax")
     return {"status": status}
@@ -388,12 +394,15 @@ def _google_configured() -> bool:
 @router.get("/options")
 def auth_options(request: Request, db: Session = Depends(get_db)):
     settings = get_settings()
-    remaining = remaining_seats(db) if settings.registration_open else None
+    now = datetime.now(UTC)
+    remaining = remaining_seats(db, now=now) if settings.registration_open else None
+    release_ms = next_seat_release_ms(db, now) if settings.registration_open else None
     return {
         "google": _google_configured(),
         "registration_open": settings.registration_open and remaining != 0,
         "registration_limit": BETA_SEATS,
         "registration_remaining": remaining,
+        "registration_release_ms": release_ms,
         "mail": bool(settings.smtp_host),
         "billing": settings.billing_ready,
         "billing_live": settings.billing_live,
