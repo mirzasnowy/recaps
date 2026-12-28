@@ -13,7 +13,7 @@ import { errorCodeOf, messageForError } from '@/lib/errors';
 import { formatBytes, LANGUAGES } from '@/lib/format';
 import type { Meeting, Usage } from '@/lib/types';
 import QuotaBanner from '@/components/QuotaBanner';
-import { useDeviceAI } from '@/components/DeviceAI';
+import { uploadFingerprint } from '@/lib/upload-fingerprint';
 import { Alert, btnPrimary, btnSecondary, Field, inputCls, ProgressBar, Toggle } from '@/components/ui';
 
 const ACCEPT =
@@ -41,8 +41,6 @@ function UploadForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const qc = useQueryClient();
-  const { account } = useDeviceAI();
-  const duplicateKey = account ? 'recaps-recent-upload-' + account : '';
   const usage = useQuery({ queryKey: ['usage'], queryFn: () => apiFetch<Usage>('/usage') });
   const [file, setFile] = React.useState<File | null>(null);
   const [title, setTitle] = React.useState('');
@@ -61,10 +59,6 @@ function UploadForm() {
   const quotaFull = usage.data
     ? usage.data.minutes_limit > 0 && usage.data.minutes_used >= usage.data.minutes_limit
     : false;
-
-  function identity(f: File) {
-    return JSON.stringify([f.name, f.size, f.lastModified]);
-  }
 
   function pickFile(f: File | null) {
     if (!f) return;
@@ -94,9 +88,6 @@ function UploadForm() {
       return;
     }
     setFile(f);
-    try {
-      setDuplicate(!!duplicateKey && sessionStorage.getItem(duplicateKey) === identity(f));
-    } catch { /* The repeat hint is optional when storage is disabled. */ }
     if (automatic) setTitle(fileTitle(f.name));
   }
 
@@ -174,9 +165,11 @@ function UploadForm() {
     setPhase('uploading');
     setUploadPct(0);
     try {
+      const fingerprint = await uploadFingerprint(file);
       const meeting = await apiFetch<{ id: string; status: string }>('/meetings', {
         method: 'POST',
-        body: { title: title.trim() || 'Rapat tanpa judul', source: 'upload', language, use_kb: useKb },
+        body: { title: title.trim() || 'Rapat tanpa judul', source: 'upload', language, use_kb: useKb,
+          content_fingerprint: fingerprint, allow_duplicate: confirmDuplicate },
       });
       setMeetingId(meeting.id);
       const up = await apiFetch<{ url: string; headers?: Record<string, string>; expires_in?: number }>(
@@ -195,14 +188,16 @@ function UploadForm() {
       );
       await putFileWithProgress(up.url, file, up.headers, setUploadPct);
       await apiFetch(`/meetings/${meeting.id}/complete-upload`, { method: 'POST', body: {} });
-      try {
-        if (duplicateKey) sessionStorage.setItem(duplicateKey, identity(file));
-      } catch { /* Upload still succeeded. */ }
       setPhase('processing');
       setStageText('Mentranskripsi');
     } catch (err) {
       setPhase('failed');
       const code = errorCodeOf(err);
+      if (code === 'duplicate_content') {
+        setPhase('idle');
+        setDuplicate(true);
+        return;
+      }
       setError(
         code === 'quota_exceeded'
           ? 'Kuota Recaps habis. Buka rekaman di Mode Privat atau lihat paket Plus.'
@@ -385,8 +380,7 @@ function UploadForm() {
                   <label className="agreement">
                     <input type="checkbox" checked={confirmDuplicate}
                       onChange={(event) => setConfirmDuplicate(event.target.checked)} />
-                    <span>File dengan nama, ukuran, dan waktu modifikasi yang sama baru saja
-                      diunggah di tab ini. Buat rapat baru dari file ini.</span>
+                    <span>Isi rekaman yang sama sudah ada di akunmu. Tetap buat rapat baru.</span>
                   </label>
                 )}
                 <button type="submit" className={btnPrimary}

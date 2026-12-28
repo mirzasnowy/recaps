@@ -6,7 +6,8 @@ import { Files, Upload, Trash2 } from 'lucide-react';
 import React from 'react';
 import { useMutation, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { currentUser, apiFetch, putFileWithProgress } from '@/lib/api';
-import { friendlyMessage, messageForError } from '@/lib/errors';
+import { errorCodeOf, friendlyMessage, messageForError } from '@/lib/errors';
+import { uploadFingerprint } from '@/lib/upload-fingerprint';
 import { docStatusLabel, formatBytes, formatDate } from '@/lib/format';
 import type { KbDocument } from '@/lib/types';
 import AskBox from '@/components/AskBox';
@@ -57,6 +58,9 @@ export default function KbPage() {
   const [notice, setNotice] = React.useState<string | { documentId: string } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [toDelete, setToDelete] = React.useState<KbDocument | null>(null);
+  const [duplicate, setDuplicate] = React.useState<
+    { kind: 'file'; file: File } | { kind: 'note'; title: string; text: string } | null
+  >(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   const invalidate = () => {
@@ -64,7 +68,7 @@ export default function KbPage() {
     qc.invalidateQueries({ queryKey: ['usage'] });
   };
 
-  async function uploadDoc(file: File) {
+  async function uploadDoc(file: File, allowDuplicate = false) {
     setError(null);
     setNotice(null);
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
@@ -74,13 +78,19 @@ export default function KbPage() {
       );
       return;
     }
+    if (file.size === 0 || file.size > 50_000_000) {
+      setError(file.size === 0 ? 'File dokumen kosong.' : 'File dokumen terlalu besar.');
+      return;
+    }
     setUploadPct(0);
     try {
+      const fingerprint = await uploadFingerprint(file);
       const up = await apiFetch<{ id: string; url: string; headers?: Record<string, string> }>(
         '/documents/upload-url',
         {
           method: 'POST',
-          body: { filename: file.name, content_type: types[ext], size_bytes: file.size },
+          body: { filename: file.name, content_type: types[ext], size_bytes: file.size,
+            content_fingerprint: fingerprint, allow_duplicate: allowDuplicate },
         },
       );
       await putFileWithProgress(up.url, file, up.headers, setUploadPct);
@@ -88,7 +98,8 @@ export default function KbPage() {
       setNotice({ documentId: up.id });
       invalidate();
     } catch (err) {
-      setError(messageForError(err));
+      if (errorCodeOf(err) === 'duplicate_content') setDuplicate({ kind: 'file', file });
+      else setError(messageForError(err));
     } finally {
       setUploadPct(null);
       if (fileRef.current) fileRef.current.value = '';
@@ -96,10 +107,10 @@ export default function KbPage() {
   }
 
   const noteMut = useMutation({
-    mutationFn: () =>
+    mutationFn: (draft: { title: string; text: string; allow_duplicate?: boolean }) =>
       apiFetch('/documents/note', {
         method: 'POST',
-        body: { title: noteTitle.trim(), text: noteText.trim() },
+        body: draft,
       }),
     onSuccess: () => {
       setNoteTitle('');
@@ -107,7 +118,10 @@ export default function KbPage() {
       setNotice('Catatan tersimpan dan sedang diindeks.');
       invalidate();
     },
-    onError: (err) => setError(messageForError(err)),
+    onError: (err, draft) => {
+      if (errorCodeOf(err) === 'duplicate_content') setDuplicate({ kind: 'note', ...draft });
+      else setError(messageForError(err));
+    },
   });
   const deleteMut = useMutation({
     mutationFn: (id: string) => apiFetch(`/documents/${id}`, { method: 'DELETE' }),
@@ -193,7 +207,8 @@ export default function KbPage() {
                   className="mt-3 space-y-3"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (noteTitle.trim() && noteText.trim()) noteMut.mutate();
+                    if (noteTitle.trim() && noteText.trim())
+                      noteMut.mutate({ title: noteTitle.trim(), text: noteText.trim() });
                   }}
                 >
                   <Field id="note-title" label="Judul catatan">
@@ -338,6 +353,19 @@ export default function KbPage() {
           </section>
         </div>
       </div>
+      <ConfirmDialog
+        open={!!duplicate} title="Isi referensi sudah ada"
+        body="Referensi dengan isi yang sama sudah ada di akunmu. Simpan salinan lagi?"
+        confirmLabel="Simpan salinan" onCancel={() => setDuplicate(null)}
+        onConfirm={() => {
+          const draft = duplicate;
+          setDuplicate(null);
+          if (draft?.kind === 'file') void uploadDoc(draft.file, true);
+          if (draft?.kind === 'note') noteMut.mutate({
+            title: draft.title, text: draft.text, allow_duplicate: true,
+          });
+        }}
+      />
       <ConfirmDialog
         open={!!toDelete}
         title="Hapus dokumen ini?"

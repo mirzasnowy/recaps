@@ -55,6 +55,8 @@ def create_meeting(
         raise ApiError(403, "forbidden", "Token ekstensi hanya untuk rapat live.")
     if payload.source == "upload" and payload.mode == "cloud":
         uploads.check_admission(user, request, "meeting-create")
+        if not payload.allow_duplicate:
+            uploads.warn_if_duplicate(db, user.id, Meeting, payload.content_fingerprint)
     elif payload.source == "live" and payload.mode == "cloud":
         if not get_settings().cloud_live_enabled:
             raise ApiError(503, "live_paused", "Rapat live cloud sedang dijeda.")
@@ -72,6 +74,7 @@ def create_meeting(
         use_kb=payload.use_kb,
         mode=payload.mode,
         status="created",
+        content_fingerprint=payload.content_fingerprint if payload.source == "upload" else None,
     )
     db.add(meeting)
     if token_id:
