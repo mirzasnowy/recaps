@@ -51,13 +51,15 @@ self.onmessage = async ({ data }) => {
         stride_length_s: 4,
         return_timestamps: true,
       });
-      const chunks = result.chunks?.length ? result.chunks : [{ text: result.text, timestamp: [0, null] }];
+      const chunks = (result.chunks ?? []).filter((chunk) => chunk.text?.trim());
+      if (!chunks.length && result.text?.trim()) chunks.push({ text: result.text, timestamp: [0, null] });
       for (const chunk of chunks) {
         const text = chunk.text.trim();
         if (!text) continue;
         const duration = part.length / 16000;
-        const start = Math.min(duration, Math.max(0, chunk.timestamp[0] ?? 0));
-        const end = Math.min(duration, Math.max(start, chunk.timestamp[1] ?? duration));
+        const start = Math.min(duration, Math.max(0, chunk.timestamp?.[0] ?? 0));
+        const end = Math.min(duration, Math.max(start, chunk.timestamp?.[1] ?? duration));
+        if (start >= end) continue;
         segments.push({
           text,
           start_ms: Math.round(from / 16 + start * 1000),

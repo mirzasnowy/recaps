@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, expect } from '@playwright/test';
 
 test.use({
@@ -169,6 +171,15 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.getByText(/Transkripsi dibatalkan/)).toBeVisible();
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
+    const mixed = process.env.RECAPS_BROWSER_LAB && join(dirname(process.env.RECAPS_SAMPLE_WAV), 'mixed.wav');
+    if (mixed && existsSync(mixed)) {
+      await page.locator('#private-file').setInputFiles(mixed);
+      await page.getByLabel('Bahasa rekaman').selectOption('');
+      await run.click();
+      await expect(page.getByText('Transkrip tersimpan di perangkat ini.', { exact: false })).toBeVisible({ timeout: 90000 });
+      await expect(page.getByText('Belum ada segmen', { exact: false })).toHaveCount(0);
+      await expect(page.getByText(/proposal|laporan|server/i).first()).toBeVisible();
+    }
     // Use the same fixture as a browser microphone, then process the completed WebM offline.
     await page.getByRole('button', { name: 'Rekam', exact: true }).click();
     await page.locator('#private-title').fill('Rekam offline');

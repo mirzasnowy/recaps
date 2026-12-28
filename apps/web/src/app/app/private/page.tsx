@@ -105,7 +105,7 @@ export default function PrivatePage() {
     start === 'file' ? 'file' : start === 'text' ? 'text' : 'record',
   );
   const [localProgress, setLocalProgress] = React.useState('');
-  const [language, setLanguage] = React.useState('indonesian');
+  const [language, setLanguage] = React.useState('');
   const [whisperReady, setWhisperReady] = React.useState(false);
   const job = React.useRef<AbortController | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -853,12 +853,12 @@ export default function PrivatePage() {
                             className={inputCls}
                             onChange={(e) => setLanguage(e.target.value)}
                           >
+                            <option value="">Deteksi otomatis (termasuk campuran)</option>
                             <option value="indonesian">Indonesia</option>
                             <option value="english">Inggris</option>
-                            <option value="">Deteksi otomatis</option>
                           </select>
                         </label>
-                        <button type="button" className={btnSecondary} onClick={transcribeLocally}>
+                        <button type="button" className={btnSecondary} onClick={transcribeLocally} disabled={!!localProgress}>
                           <AudioLines />
                           Transkripsi di perangkat
                         </button>
@@ -1101,6 +1101,9 @@ export default function PrivatePage() {
                       className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800"
                       aria-live="polite"
                     >
+                      {!!localAnswer.missingDecisions?.length && (
+                        <p>Belum ditemukan kutipan untuk keputusan {localAnswer.missingDecisions.join(', ')}.</p>
+                      )}
                       {localAnswer.found ? (
                         <>
                           <p className="font-medium">Dari transkrip di perangkat ini:</p>

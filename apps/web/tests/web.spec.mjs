@@ -168,6 +168,20 @@ function authResponse(route, json, status = 200) {
   });
 }
 
+test('private local answer includes both explicitly numbered decisions in one note', async ({ page }) => {
+  await page.route('**/api/v1/me', (route) => authResponse(route, { error: { code: 'not_authenticated' } }, 401));
+  await page.goto('/app/private?start=text');
+  await page.locator('#manual-segment').fill('Keputusan pertama, pendaftaran ditutup. Keputusan kedua, unggah diawasi Luna.');
+  await page.getByRole('button', { name: 'Tambah segmen' }).click();
+  await page.getByPlaceholder('Tanya apa saja tentang rapat ini…').fill('Apa keputusan pertama dan keputusan kedua dalam rapat ini? Sertakan sitasi timestamp.');
+  await page.getByRole('button', { name: 'Tanya', exact: true }).click();
+  const hits = page.locator('[aria-live="polite"] li');
+  await expect(hits).toHaveCount(2);
+  await expect(hits.nth(0)).toContainText('pendaftaran ditutup');
+  await expect(hits.nth(1)).toContainText('unggah diawasi Luna');
+  await expect(hits.getByRole('button', { name: '[0:00]', exact: true })).toHaveCount(2);
+});
+
 test('after registration the check-email page survives reload without onboarding', async ({ page }) => {
   await page.route('**/api/v1/auth/register', route => authResponse(route, { user }, 201));
   await page.goto('/register');
