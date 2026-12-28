@@ -4,7 +4,7 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 **Rilis main masih ditahan.** [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus lewat TLS privat, UI, PostgreSQL, MinIO dan readiness. [#46](https://github.com/mirzasnowy/recaps/pull/46) mengoreksi temuan ID rapat di log worker dan lulus uji lokal. [Butir 30](handover.md#uji-terpisah-keempat-detektor) lulus pada kandidat `876a7ef` di E5 privat. [Gerbang P0 rilis](release.md#p0-sebelum-publik) masih berlaku.
 
-Staging memakai `07654ea5ddb96afbd3abbe675327b58298e541ff` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [uji ulang koneksi AI](handover.md#uji-ulang-koneksi-ai). Rilis dan tag menunggu retest Luna. DKIM, SPF dan DMARC terlihat. Pemilik mengonfirmasi pasangan alarm Grafana serta dua email akun dari lab OCI. Klik tautan pada staging publik masih perlu diuji.
+Staging memakai `7ec19b37d9af509e200cef923724337b03f03f07` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [feedback verifikasi Luna](handover.md#feedback-verifikasi-luna). Rilis dan tag menunggu retest Luna. DKIM, SPF dan DMARC terlihat. Pemilik mengonfirmasi pasangan alarm Grafana serta dua email akun dari lab OCI. Klik tautan pada staging publik masih perlu diuji.
 
 **Blokir promosi ke main.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) lulus uji HTTPS dan readiness dari dua jaringan. Uji pertama dari internet menemukan blocker. Verifikasi ulang aktivasi dan reset dari inbox, hasil unggahan tanpa reload dan dua jawaban bersitasi masih terbuka. Pemantauan stabilitas, feedback operator, kapasitas yang lebih luas, notifikasi kegagalan aplikasi, dan origin non-PAYG pascatrial masih terbuka.
 

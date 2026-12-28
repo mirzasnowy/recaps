@@ -4,9 +4,21 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [uji ulang koneksi AI](#uji-ulang-koneksi-ai). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [feedback verifikasi Luna](#feedback-verifikasi-luna). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Feedback verifikasi Luna
+
+Staging memakai `7ec19b37d9af509e200cef923724337b03f03f07` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [feedback verifikasi Luna](handover.md#feedback-verifikasi-luna). Rilis dan tag menunggu retest Luna.
+
+- Temuan pada staging sebelumnya. Tautan verifikasi ditolak, akun tetap tertahan, halaman tunggu tidak menyediakan kirim ulang, dan navigasi dapat kembali ke formulir daftar. Dicatat bersama bukti dan perbaikan pada [PR #72](https://github.com/mirzasnowy/recaps/pull/72).
+- Halaman `/verify-email` tetap menjadi tujuan pada reload atau saat membuka daftar, masuk, onboarding dan ruang kerja sebelum berhasil verifikasi. Tautan lama masih diarahkan ke sana. Cookie kuitansi tidak membuka sesi akun. Jika verifikasi dilakukan dari browser lain, tombol cek status atau polling mengenali hasilnya. Halaman baru menawarkan masuk setelah backend menyatakan email terverifikasi.
+- Kirim ulang tersedia segera. Jeda antarpercobaan 30 detik. Tautan sebelumnya tetap berlaku bila SMTP gagal. Tautan baru menggunakan sisa waktu reservasi yang sama. Setelah reservasi habis, pengguna dapat meminta kursi baru dari halaman tunggu. Batas 20 dan pembersihan satu jam tetap berlaku.
+- [CI kandidat](https://github.com/mirzasnowy/recaps/pull/52/checks) mencakup inbox terisolasi, reload dan navigasi langsung, kirim ulang, penolakan tautan lama, perpanjangan melalui reservasi baru, dan verifikasi dari browser kedua. Uji publik memeriksa HTTPS, halaman tunggu, status tanpa autentikasi dan cap kursi. Luna menguji ulang link asli dari inbox, kirim ulang, dan status setelah verifikasi. Jangan merge main atau tag sebelum tes itu lulus.
+
 
 ### Uji ulang koneksi AI
+
+Riwayat kandidat sebelum perbaikan halaman verifikasi.
 
 Staging memakai `07654ea5ddb96afbd3abbe675327b58298e541ff` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [uji ulang koneksi AI](handover.md#uji-ulang-koneksi-ai). Rilis dan tag menunggu retest Luna.
 
