@@ -69,10 +69,10 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   await form.getByLabel('Alamat dasar API').fill('https://my-provider.example/v1');
   await form.getByLabel(/Kunci API/).fill('test-only-value');
   await form.getByRole('button', { name: 'Muat daftar model' }).click();
-  await expect(form.getByLabel('Model', { exact: true }).locator('option')).toHaveText([
+  await expect(form.getByRole('combobox', { name: 'Model', exact: true }).locator('option')).toHaveText([
     'Muat daftar model dari penyedia', 'test-model',
   ]);
-  await form.getByLabel('Model', { exact: true }).selectOption('test-model');
+  await form.getByRole('combobox', { name: 'Model', exact: true }).selectOption('test-model');
   await page.getByRole('link', { name: 'Kembali ke Mode Privat' }).click();
   await page.getByRole('button', { name: 'Buat ringkasan', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('my-provider.example');
@@ -198,3 +198,4 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     ).toBe(false);
   });
 }
+
