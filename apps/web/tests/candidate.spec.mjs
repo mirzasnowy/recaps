@@ -178,7 +178,19 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.reload();
     await ask('Apa kode arsip?', 'Tidak ditemukan');
   });
-  await test.step('live audio, contextual answer and finalization', async () => {
+  await test.step('microphone denial offers recovery and live captures contextual answers', async () => {
+    const blocked = await browser.newContext({ storageState: await context.storageState() });
+    const noMic = await blocked.newPage();
+    await noMic.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        throw new DOMException('Permission blocked for test', 'NotAllowedError');
+      };
+    });
+    await noMic.goto(origin + '/app/live');
+    await noMic.getByRole('checkbox').check();
+    await noMic.getByRole('button', { name: 'Mulai merekam', exact: true }).click();
+    await expect(noMic.getByText(/Izin ditolak.*Mikrofon.*Izinkan/)).toBeVisible();
+    await blocked.close();
     await page.goto('/app/live');
     await page.getByRole('checkbox').check();
     await button('Mulai merekam').click();

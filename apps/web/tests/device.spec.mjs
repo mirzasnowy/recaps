@@ -94,47 +94,19 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   await expect(page.locator('#ai input[type=password]')).toHaveValue('');
 });
 
-test('a phone can configure audio and review the destination before sending a local file', async ({
-  page,
-}) => {
+test('a phone exposes local transcription and no second provider key', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/api/v1/**', (route) => route.fulfill({ status: 401, json: {} }));
-  const calls = [];
-  await page.route('https://audio.example/v1/**', (route) => {
-    const headers = {
-      'access-control-allow-origin': '*',
-      'access-control-allow-headers': 'authorization, content-type',
-      'access-control-allow-methods': 'POST,OPTIONS',
-    };
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    calls.push(route.request());
-    return route.fulfill({ headers, json: { text: 'Hasil transkripsi rapat.' } });
-  });
-  await page.goto('/app/private?start=file');
-  await expect(page.locator('#start-file')).toBeVisible();
-  await page
-    .locator('#private-file')
-    .setInputFiles({ name: 'Catatan.wav', mimeType: 'audio/wav', buffer: Buffer.from('fixture') });
-  await page.getByRole('link', { name: 'pilih penyedia audio' }).click();
-  const nav = page.locator('.mobile-prefs select');
-  await nav.selectOption('cloud');
+  await page.goto('/app/settings?tab=ai#audio');
+  const audio = page.locator('#audio');
+  await expect(audio.locator('option')).toHaveCount(2);
+  await expect(audio.locator('input[type=password]')).toHaveCount(0);
+  await audio.locator('select').selectOption('whisper');
+  await expect(audio.getByRole('button', { name: /Unduh model/ })).toBeVisible();
+  await page.locator('.mobile-prefs select').selectOption('cloud');
   await expect(page.getByRole('link', { name: 'Masuk ke Recaps' })).toBeVisible();
-  await nav.selectOption('ai');
-  const form = page.locator('.provider-editor').first();
-  await form.locator('select').selectOption('custom');
-  await form.getByLabel('Alamat dasar API').fill('https://audio.example/v1');
-  await form.getByLabel('Model', { exact: true }).fill('test-transcription');
-  await page.getByRole('link', { name: 'Kembali ke Mode Privat' }).click();
-  const transcribe = page.getByRole('button', { name: 'Buat transkrip', exact: true });
-  await transcribe.click();
-  await expect(page.getByRole('dialog')).toContainText('audio.example');
-  await page.getByRole('button', { name: 'Batal' }).click();
-  expect(calls).toHaveLength(0);
-  await transcribe.click();
-  await page.getByRole('button', { name: 'Kirim dan proses' }).click();
-  await expect(page.getByText('Hasil transkripsi rapat.')).toBeVisible();
-  expect(calls.map((req) => req.url())).toEqual(['https://audio.example/v1/audio/transcriptions']);
 });
+
 test('missing local note offers a next step without hiding the rest of the workspace', async ({ page }) => {
   await page.route('**/api/v1/**', (route) => route.abort());
   await page.goto('/app/private?open=missing');
