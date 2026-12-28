@@ -7,7 +7,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { recognizeHere, installed } from '@/lib/browser-whisper';
+import { canUseWhisper, downloadWhisper, recognizeHere, installed } from '@/lib/browser-whisper';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
 import { accountAiRequest, useAiSettings, useBrowserAi } from '@/lib/account-ai';
@@ -106,7 +106,7 @@ export default function PrivatePage() {
   );
   const [localProgress, setLocalProgress] = React.useState('');
   const [language, setLanguage] = React.useState('');
-  const [whisperReady, setWhisperReady] = React.useState(false);
+  const [whisperReady, setWhisperReady] = React.useState<boolean | null>(null);
   const job = React.useRef<AbortController | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [localAnswer, setLocalAnswer] = React.useState<LocalAnswer | null>(null);
@@ -430,6 +430,7 @@ export default function PrivatePage() {
     setCloudAnswer('');
     setNotice('Rekaman tersimpan di browser ini.');
     if (fileRef.current) fileRef.current.value = '';
+    requestAnimationFrame(() => document.getElementById('note-heading')?.focus());
   }
 
   async function saveSegments(segments: PrivateSegment[]) {
@@ -604,12 +605,11 @@ export default function PrivatePage() {
   }
 
   React.useEffect(() => {
-    if (ai.profiles.audio.provider !== 'whisper') return;
     installed()
       .then(setWhisperReady)
       .catch(() => setWhisperReady(false));
     return () => job.current?.abort();
-  }, [ai.profiles.audio.provider]);
+  }, []);
 
   async function transcribeLocally() {
     if (!audioBlob || !current || job.current) return;
@@ -619,10 +619,24 @@ export default function PrivatePage() {
     setNotice(null);
     setLocalProgress('Memeriksa model…');
     try {
+      if (!canUseWhisper()) {
+        throw new Error('Browser ini belum mendukung Whisper lokal. Coba Chrome atau Edge terbaru, atau tempel teks. Rekaman tetap tersimpan.');
+      }
+      if (!(await installed())) {
+        try {
+          await downloadWhisper(controller.signal, (percent) => {
+            setLocalProgress('Menyiapkan model Whisper lokal… ' + percent + '%');
+          });
+        } catch {
+          controller.signal.throwIfAborted();
+          throw new Error('Whisper belum siap. Sambungkan internet, periksa ruang penyimpanan, lalu coba lagi. Rekaman tetap tersimpan.');
+        }
+        setWhisperReady(true);
+      }
       const additions = await recognizeHere(audioBlob, language, controller.signal, setLocalProgress);
       if (controller.signal.aborted) return;
       await saveSegments([...current.segments, ...additions].sort((a, b) => a.start_ms - b.start_ms));
-      setNotice('Transkrip tersimpan di perangkat ini. Periksa teksnya sebelum membuat ringkasan.');
+      setNotice('Transkrip tersimpan di perangkat ini. ' + additions.length + ' segmen baru.');
     } catch (err) {
       if (controller.signal.aborted) setNotice('Transkripsi dibatalkan. Rekaman tetap tersimpan.');
       else {
@@ -666,7 +680,10 @@ export default function PrivatePage() {
           )
         }
       />
-      {cloudBusy && <p role="status">Memproses dengan penyedia pilihanmu…</p>}
+      {accountSelection && accountProviderLabel && (
+        <p className="hint">Model teks · {accountProviderLabel} · {accountSelection.model}</p>
+      )}
+      {cloudBusy && <p role="status">Memproses dengan {accountProviderLabel || 'penyedia pilihanmu'}…</p>}
       {error && (
         <div ref={feedback}>
           <Alert kind="error">{error}</Alert>
@@ -843,44 +860,35 @@ export default function PrivatePage() {
                     preload="metadata"
                     className="w-full"
                   />
-                  {ai.profiles.audio.provider === 'whisper' ? (
-                    whisperReady ? (
-                      <div className="local-asr">
-                        <label>
-                          Bahasa rekaman
-                          <select
-                            value={language}
-                            className={inputCls}
-                            onChange={(e) => setLanguage(e.target.value)}
-                          >
-                            <option value="">Deteksi otomatis</option>
-                            <option value="id-en">Campuran Indonesia–Inggris</option>
-                            <option value="indonesian">Indonesia</option>
-                            <option value="english">Inggris</option>
-                          </select>
-                        </label>
-                        <button type="button" className={btnSecondary} onClick={transcribeLocally} disabled={!!localProgress}>
-                          <AudioLines />
-                          Transkripsi di perangkat
-                        </button>
-                        <p className="hint">
-                          Whisper bekerja tanpa internet.{' '}
-                          {localProgress || 'Teks akan ditambahkan ke catatan ini.'}
-                        </p>
-                      </div>
-                    ) : (
-                      <Link className="text-action" href={settings + '#audio'}>
-                        Unduh Whisper di Atur AI
-                      </Link>
-                    )
-                  ) : ai.profiles.audio.provider === 'local' ? (
-                    <p className="hint mt-3">
-                      Untuk memakai Whisper di perangkat atau API,{' '}
-                      <Link href={settings + '#audio'} className="underline">
-                        pilih penyedia audio
-                      </Link>
-                      .
-                    </p>
+                  {['local', 'whisper'].includes(ai.profiles.audio.provider) ? (
+                    <div className="local-asr stack">
+                      {!segments.length && (
+                        <p className="hint">Audio tersimpan. Jalankan Whisper atau tambahkan teks manual untuk membuat transkrip.</p>
+                      )}
+                      <label>
+                        Bahasa rekaman
+                        <select
+                          value={language}
+                          className={inputCls}
+                          onChange={(e) => setLanguage(e.target.value)}
+                        >
+                          <option value="">Deteksi otomatis</option>
+                          <option value="id-en">Campuran Indonesia–Inggris</option>
+                          <option value="indonesian">Indonesia</option>
+                          <option value="english">Inggris</option>
+                        </select>
+                      </label>
+                      <button type="button" className={btnPrimary} onClick={transcribeLocally}
+                        disabled={whisperReady === null || !!localProgress}>
+                        <AudioLines />
+                        {whisperReady === false ? 'Siapkan Whisper dan transkripsi' : 'Transkripsi di perangkat'}
+                      </button>
+                      <p className="hint">
+                        {whisperReady === false
+                          ? 'Butuh internet untuk mengunduh model. Audio tetap di perangkat ini.'
+                          : 'Whisper memproses audio di perangkat ini.'}
+                      </p>
+                    </div>
                   ) : (
                     <button className={btnSecondary + ' mt-3'} type="button" onClick={() => prepare('audio')}>
                       <AudioLines />
