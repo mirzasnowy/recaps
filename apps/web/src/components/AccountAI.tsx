@@ -32,6 +32,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const [catalogError, setCatalogError] = useState('');
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogReady, setCatalogReady] = useState(false);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [testing, setTesting] = useState(false);
   const [testNotice, setTestNotice] = useState('');
   const [testError, setTestError] = useState('');
@@ -69,25 +70,28 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       setCatalogError('');
       setCatalogReady(false);
       deadline = window.setTimeout(() => abort.abort(), 15000);
-      const request = usingSavedKey ? await accountAiRequest(userId) : {};
-      if (!active) return;
-      apiFetch<{ models: string[] }>(aiSettings + '/models', {
-        method: 'POST', body: { provider, ...(validKey ? { key: value } : {}) },
-        signal: abort.signal, ...request,
-      }).then(({ models: available }) => {
+      try {
+        // Catalogs are scoped to a provider and key, independent of the
+        // selected model. Older browser records contain only the encrypted key.
+        const savedKey = usingSavedKey ? await getBrowserKey(userId).catch(() => undefined) : undefined;
+        if (!active) return;
+        const { models: available } = await apiFetch<{ models: string[] }>(aiSettings + '/models', {
+          method: 'POST', body: { provider, ...(validKey ? { key: value } : {}) },
+          signal: abort.signal, aiKey: savedKey?.slice(-4) === ending ? savedKey : undefined,
+        });
         if (!active) return;
         setModels(available);
         setCatalogReady(true);
         setModel((previous) => available.includes(previous) ? previous :
           preferred && available.includes(preferred) ? preferred : '');
-      }).catch((error) => {
+      } catch (error) {
         if (active) setCatalogError(abort.signal.aborted
           ? 'Penyedia terlalu lama merespons. Periksa kunci dan koneksi lalu coba lagi.'
           : messageForError(error));
-      }).finally(() => {
+      } finally {
         clearTimeout(deadline);
         if (active) setCatalogLoading(false);
-      });
+      }
     }, usingSavedKey ? 0 : 650);
     return () => {
       active = false;
@@ -95,7 +99,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       clearTimeout(deadline);
       abort.abort();
     };
-  }, [preferred, provider, validKey, value, usingSavedKey, userId, ending, location, savedModel]);
+  }, [preferred, provider, validKey, value, usingSavedKey, userId, ending, location, catalogAttempt]);
 
   function resetCatalog() {
     setModels([]);
@@ -182,7 +186,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       void cache.invalidateQueries({ queryKey: ['browser-ai', userId] });
       setKey('');
       setLocalKey(data.connection?.storage === 'browser');
-      setCatalogReady(false);
+      if (op === 'remove' || !usingSavedKey) setCatalogReady(false);
       setTestError('');
       setTestNotice('');
       if (op === 'save' && data.connection) await testSaved(data.connection, true);
@@ -221,7 +225,13 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       <Field id="text-model" label="Model ringkasan dan tanya jawab">
         <select id="text-model" className={inputCls} value={model} disabled={busy || !options.length}
           onChange={(e) => setModel(e.target.value)}>
-          <option value="">{options.length ? 'Pilih model' : usingSavedKey ? 'Memuat model dari penyedia' : 'Masukkan kunci untuk memuat model'}</option>
+          <option value="">
+            {options.length ? 'Pilih model' : catalogError ? 'Daftar model gagal dimuat' :
+              catalogReady ? 'Daftar model teks kosong' :
+              usingSavedKey || validKey ? 'Memuat model dari penyedia' :
+              current?.provider === provider && location === 'browser' && localKey === null
+                ? 'Membuka kunci tersimpan' : 'Masukkan kunci untuk memuat model'}
+          </option>
           {options.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
       </Field>
@@ -230,7 +240,15 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         <p className="hint">Tes koneksi memastikan izin menjalankan model untuk kunci ini.</p>}
       {catalogReady && !models.length &&
         <Alert kind="warn">Penyedia belum mengembalikan model teks.</Alert>}
-      {catalogError && <Alert kind="error">{catalogError}</Alert>}
+      {catalogError && (
+        <Alert kind="error">
+          {catalogError}{' '}
+          <button type="button" className="underline" onClick={() => {
+            setCatalogError('');
+            setCatalogAttempt((value) => value + 1);
+          }}>Muat ulang daftar model</button>
+        </Alert>
+      )}
       <Field id="text-storage" label="Simpan kunci terenkripsi di">
         <select id="text-storage" className={inputCls} disabled={busy} value={storage} onChange={(e) => {
           setStorage(e.target.value === 'server' ? 'server' : 'browser');
