@@ -42,20 +42,27 @@ const rate = 16000;
 
 // Automatic language detection runs independently after each nearby pause.
 function automaticWindowEnd(samples, from) {
-  if (samples.length - from <= 5 * rate) return samples.length;
-  const block = rate / 20;
-  let quietest = Infinity;
-  let end = from + 4 * rate;
-  const latest = Math.min(from + 6 * rate, samples.length - 2 * rate);
-  for (let cut = from + 2.5 * rate; cut <= latest; cut += block) {
-    let energy = 0;
-    for (let i = cut - block; i < cut + block; i++) energy += samples[i] * samples[i];
-    if (energy < quietest) {
-      quietest = energy;
-      end = cut;
+  const max = Math.min(from + 10 * rate, samples.length);
+  const block = rate / 50;
+  const minimum = from + 3 * rate;
+  if (max - from <= 5 * rate) return max;
+
+  // Prefer the middle of a sustained pause and keep a small tail from both voices.
+  let silenceStart = null;
+  for (let i = from; i + block <= max; i += block) {
+    let power = 0;
+    for (let j = i; j < i + block; j++) power += samples[j] * samples[j];
+    if (power / block < 0.000075) {
+      silenceStart ??= i;
+      continue;
     }
+    if (silenceStart !== null && i - silenceStart >= 0.22 * rate &&
+        i >= minimum && samples.length - i >= rate) {
+      return Math.max(minimum, Math.round((i + silenceStart) / 2));
+    }
+    silenceStart = null;
   }
-  return end;
+  return max;
 }
 
 self.onmessage = async ({ data }) => {
@@ -115,6 +122,9 @@ self.onmessage = async ({ data }) => {
       const result = await recognizer(part, {
         language: selected,
         task: 'transcribe',
+        // Limit repeated hallucinations on short clips and silence.
+        no_repeat_ngram_size: 3,
+        ...(!fixedLanguage && { max_new_tokens: Math.ceil(part.length / rate * 8) + 10 }),
         chunk_length_s: 25,
         stride_length_s: 4,
         return_timestamps: true,
