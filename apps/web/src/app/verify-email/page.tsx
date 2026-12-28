@@ -77,10 +77,13 @@ function EmailVerification() {
       setNotice('');
       setError('');
       if (operation === 'renew') {
-        const data = await apiFetch<{ verification_required?: boolean }>('/auth/register', {
+        const data = await apiFetch<{
+          verification_required?: boolean; verification_sent?: boolean;
+        }>('/auth/register', {
           method: 'POST', body: { email: email.trim(), password, accept_terms: accept },
         });
-        return { status: data.verification_required === false ? 'verified' : 'renewed' };
+        return { status: data.verification_required === false ? 'verified' :
+          data.verification_sent === false ? 'undelivered' : 'renewed' };
       }
       return apiFetch<{ status: string }>('/auth/resend-verification', {
         method: 'POST', body: operation === 'recover' ? { email: email.trim(), password } : null,
@@ -96,7 +99,10 @@ function EmailVerification() {
       } else {
         rememberEmailWait(true);
         setResult('waiting');
-        setNotice('Tautan baru dikirim. Buka email Recaps yang terbaru.');
+        if (data.status === 'undelivered')
+          setError('Reservasi tersedia, tapi email belum terkirim. Gunakan Kirim ulang tautan.');
+        else
+          setNotice('Tautan baru dikirim. Buka email Recaps yang terbaru.');
         if (data.status === 'sent') setCooldown(true);
       }
       void status.refetch();
@@ -164,7 +170,7 @@ function EmailVerification() {
             </form>
           ) : (
             <div className="row flex-wrap">
-              <button type="button" className={btnPrimary} disabled={action.isPending || (!expired && cooldown)}
+              <button type="button" className={btnPrimary} disabled={action.isPending || status.isPending || (!expired && cooldown)}
                 onClick={() => {
                   if (expired) setForm('renew');
                   else if (known) action.mutate('resend');

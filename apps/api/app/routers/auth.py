@@ -233,13 +233,14 @@ def register(
         db.add(Consent(user_id=user.id, kind="terms", version="1"))
         db.add(Consent(user_id=user.id, kind="privacy", version="1"))
     raw_verify, receipt = _create_email_token(db, user, "verify", hours=1)
-    email_service.send_verify_email(user.email, raw_verify)
+    verification_sent = email_service.send_verify_email(user.email, raw_verify)
     verification_required = email_verification_required(user)
     if verification_required:
         _remember_verification(response, receipt, pending=True)
     else:
         create_session(db, user, response)
-    body = {"user": user_out(user), "verification_required": verification_required}
+    body = {"user": user_out(user), "verification_required": verification_required,
+            "verification_sent": bool(verification_sent)}
     if get_settings().expose_dev_tokens and get_settings().is_dev:
         body["dev_verify_token"] = raw_verify
     return body
