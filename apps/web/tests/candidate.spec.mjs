@@ -192,7 +192,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(page.getByText('AI (BYOK) · Groq · openai/gpt-oss-20b')).toBeVisible();
     await page.goto('/app/private');
     await expect(page.getByText('Model teks · Groq · openai/gpt-oss-20b', { exact: true })).toBeVisible();
-    await page.goto('/app/settings?tab=ai');
+    await page.goto('/app/settings?tab=ai#llm');
     fixture('provider-failure');
     await button('Tes koneksi').click();
     await expect(page.getByText(/Tes koneksi gagal.*503/)).toBeVisible();
