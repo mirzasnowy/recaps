@@ -112,8 +112,8 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       const modelNotice = tested.reported_model
         ? 'Penyedia melaporkan model ' + tested.reported_model + '.'
         : 'Model pilihan menjawab. Penyedia tidak melaporkan ID model.';
-      setTestNotice('Tes koneksi berhasil. ' + modelNotice +
-        ' Kunci ' + (tested.source === 'browser' ? 'browser.' : 'server.'));
+      setTestNotice('Tes koneksi berhasil. Model menjawab melalui kunci ' +
+        (tested.source === 'browser' ? 'browser. ' : 'server. ') + modelNotice);
     } catch (error) {
       setTestError((afterSave ? 'Koneksi disimpan, tetapi model gagal menjawab. ' :
         'Tes koneksi gagal. ') + messageForError(error));
