@@ -158,8 +158,8 @@ def test_connection(request: Request, user: User = Depends(get_current_user),
         if not result.text:
             raise AccountLlmUnavailable("Model tidak mengembalikan jawaban.")
     except AccountLlmUnavailable as exc:
-        provider.row.verified = False
-        db.commit()
+        # Keep the last successful test associated with this saved model. A
+        # transient failure or another browser without its key does not erase it.
         raise ApiError(503, "account_llm_unavailable", str(exc)) from exc
     provider.row.verified = True
     db.commit()

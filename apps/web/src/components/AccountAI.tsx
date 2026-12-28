@@ -38,7 +38,9 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const [backupWarning, setBackupWarning] = useState(false);
   const value = key.trim();
   const validKey = /^[!-~]{4,512}$/.test(value);
-  const label = initial.providers.find((p) => p.id === provider)?.label || 'penyedia';
+  const providerInfo = initial.providers.find((option) => option.id === provider);
+  const label = providerInfo?.label || 'penyedia';
+  const preferred = providerInfo?.default_model;
   const currentLabel = initial.providers.find((p) => p.id === current?.provider)?.label;
   const [localKey, setLocalKey] = useState<boolean | null>(null);
   const location = current?.storage;
@@ -53,22 +55,29 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
     return () => { alive = false; };
   }, [userId, location, ending]);
   const localMissing = current?.storage === 'browser' && localKey === false;
+  const savedProvider = current?.provider;
+  const savedModel = current?.model;
+  const savedKeyAvailable = !!current && (location === 'server' || localKey === true);
+  const usingSavedKey = !value && provider === savedProvider && savedKeyAvailable;
   useEffect(() => {
-    if (!provider || !validKey) return;
+    if (!provider || (!validKey && !usingSavedKey)) return;
     let active = true;
     const abort = new AbortController();
     let deadline: number | undefined;
-    const timer = window.setTimeout(() => {
+    const timer = window.setTimeout(async () => {
       setCatalogLoading(true);
+      setCatalogError('');
+      setCatalogReady(false);
       deadline = window.setTimeout(() => abort.abort(), 15000);
+      const request = usingSavedKey ? await accountAiRequest(userId) : {};
+      if (!active) return;
       apiFetch<{ models: string[] }>(aiSettings + '/models', {
-        method: 'POST', body: { provider, key: value },
-        signal: abort.signal,
+        method: 'POST', body: { provider, ...(validKey ? { key: value } : {}) },
+        signal: abort.signal, ...request,
       }).then(({ models: available }) => {
         if (!active) return;
         setModels(available);
         setCatalogReady(true);
-        const preferred = initial.providers.find((item) => item.id === provider)?.default_model;
         setModel((previous) => available.includes(previous) ? previous :
           preferred && available.includes(preferred) ? preferred : '');
       }).catch((error) => {
@@ -79,14 +88,14 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         clearTimeout(deadline);
         if (active) setCatalogLoading(false);
       });
-    }, 650);
+    }, usingSavedKey ? 0 : 650);
     return () => {
       active = false;
       clearTimeout(timer);
       clearTimeout(deadline);
       abort.abort();
     };
-  }, [initial.providers, provider, validKey, value]);
+  }, [preferred, provider, validKey, value, usingSavedKey, userId, ending, location, savedModel]);
 
   function resetCatalog() {
     setModels([]);
@@ -131,6 +140,20 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         return result;
       }
       const draft = { provider, model, storage };
+      if (usingSavedKey && current) {
+        const previous = await getEncryptedKey(userId).catch(() => undefined);
+        const selection = { ...draft, last_four: current.last_four };
+        if (storage === 'browser' && !previous) {
+          throw new Error('Kunci belum tersimpan di browser ini. Masukkan kunci untuk mengganti model.');
+        }
+        if (previous) await setEncryptedKey(userId, { ...previous, connection: selection });
+        try {
+          return await apiFetch<AiSettings>(aiSettings, { method: 'PUT', body: selection });
+        } catch (error) {
+          if (previous) await setEncryptedKey(userId, previous);
+          throw error;
+        }
+      }
       const selection = { ...draft, last_four: value.slice(-4) };
       if (storage === 'server') {
         const result = await apiFetch<AiSettings>(aiSettings, {
@@ -168,8 +191,9 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   });
 
   const busy = testing || action.isPending;
-  const canSave = !busy && validKey && catalogReady && models.includes(model);
-  const options = validKey ? models : current?.provider === provider ? [current.model] : [];
+  const canChangeModel = usingSavedKey && storage === current?.storage && model !== savedModel;
+  const canSave = !busy && (validKey || canChangeModel) && catalogReady && models.includes(model);
+  const options = validKey || usingSavedKey ? models : [];
   return (
     <form className="stack provider-fields" onSubmit={(event) => {
       event.preventDefault();
@@ -197,7 +221,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       <Field id="text-model" label="Model ringkasan dan tanya jawab">
         <select id="text-model" className={inputCls} value={model} disabled={busy || !options.length}
           onChange={(e) => setModel(e.target.value)}>
-          <option value="">{options.length ? 'Pilih model' : 'Masukkan kunci untuk memuat model'}</option>
+          <option value="">{options.length ? 'Pilih model' : usingSavedKey ? 'Memuat model dari penyedia' : 'Masukkan kunci untuk memuat model'}</option>
           {options.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
       </Field>

@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { canUseWhisper, downloadWhisper, recognizeHere, installed } from '@/lib/browser-whisper';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
-import { accountAiRequest, useAiSettings, useBrowserAi } from '@/lib/account-ai';
+import { accountAiRequest, useTextConnection } from '@/lib/account-ai';
 import { destination, processText, providers, transcribe } from '@/lib/device-ai';
 import { apiFetch, currentUser, downloadBlob } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
@@ -87,12 +87,8 @@ export default function PrivatePage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
   const qc = useQueryClient();
   const ai = useDeviceAI();
-  const accountAI = useAiSettings(ai.account);
-  const browserAI = useBrowserAi(ai.account);
-  const accountConnection = accountAI.data?.connection;
-  const accountSelection = accountConnection || browserAI.data;
-  const accountProviderLabel = accountAI.data?.providers?.find((p) => p.id === accountSelection?.provider)?.label ||
-    (accountSelection ? providers[accountSelection.provider as keyof typeof providers]?.[0] : undefined);
+  const { cloud: accountAI, browser: browserAI, connection: accountConnection,
+    selection: accountSelection, label: accountProviderLabel } = useTextConnection(ai.account);
   const [pending, setPending] = React.useState<{
     task: 'summary' | 'ask' | 'audio';
     target: string;

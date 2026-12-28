@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from './api';
+import { providers, type Provider } from './device-ai';
 
 export const aiSettings = '/settings/llm';
 export type Connection = {
@@ -115,4 +116,15 @@ export function useAiSettings(user?: string | null) {
     enabled: !!user,
     retry: false,
   });
+}
+
+
+export function useTextConnection(user?: string | null) {
+  const cloud = useAiSettings(user);
+  const browser = useBrowserAi(user);
+  const connection = cloud.data?.connection;
+  const selection = connection ?? browser.data;
+  const label = cloud.data?.providers?.find((provider) => provider.id === selection?.provider)?.label
+    ?? (selection ? providers[selection.provider as Provider]?.[0] ?? selection.provider : undefined);
+  return { cloud, browser, connection, selection, label };
 }

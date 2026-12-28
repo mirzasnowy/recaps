@@ -4,7 +4,7 @@ import React from 'react';
 import { Friend } from '@/components/Cast';
 import { useQuery } from '@tanstack/react-query';
 import { API_BASE, currentUser } from '@/lib/api';
-import { useAiSettings } from '@/lib/account-ai';
+import { useTextConnection } from '@/lib/account-ai';
 import { PublicFooter, PublicHeader } from '@/components/chrome';
 import { Badge, btnSecondary, Spinner } from '@/components/ui';
 
@@ -30,9 +30,7 @@ async function check(path: string, name: string): Promise<Check> {
 
 export default function StatusPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false });
-  const ai = useAiSettings(me.data?.id);
-  const connection = ai.data?.connection;
-  const provider = ai.data?.providers?.find((p) => p.id === connection?.provider)?.label;
+  const { cloud, connection, selection, label: provider } = useTextConnection(me.data?.id);
   const q = useQuery({
     queryKey: ['status'],
     queryFn: async () => {
@@ -84,13 +82,15 @@ export default function StatusPage() {
           <div className="spread status-line">
             <div>
               <strong>Model bahasa (AI)</strong>
-              <p className="hint">{connection
-                ? (provider || 'Penyedia akun') + ' · ' + connection.model + ' · ' +
-                  (connection.connected ? 'Tes koneksi terakhir berhasil' : 'Belum lulus tes koneksi')
-                : 'Status koneksi penyedia tersedia setelah masuk dan menyimpan kunci akun.'}</p>
+              <p className="hint">{selection
+                ? (provider || 'Penyedia akun') + ' · ' + selection.model
+                : !me.data ? 'Masuk untuk melihat koneksi AI akunmu.'
+                  : cloud.isPending ? 'Memuat koneksi AI akun…'
+                    : cloud.isError ? 'Status akun tidak dapat dimuat.'
+                      : 'Belum ada koneksi model bahasa untuk akun ini.'}</p>
             </div>
             <Badge tone={connection?.connected ? 'teal' : 'zinc'}>
-              {connection?.connected ? 'Pernah teruji' : 'Belum teruji'}
+              {connection?.connected ? 'Tes terakhir berhasil' : selection ? 'Model tersimpan' : '—'}
             </Badge>
           </div>
           {q.data && (
