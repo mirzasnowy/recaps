@@ -4,9 +4,44 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [kapasitas dan retest Luna](#kapasitas-dan-retest-luna). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-hp-setelah-13fcb78). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Retest HP setelah 13fcb78
+
+Staging memakai `c6119f17adba8ec575b749fbae6a9ae41d96a67e` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `c6119f17adba8ec575b749fbae6a9ae41d96a67e`. Lihat [hasil retest dan bukti terbaru](#retest-hp-setelah-13fcb78). Rilis dan tag menunggu retest Luna.
+
+Luna menguji dari browser HP 28 Desember 2026 pukul 20.27 sampai 20.40 WIB. Pada 13fcb78, Q&A rapat menjawab kedua keputusan dengan sitasi 0:06 dan 0:15. Tes Groq berhasil dan jatah AI Recaps tetap 19 dari 50 saat BYOK. Lima unggahan, referensi, seluruh unduhan termasuk arsip akun, penghapusan, URL acak, status dan pricing mendapat hasil baik. Pertahankan hasil ini sebagai acuan regresi.
+
+- [PR #78](https://github.com/mirzasnowy/recaps/pull/78) membedakan tautan hilang, alur verifikasi, dan akun yang sedang login. Merapikan receipt saat login atau logout. Pengaturan Akun memuat sesi browser serta pencabutan sesi lain. Dashboard menunggu status akun hingga 1,5 detik sebelum menawarkan mode perangkat agar mode offline tetap dapat dibuka.
+- [PR #79](https://github.com/mirzasnowy/recaps/pull/79) menguji kedua keputusan pada teks manual, termasuk keduanya berasal dari satu segmen. Whisper browser menampilkan kegagalan pada audio sunyi dan keluaran kosong. Versi Transformers.js yang dipakai mengasumsikan bahasa Inggris tanpa argumen bahasa. Uji bilingual sebelumnya menghasilkan potongan keliru. Perubahan deteksi memakai prediksi bahasa Whisper sebelum transkripsi tiap jendela dan menyediakan mode campuran Indonesia-Inggris. Model tetap di perangkat.
+- [PR #80](https://github.com/mirzasnowy/recaps/pull/80) membandingkan isi untuk unggahan baru dan catatan referensi, termasuk jika namanya diubah. Salinan baru membutuhkan persetujuan eksplisit. Rekaman dan dokumen sebelum migrasi tidak memiliki sidik isi. Tidak ada backfill isi historis.
+- [PR #81](https://github.com/mirzasnowy/recaps/pull/81) menampilkan model yang dilaporkan penyedia setelah tes, sembari mempertahankan sumber kunci. Daftar Groq mengikuti API model dan memfilter yang dinyatakan nonaktif. Penolakan izin atau penghentian yang terkonfirmasi disaring per akun dan kunci selama 15 menit. API katalog hanya mengiklankan model aktif. Akses proyek pribadi masih memerlukan respons nyata dari provider.
+- [PR #82](https://github.com/mirzasnowy/recaps/pull/82) menjalankan deteksi bahasa per jendela pada ASR cloud untuk mode campuran. Bahasa rapat dipakai sebagai arahan ringkasan. Tugas yang tampak sama dipertahankan jika pemilik atau tenggatnya berbeda.
+- [PR #83](https://github.com/mirzasnowy/recaps/pull/83) menetapkan TLS minimum 1.2 untuk probe dan membatasi pesan kegagalan penyedia pada Q&A. CodeQL memeriksa kandidat gabungan.
+- Gabungan awal lulus 62 uji API fokus. CI browser kandidat menguji registrasi dengan inbox simulasi, klik verifikasi, reset sekali pakai, sesi, provider simulasi, duplikat, file kosong/salah format/besar, mikrofon ditolak dan mikrofon simulasi. Tes Whisper offline memakai WAV sintetis bilingual dan mikrofon Inggris. Bukti provider asli dan perangkat HP menunggu Luna. Migrasi 0010 ke 0011, baca dengan image lama, dan restore dump fixture lulus di database E5 terisolasi.
+
+#### Kapasitas dan privasi
+
+Lab E5 terisolasi memakai Redis, Postgres, API dan worker Whisper Small terpisah dari staging. Satu CPU dan 3 GiB RAM per kontainer API dan worker. Uji dengan klip 20 detik dan 18 detik baca terjadwal per tingkat. Tidak ada trafik beban publik dan tidak ada panggilan Groq.
+
+| Target baca/dtk | Baca | Laju sepanjang alur/dtk | p95 baca ms | CPU API dan klien | Unggahan serentak | Puncak antrean | Alur detik |
+|---|---|---|---|---|---|---|---|
+| 4 | 72 | 3,91 | 66,0 | 26,9% | 1 | 0 | 18,05 |
+| 6 | 108 | 3,35 | 6,7 | 16,1% | 2 | 1 | 31,93 |
+| 8 | 144 | 3,39 | 7,5 | 6,4% | 3 | 2 | 42,09 |
+
+324 permintaan baca dan enam alur login, unggah, Whisper, dan Q&A ekstraktif dengan sitasi selesai tanpa error atau OOM. API mencapai 2.373,7 MiB dan worker sekitar 2.028,4 MiB. Enam transkrip uji stabil, akses lintas akun ditolak 404. Bukti laboratorium sebelum perubahan akhir worker browser. Angka ini mengukur beban terbatas. Titik tumbang, challenge/WAF, penghentian biaya mutlak dan kapasitas produksi belum dibuktikan. Alarm 429 firing/resolved sudah dikonfirmasi operator saat latihan terpisah sebelumnya. Receipt yang dibaca saat pengujian menunjukkan SGD 4,6944 dari ambang 50 dengan jeda laporan.
+
+#### Gerbang berikutnya
+
+Kandidat #52 draft dan CI 9 dari 9. E5 memasang image kandidat dan migrasi aditif 0011. Readiness, worker, TLS SMTP dan HTTPS publik diverifikasi. Sisa 18 dari 20 kursi dan billing mati. Hash worker Privat cocok dengan sumber di Git, dan status verifikasi anonim adalah unknown. Deploy selesai sekitar 00.12 WIB, 29-12-2026. Satu proses build lama dihentikan setelah identitasnya diverifikasi. Aturan SSH sementara dipulihkan. Retest Luna belum dijalankan pada SHA baru.
+
+Setelah ada kandidat yang siap diretest, jalankan dari browser HP dengan akun uji. Daftar baru, klik verifikasi dan tes reset satu kali, masuk, sesi lain, akses langsung halaman verifikasi, tes Groq serta cocokkan model yang merespons, unggah ulang file dengan nama berbeda, ulang referensi, unggah bilingual di Privat dan tanya dua keputusan teks, uji ringkasan Indonesia dan pemilik tugas, uji file salah/kosong/besar, izin mikrofon ditolak lalu rekam live. Uji ulang regresi alur inti dan catat tiap hasil. Diarization #64 terpisah. Hanya Luna meluluskan #52 untuk main dan tag.
+
 
 ### Kapasitas dan retest Luna
+
+Riwayat pengujian pada 13fcb78.
 
 Staging memakai `13fcb78c87829b502385d9853abc6202a0e0ffe4` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [bukti kapasitas dan retest Luna](handover.md#kapasitas-dan-retest-luna). Rilis dan tag menunggu retest Luna.
 
