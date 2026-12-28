@@ -444,6 +444,7 @@ def auth_options(request: Request, db: Session = Depends(get_db)):
         "billing": settings.billing_ready,
         "billing_live": settings.billing_live,
         "plans": PLANS,
+        "max_upload_bytes": settings.max_upload_bytes,
         "preview": bool(settings.is_dev and getattr(request.app.state, "preview", False)),
         "sample_audio": settings.asr_engine == "fake",
         "extractive": not settings.llm_api_key,
