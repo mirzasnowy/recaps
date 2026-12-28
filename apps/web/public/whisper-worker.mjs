@@ -1,11 +1,12 @@
 // One job per worker. The caller terminates it after use to release the WASM heap.
 
-async function detectLanguage(recognizer, samples, LogitsProcessorList) {
+async function detectLanguage(recognizer, samples, LogitsProcessorList, shortlist) {
   // Transformers.js 3.8.1 chooses English when language is omitted. Score the
   // pinned Whisper model's language tokens after only its start token instead.
   const model = recognizer.model;
   const config = model.generation_config;
-  const candidates = Object.entries(config.lang_to_id);
+  const candidates = Object.entries(config.lang_to_id)
+    .filter(([label]) => !shortlist || shortlist.has(label));
   const { input_features } = await recognizer.processor(samples);
   const processors = new LogitsProcessorList();
   let detected;
@@ -41,11 +42,12 @@ const rate = 16000;
 
 // Automatic language detection runs independently after each nearby pause.
 function automaticWindowEnd(samples, from) {
-  if (samples.length - from <= 9 * rate) return samples.length;
+  if (samples.length - from <= 5 * rate) return samples.length;
   const block = rate / 20;
   let quietest = Infinity;
-  let end = from + 8 * rate;
-  for (let cut = from + 5 * rate; cut <= from + 9 * rate; cut += block) {
+  let end = from + 4 * rate;
+  const latest = Math.min(from + 6 * rate, samples.length - 2 * rate);
+  for (let cut = from + 2.5 * rate; cut <= latest; cut += block) {
     let energy = 0;
     for (let i = cut - block; i < cut + block; i++) energy += samples[i] * samples[i];
     if (energy < quietest) {
@@ -58,6 +60,9 @@ function automaticWindowEnd(samples, from) {
 
 self.onmessage = async ({ data }) => {
   const { cacheName, model, revision, runtime, samples, language } = data;
+  const mixed = language === 'id-en';
+  const fixedLanguage = mixed ? '' : language;
+  const shortlist = mixed ? new Set(['<|id|>', '<|en|>']) : undefined;
   let phase = 'runtime';
   try {
     const cache = await caches.open(cacheName);
@@ -98,14 +103,15 @@ self.onmessage = async ({ data }) => {
     phase = 'inference';
     const segments = [];
     for (let from = 0; from < samples.length;) {
-      const until = language ? Math.min(from + rate * 120, samples.length)
+      const until = fixedLanguage ? Math.min(from + rate * 120, samples.length)
         : automaticWindowEnd(samples, from);
       const startSample = from;
       const part = samples.subarray(from, until);
       from = until;
       self.postMessage({ progress: Math.round((startSample / samples.length) * 100) });
       if (!part.some((sample) => Math.abs(sample) > 0.001)) continue;
-      const selected = language || await detectLanguage(recognizer, part, LogitsProcessorList);
+      const selected = fixedLanguage ||
+        await detectLanguage(recognizer, part, LogitsProcessorList, shortlist);
       const result = await recognizer(part, {
         language: selected,
         task: 'transcribe',

@@ -174,7 +174,8 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     const mixed = process.env.RECAPS_BROWSER_LAB && join(dirname(process.env.RECAPS_SAMPLE_WAV), 'mixed.wav');
     if (mixed && existsSync(mixed)) {
       await page.locator('#private-file').setInputFiles(mixed);
-      await page.getByLabel('Bahasa rekaman').selectOption('');
+      await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
+      await page.getByLabel('Bahasa rekaman').selectOption('id-en');
       await run.click();
       await expect(page.getByText('Transkrip tersimpan di perangkat ini.', { exact: false })).toBeVisible({ timeout: 90000 });
       await expect(page.getByText('Belum ada segmen', { exact: false })).toHaveCount(0);

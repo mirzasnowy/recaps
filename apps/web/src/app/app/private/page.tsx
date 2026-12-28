@@ -853,7 +853,8 @@ export default function PrivatePage() {
                             className={inputCls}
                             onChange={(e) => setLanguage(e.target.value)}
                           >
-                            <option value="">Deteksi otomatis (termasuk campuran)</option>
+                            <option value="">Deteksi otomatis</option>
+                            <option value="id-en">Campuran Indonesia–Inggris</option>
                             <option value="indonesian">Indonesia</option>
                             <option value="english">Inggris</option>
                           </select>
