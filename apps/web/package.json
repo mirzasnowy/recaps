@@ -5,6 +5,7 @@
     "@tanstack/react-query": "^5.62.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.577.0",
+    "mpg123-decoder": "1.0.3",
     "next": "^15.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
