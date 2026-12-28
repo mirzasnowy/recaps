@@ -4,7 +4,22 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-hp-c6119f1-dan-tindak-lanjut). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-hp-588ce0f-dan-tindak-lanjut). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Retest HP 588ce0f dan tindak lanjut
+
+Staging memakai `22aff6bb9aead70bcd24c3a40069f07fd524cc42` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `22aff6bb9aead70bcd24c3a40069f07fd524cc42`. Lihat [hasil retest dan bukti terbaru](#retest-hp-588ce0f-dan-tindak-lanjut). Rilis dan tag menunggu retest Luna.
+
+Luna menguji Mode Privat pada iPhone menggunakan browser in-app Muse. Pada MP3 mono 24 kHz berdurasi 36,6 detik, dua transkripsi campuran selesai dengan nol segmen dan pilihan bahasa kembali Otomatis. Audio cloud menghasilkan Indonesia dan Inggris dengan timestamp, tetapi tanpa label bahasa. Sampel lain masih kurang bagian Indonesia dan salah mengeja “ringkasan”. Beranda tidak menunjukkan model, Mode Privat menunjukkan Groq dan model pilihan, halaman Status masih menampilkan status lama. Dropdown pada koneksi tersimpan hanya memuat model yang dipilih.
+
+- [PR #87](https://github.com/mirzasnowy/recaps/pull/87) memuat katalog teks penyedia dari koneksi tersimpan. Pemilihan model tersedia tanpa memasukkan ulang kunci. Beranda, Mode Privat dan Status memakai konfigurasi yang sama. Tes koneksi yang pernah berhasil tetap terlihat ketika tes berikutnya gagal sementara.
+- [PR #88](https://github.com/mirzasnowy/recaps/pull/88) menyimpan bahasa, status dan segmen per jendela di sesi lokal. Setelah reload, buka sesi yang sama lalu tampilkan hasil yang sudah disimpan atau pesan jika proses terputus. Bila Whisper mengembalikan nol segmen, tampilkan kegagalan dengan langkah pemulihan.
+- [PR #89](https://github.com/mirzasnowy/recaps/pull/89) menyimpan label bahasa Whisper pada segmen cloud yang baru dan menampilkannya di transkrip. Pada rentang ucapan yang panjang, satu jeda pendek boleh memisahkan dua bahasa bila keduanya dideteksi dengan yakin. Transkrip lama tetap bisa dibuka. Tidak ada koreksi ejaan manual terhadap audio Luna.
+
+Kandidat 22aff6b lulus CI 9 dari 9 dan sudah terpasang di recaps.id. E5 memverifikasi image, migrasi aditif 0012, readiness, heartbeat worker dan SMTP TLS. Smoke publik memverifikasi HTTPS, worker Whisper versi 8 persis dengan Git, status verifikasi anonim unknown, 18 dari 20 kursi, batas unggah 500.000.000 byte dan billing mati. API lokal lulus 11 tes fokus. CI menjalankan Whisper lokal dengan audio bilingual sintetis dan memeriksa sesi setelah reload. Katalog provider dan ketiga label diuji di browser CI dengan transport provider uji. Satu klip korpus publik di E5 menghasilkan 7 kesalahan dari 29 kata sebelum maupun sesudah; kandidat melaporkan kedua bahasa. Putus SSH mengakhiri benchmark lanjutan. Efek pada MP3 asli Muse, salah eja, dan pilihan model yang diizinkan Groq pada akun Luna masih perlu retest fisik.
+
+Uji ulang pada Muse dengan MP3 yang sama. Periksa pilihan campuran, hasil akhir, dan reload sesi. Unggah ulang audio pada mode Campuran untuk mencocokkan label, isi, dan timestamp dengan rekaman. Buka katalog tanpa paste ulang, pilih salah satu model lain jika penyedia menawarkannya, lalu verifikasi model di Beranda, Privat dan Status. Jalankan gerbang lengkap Luna termasuk registrasi baru, tautan aktivasi/reset dan live dengan izin mikrofon. Diarization #64 tetap terpisah. #52 tetap draft sebelum Luna menyatakan lulus.
+
 
 ### Retest HP c6119f1 dan tindak lanjut
 

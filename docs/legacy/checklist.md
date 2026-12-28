@@ -6,7 +6,7 @@
 
 [Cadangan dua target](handover.md#backup-dua-target-kandidat) dipulihkan secara terpisah di Tencent. [Pemulihan objek audio uji](handover.md#pemulihan-kandidat-dari-arsip-privat) juga lulus di E5. Bukti pemulihan ini terikat pada latihan dan kandidat yang disebutkan.
 
-Staging memakai `588ce0fd6f0aa51f835da99f628079f5bb32571a` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `588ce0fd6f0aa51f835da99f628079f5bb32571a`. Lihat [hasil retest dan bukti terbaru](handover.md#retest-hp-c6119f1-dan-tindak-lanjut). Rilis dan tag menunggu retest Luna.
+Staging memakai `22aff6bb9aead70bcd24c3a40069f07fd524cc42` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `22aff6bb9aead70bcd24c3a40069f07fd524cc42`. Lihat [hasil retest dan bukti terbaru](handover.md#retest-hp-588ce0f-dan-tindak-lanjut). Rilis dan tag menunggu retest Luna.
 
 **Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
