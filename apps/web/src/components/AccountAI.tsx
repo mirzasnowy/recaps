@@ -99,6 +99,27 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
     action.reset();
   }
 
+  async function testSaved(connection: Connection, afterSave = false) {
+    setTesting(true);
+    setTestError('');
+    setTestNotice('');
+    try {
+      const request = await accountAiRequest(userId, connection);
+      const tested = await apiFetch<AiSettings>(aiSettings + '/test', {
+        method: 'POST', ...request, signal: AbortSignal.timeout(18000),
+      });
+      cache.setQueryData(queryKey, tested);
+      setTestNotice('Tes koneksi berhasil. Model menjawab melalui kunci ' +
+        (tested.source === 'browser' ? 'browser.' : 'server.'));
+    } catch (error) {
+      setTestError((afterSave ? 'Koneksi disimpan, tetapi model gagal menjawab. ' :
+        'Tes koneksi gagal. ') + messageForError(error));
+      void cache.invalidateQueries({ queryKey });
+    } finally {
+      setTesting(false);
+    }
+  }
+
   const action = useMutation({
     mutationFn: async (operation: 'save' | 'remove') => {
       if (operation === 'remove') {
@@ -138,21 +159,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       setCatalogReady(false);
       setTestError('');
       setTestNotice('');
-      if (op !== 'save' || !data.connection) return;
-      setTesting(true);
-      try {
-        const request = await accountAiRequest(userId, data.connection);
-        const tested = await apiFetch<AiSettings>(aiSettings + '/test', {
-          method: 'POST', ...request, signal: AbortSignal.timeout(18000),
-        });
-        cache.setQueryData(queryKey, tested);
-        setTestNotice('Model menjawab melalui kunci ' +
-          (tested.source === 'browser' ? 'browser.' : 'server.'));
-      } catch (error) {
-        setTestError('Koneksi disimpan, tetapi model gagal menjawab. ' + messageForError(error));
-      } finally {
-        setTesting(false);
-      }
+      if (op === 'save' && data.connection) await testSaved(data.connection, true);
     },
     onError: () => { void cache.invalidateQueries({ queryKey }); },
   });
@@ -224,6 +231,13 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       {action.error && <Alert kind="error">{messageForError(action.error)}</Alert>}
       <div className="row flex-wrap">
         <button className={btnPrimary} disabled={!canSave}>Simpan</button>
+        {current && (
+          <button type="button" className={btnSecondary}
+            disabled={busy || (current.storage === 'browser' && localKey !== true)}
+            onClick={() => { void testSaved(current); }}>
+            Tes koneksi
+          </button>
+        )}
       </div>
       {current && (
         <details className="hint">

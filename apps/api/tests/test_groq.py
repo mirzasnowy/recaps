@@ -232,8 +232,11 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
         elif "PERTANYAAN:" not in prompt:
             result = "Pintu pendaftaran tetap tertutup. Luna menguji pada Jumat."
         else:
-            assert "pendaftaran publik tetap ditutup" in prompt
             assert "Luna menguji login dan unggah hari Jumat" in prompt
+            if "1. Apa keputusan pertama" in prompt:
+                assert "pendaftaran publik tetap ditutup" in prompt
+            elif "2. keputusan kedua dalam rapat ini" in prompt:
+                assert "pendaftaran publik tetap ditutup" not in prompt
             answers = [
                 {"index": 1, "ref": "T1", "answer": "Publik belum boleh mendaftar.",
                  "quote": "pendaftaran publik tetap ditutup"},
@@ -245,6 +248,7 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
             if retry_partial:
                 retry_partial = False
                 answers[1]["ref"] = "T1"
+                answers[1]["quote"] = answers[0]["quote"]
             result = "Output JSON\n" + json.dumps({"answers": answers})
         return httpx.Response(200, json={"choices": [{"message": {"content": result}}],
                                          "usage": {"prompt_tokens": 11, "completion_tokens": 9}})
@@ -253,7 +257,7 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
         **kw, transport=httpx.MockTransport(transport)))
     path = f"/api/v1/meetings/{mid}/ask"
     settings = {"provider": "groq", "model": GROQ_MODEL}
-    question = "Apa keputusan pertama dan apa keputusan kedua?"
+    question = "Apa keputusan pertama dan keputusan kedua dalam rapat ini? Sertakan sitasi timestamp."
     headers = {"X-Recaps-AI-Key": usable, "X-Recaps-AI-Model": "groq/" + GROQ_MODEL}
 
     def assert_answer(source, request_headers=None):
@@ -265,6 +269,7 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
         first, second = result["citations"]["items"]
         assert (first["start_ms"], second["start_ms"]) == (6000, 15000)
         assert second["quote"] == "Luna menguji login dan unggah hari Jumat"
+        assert result["done"]["outcome"] == "answered"
         assert result["done"]["source"] == source
         assert result["done"]["model"] == "groq/" + GROQ_MODEL
 
