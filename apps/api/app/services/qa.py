@@ -219,7 +219,7 @@ def build_context(
         if not complete:
             evidence = _segment_hits(db, user, meeting, transcript_hits)
         if account_provider and mode != "live" and not complete:
-            # Pin explicitly numbered decisions even if their wording scored poorly in vector search.
+            # Prefer explicitly numbered decisions even with weak vector similarity.
             ordinal_phrases = [phrase for p in decision_positions(question)
                                for phrase in DECISION_ORDINALS[p]]
             if ordinal_phrases:
@@ -231,7 +231,9 @@ def build_context(
                 ).order_by(TranscriptSegment.idx).limit(18)).all()
                 exact = [Retrieved("transcript", s.text, 2.0, s.start_ms, s.end_ms) for s in pinned]
                 seen = {(s.start_ms, s.end_ms, s.text) for s in exact}
-                evidence = exact + [s for s in evidence if (s.start_ms, s.end_ms, s.text) not in seen]
+                evidence = exact + [
+                    s for s in evidence if (s.start_ms, s.end_ms, s.text) not in seen
+                ]
         for item in evidence:
             candidates.append(
                 ContextBlock(
@@ -448,7 +450,8 @@ def _validated_answers(draft: str, parts: list[str], blocks: list[ContextBlock])
             ordinal = decision_positions(parts[item.index - 1])
             cited_ordinals = decision_positions(item.quote) or decision_positions(source.source)
             choices = targeted[item.index]
-            if (choices and item.ref not in choices) or (cited_ordinals and cited_ordinals != ordinal):
+            if ((choices and item.ref not in choices)
+                    or (cited_ordinals and cited_ordinals != ordinal)):
                 continue
         evidence = item.ref, " ".join(item.quote.casefold().split())
         if evidence in seen_quotes and item.index not in valid:
