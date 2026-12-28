@@ -62,6 +62,7 @@ def create_meeting(
             raise rate_limited()
         if not hit_rate_limit(f"rl:meeting:live:user:{user.id}", 15, 60):
             raise rate_limited()
+        uploads.require_queue_capacity()
     quota.verify_ai(user)
     meeting = Meeting(
         user_id=user.id,

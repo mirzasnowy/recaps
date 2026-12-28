@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.body_limits import RequestBodyLimitMiddleware
@@ -38,7 +39,7 @@ from app.routers import (
     settings,
     storage_local,
 )
-from app.services.state import hit_rate_limit
+from app.services.state import hit_rate_limit, record_throttle
 
 configure_logging()
 init_sentry()
@@ -160,6 +161,8 @@ async def observability_middleware(request: Request, call_next):
     http_request_duration.labels(
         route=route_path, method=request.method, status=str(response.status_code)
     ).observe(latency_ms / 1000.0)
+    if response.status_code == 429:
+        await run_in_threadpool(record_throttle, client_ip(request), route_path, request_id)
     log.info(
         "http_request",
         route=route_path,

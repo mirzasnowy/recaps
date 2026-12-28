@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     queue_mode: str = "auto"  # auto | rq | inline
     local_storage_dir: str = "./data/storage"
     storage_signing_secret: str = "dev-only-change-me"
+    # Shed new work while the RQ backlog is above the warning threshold.
+    cloud_queue_threshold: int = 6
     cloud_ingest_enabled: bool = True
     cloud_live_enabled: bool = True
     cloud_ask_enabled: bool = True

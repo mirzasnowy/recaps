@@ -13,6 +13,7 @@ from app.deps import client_ip
 from app.errors import ApiError, rate_limited
 from app.models import UploadReservation, User
 from app.services import storage
+from app.services.queue import require_queue_capacity
 from app.services.state import hit_rate_limit
 
 URL_SECONDS = 900
@@ -28,6 +29,8 @@ def check_admission(user: User, request: Request, operation: str) -> None:
         raise rate_limited()
     if not hit_rate_limit(f"rl:ingest:{operation}:user:{user.id}", 15, 60):
         raise rate_limited()
+    if operation in {"meeting-create", "meeting-sign", "document-note", "document-sign"}:
+        require_queue_capacity()
 
 
 def confirm_lock(db: Session):

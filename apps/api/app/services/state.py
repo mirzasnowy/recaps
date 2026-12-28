@@ -69,6 +69,31 @@ def reset_state_for_tests() -> None:
 
 
 # --- Rate limit ---
+def record_throttle(ip: str, route: str, request_id: str) -> None:
+    """Private incident buffer. Never export addresses to log aggregators."""
+    from ipaddress import ip_address
+
+    try:
+        address = str(ip_address(ip))
+    except ValueError:
+        return
+    try:
+        client = get_redis()
+        if client is None:
+            return
+        key = "audit:throttles"
+        now = time.time()
+        event = json.dumps({"ip": address, "route": route, "request_id": request_id})
+        with client.pipeline() as pipe:
+            pipe.zadd(key, {event: now})
+            pipe.zremrangebyscore(key, "-inf", now - 600)
+            pipe.zremrangebyrank(key, 0, -501)
+            pipe.expire(key, 600)
+            pipe.execute()
+    except Exception:
+        log.warning("throttle_audit_unavailable")
+
+
 def hit_rate_limit(key: str, limit: int, window_sec: int) -> bool:
     """True bila masih di bawah batas (request boleh jalan)."""
     client = get_redis()
