@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   aiSettings, encryptBrowserKey, getBrowserKey, getEncryptedKey, setEncryptedKey,
@@ -28,8 +28,21 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const [key, setKey] = useState('');
   const label = initial.providers.find((p) => p.id === provider)?.label || 'penyedia';
   const currentLabel = initial.providers.find((p) => p.id === current?.provider)?.label;
+  const [localKey, setLocalKey] = useState<boolean | null>(null);
+  const location = current?.storage;
+  const ending = current?.last_four;
+  useEffect(() => {
+    let alive = true;
+    if (location === 'browser') {
+      void getBrowserKey(userId).then((value) => {
+        if (alive) setLocalKey(!!value && value.slice(-4) === ending);
+      }).catch(() => { if (alive) setLocalKey(false); });
+    }
+    return () => { alive = false; };
+  }, [userId, location, ending]);
   const changed = !current || current.provider !== provider || current.storage !== storage || current.model !== model.trim();
-  const needsKey = !current || current.provider !== provider || current.storage !== storage;
+  const localMissing = current?.storage === 'browser' && localKey === false;
+  const needsKey = !current || current.provider !== provider || current.storage !== storage || localMissing;
   const action = useMutation({
     mutationFn: async (operation: 'save' | 'test' | 'remove') => {
       if (operation === 'test') {
@@ -67,6 +80,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
     onSuccess: (data) => {
       cache.setQueryData(queryKey, data);
       setKey('');
+      setLocalKey(data.connection?.storage === 'browser');
     },
     onError: () => { void cache.invalidateQueries({ queryKey }); },
   });
@@ -108,7 +122,9 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       </p>
       <p role="status" className="hint">
         {current
-          ? (currentLabel || 'Penyedia') + (current.connected ? ' terhubung' : ' tersimpan. Jalankan tes koneksi.')
+          ? (currentLabel || 'Penyedia') + (
+            localMissing ? ' belum tersimpan di browser ini.' :
+              current.connected ? ' terhubung' : ' tersimpan. Jalankan tes koneksi.')
             + ' · •••• ' + current.last_four + ' · ' + current.model
           : 'Belum ada koneksi model bahasa.'}
       </p>
@@ -119,7 +135,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
           {current ? 'Simpan perubahan' : 'Simpan koneksi'}
         </button>
         {current && <>
-          <button type="button" className={btnSecondary} disabled={changed || !!key.trim() || action.isPending}
+          <button type="button" className={btnSecondary} disabled={localMissing || changed || !!key.trim() || action.isPending}
             onClick={() => action.mutate('test')}>Tes koneksi</button>
           <button type="button" className={btnSecondary} disabled={action.isPending}
             onClick={() => action.mutate('remove')}>Hapus kunci</button>

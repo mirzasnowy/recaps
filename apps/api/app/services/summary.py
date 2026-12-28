@@ -113,6 +113,25 @@ def _segment_lines(segments) -> list[str]:
     return lines
 
 
+def _retain_supported_fields(items: list[ActionItem], lines: list[str]) -> list[ActionItem]:
+    source = " ".join(" ".join(lines).casefold().split())
+
+    def found(value: str | None) -> bool:
+        if not value:
+            return False
+        pattern = re.escape(" ".join(value.casefold().split()))
+        return bool(pattern and re.search(r"(?<!\w)" + pattern + r"(?!\w)", source))
+
+    anonymous = {"pembicara", "saya", "aku", "i", "me", "speaker"}
+    for item in items:
+        owner = item.owner or ""
+        if not found(owner) or owner.casefold() in anonymous:
+            item.owner = None
+        if not found(item.due):
+            item.due = None
+    return items
+
+
 def summarize_segments(segments, groq: AccountLlm | None = None) -> SummaryResult:
     if not any(seg.text.strip() for seg in segments):
         return SummaryResult(
@@ -126,7 +145,8 @@ def summarize_segments(segments, groq: AccountLlm | None = None) -> SummaryResul
         out, in_tok, out_tok, model = _summarize_chunk("\n".join(lines), groq)
         return SummaryResult(
             summary_md=out.summary_md,
-            action_items=out.action_items,
+            action_items=(_retain_supported_fields(out.action_items, lines)
+                          if groq else out.action_items),
             model=model,
             input_tokens=in_tok,
             output_tokens=out_tok,
@@ -169,7 +189,7 @@ def summarize_segments(segments, groq: AccountLlm | None = None) -> SummaryResul
             action_items.append(item)
     return SummaryResult(
         summary_md=final.summary_md,
-        action_items=action_items,
+        action_items=_retain_supported_fields(action_items, lines) if groq else action_items,
         model=model,
         input_tokens=total_in,
         output_tokens=total_out,

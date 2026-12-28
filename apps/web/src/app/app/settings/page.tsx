@@ -26,6 +26,7 @@ import {
 } from '@/components/ui';
 import { InstallPrompt } from '@/components/pwa';
 import { DeviceAI, useDeviceAI } from '@/components/DeviceAI';
+import { setEncryptedKey } from '@/lib/account-ai';
 import { DeviceSync } from '@/components/DeviceSync';
 import { useOptions } from '@/components/Access';
 
@@ -247,7 +248,10 @@ function AccountPanels({ pane }: { pane: string }) {
     },
   });
   const deleteAccountMut = useMutation({
-    mutationFn: () => apiFetch('/me', { method: 'DELETE', body: confirmation }),
+    mutationFn: async () => {
+      await apiFetch('/me', { method: 'DELETE', body: confirmation });
+      if (me.data?.id) await setEncryptedKey(me.data.id).catch(() => {});
+    },
     onSuccess: () => {
       qc.clear();
       window.location.replace('/');

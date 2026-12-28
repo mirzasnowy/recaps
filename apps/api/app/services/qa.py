@@ -175,11 +175,19 @@ def build_context(
     embedder = get_embedder()
     embed_started = time.perf_counter()
     query_vec = embedder.embed_query(retrieval_text)
+    parts = question_parts(question)[:3]
+    part_vectors = (
+        [embedder.embed_query(part) for part in parts]
+        if account_provider and len(parts) > 1 else []
+    )
     timings["embed"] = int((time.perf_counter() - embed_started) * 1000)
 
     if meeting is not None:
         if mode != "live":
             transcript_hits = search_transcript(db, user.id, meeting.id, query_vec, limit=6)
+            for vector in part_vectors:
+                transcript_hits.extend(search_transcript(db, user.id, meeting.id, vector, limit=3))
+            transcript_hits.sort(key=lambda hit: hit.score, reverse=True)
         elif picked and picked[-1].idx > 0:
             transcript_hits = search_live_history(
                 db, user.id, meeting.id, picked[-1].idx, retrieval_text, query_vec, embedder
@@ -203,7 +211,15 @@ def build_context(
             )
 
     if use_kb or meeting is None:
-        for item in search_documents(db, user.id, query_vec, limit=4):
+        docs = search_documents(db, user.id, query_vec, limit=4)
+        for vector in part_vectors:
+            docs.extend(search_documents(db, user.id, vector, limit=2))
+        seen_docs = set()
+        for item in sorted(docs, key=lambda hit: hit.score, reverse=True):
+            evidence_id = item.document_id, item.page, item.text
+            if evidence_id in seen_docs:
+                continue
+            seen_docs.add(evidence_id)
             label = item.filename or "dokumen"
             if item.page:
                 label = f"{label}, hal {item.page}"

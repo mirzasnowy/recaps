@@ -179,7 +179,7 @@ function ProfileEditor({
               />
             </label>
             <label>
-              Kunci API {custom ? '(jika perlu)' : ''}
+              Kunci API {p.provider === 'custom' ? 'server lain' : providers[p.provider][0]}
               <input
                 type="password"
                 className={inputCls}

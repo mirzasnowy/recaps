@@ -76,8 +76,11 @@ class AccountLlm:
             raise AccountLlmUnavailable("Penyedia ini belum dikonfigurasi di Recaps.")
         label, base, _ = provider
         key = self._key()
-        options = {"model": self.row.model, "messages": messages,
-                   "max_completion_tokens": max_tokens, "temperature": temperature}
+        token_field = ("max_completion_tokens" if self.row.provider in {"groq", "openai"}
+                       else "max_tokens")
+        options = {"model": self.row.model, "messages": messages, token_field: max_tokens}
+        if self.row.provider != "openai":
+            options["temperature"] = temperature
         if self.row.provider == "groq" and self.row.model.startswith("openai/gpt-oss-"):
             options["reasoning_effort"] = "low"
         try:
