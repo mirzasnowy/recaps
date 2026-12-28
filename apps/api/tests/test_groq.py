@@ -240,6 +240,8 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
                 {"index": 2, "ref": "T2", "answer": "Luna mengecek akses dan unggahan pada Jumat.",
                  "quote": "Luna menguji login dan unggah hari Jumat"},
             ]
+            if "dua keputusan" in prompt.lower():
+                answers[1]["index"] = 1
             if retry_partial:
                 retry_partial = False
                 answers[1]["ref"] = "T1"
@@ -270,6 +272,12 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
     retry_partial = True
     assert_answer("browser", headers)
     assert used == [usable, usable]
+    retry_partial = True
+    bundled = dict(parse_sse(browser.post(path, headers=headers, json={
+        "question": "Sebutkan dua keputusan.", "mode": "post",
+    }).text))
+    assert [c["start_ms"] for c in bundled["citations"]["items"]] == [6000, 15000]
+    assert "Luna mengecek akses dan unggahan pada Jumat." in bundled["token"]["t"]
     browser.put(PATH, json={**settings, "storage": "server", "key": server})
     assert_answer("server")
     assert_answer("server", headers)
@@ -281,8 +289,16 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
     assert_answer("browser", headers)
     result = browser.post("/api/v1/device/assist", headers=headers, json={
         "question": question, "context": "Pendaftaran ditutup dan Luna menguji.",
+        "excerpts": [
+            {"start_ms": 6000, "end_ms": 12000,
+             "text": "Keputusan pertama, pendaftaran publik tetap ditutup."},
+            {"start_ms": 15000, "end_ms": 21000,
+             "text": "Keputusan kedua, Luna menguji login dan unggah hari Jumat."},
+        ],
     })
-    assert "Luna menguji pada Jumat." in result.json()["text"]
+    assert "Luna mengecek akses dan unggahan pada Jumat." in result.json()["text"]
+    assert result.json()["citations"][1]["start_ms"] == 15000
+    assert result.json()["source"] == "browser"
     local = dict(parse_sse(browser.post(path, json={
         "question": question, "mode": "post",
     }).text))
@@ -291,4 +307,4 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
     with SessionLocal() as db:
         assert db.scalar(select(func.sum(UsageEvent.amount)).where(
             UsageEvent.user_id == uid, UsageEvent.kind == "llm_in_tokens",
-        )) == 77
+        )) == 99

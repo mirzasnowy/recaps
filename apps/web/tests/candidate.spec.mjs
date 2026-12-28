@@ -270,6 +270,21 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(otherPage.locator('.answers')).toContainText('Jawaban ekstraktif dari sumber.');
     await serverOnly.close();
   });
+  await test.step('signed-in private Q&A uses the same connection after consent', async () => {
+    await page.goto('/app/private');
+    await page.getByText('Mulai dengan teks', { exact: true }).click();
+    await page.locator('#manual-segment').fill('Klien setuju pada anggaran 50 juta rupiah.');
+    await button('Tambah segmen').click();
+    await page.locator('#private-question').fill('Berapa anggaran?');
+    await button('Tanya').click();
+    await expect(page.getByRole('dialog')).toContainText('Groq');
+    await button('Kirim dan proses').click();
+    await expect(page.getByText('Anggaran lima puluh juta.', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText(/\[T1\].*50 juta rupiah/)).toBeVisible();
+    await page.getByRole('button', { name: 'Hapus semua data lokal', exact: true }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Hapus semua data lokal' }).click();
+    await expect(page.getByText('Semua data privat di perangkat ini sudah dihapus.')).toBeVisible();
+  });
   await test.step('reference added, cited and deleted', async () => {
     await page.goto('/app/kb');
     await button('Catatan').click();

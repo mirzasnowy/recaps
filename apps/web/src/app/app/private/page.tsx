@@ -97,6 +97,7 @@ export default function PrivatePage() {
     task: 'summary' | 'ask' | 'audio';
     target: string;
     context: string;
+    excerpts?: { text: string; start_ms: number; end_ms: number }[];
   } | null>(null);
   const started = React.useRef('');
   const start = params.get('start');
@@ -110,6 +111,9 @@ export default function PrivatePage() {
   const [saving, setSaving] = React.useState(false);
   const [localAnswer, setLocalAnswer] = React.useState<LocalAnswer | null>(null);
   const [cloudAnswer, setCloudAnswer] = React.useState('');
+  const [cloudCitations, setCloudCitations] = React.useState<{
+    ref: string; start_ms: number; quote: string;
+  }[]>([]);
   const [cloudBusy, setCloudBusy] = React.useState(false);
 
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -464,6 +468,7 @@ export default function PrivatePage() {
     if (task === 'ask') {
       setLocalAnswer(null);
       setCloudAnswer('');
+      setCloudCitations([]);
     }
     if (task !== 'audio' && ai.account && accountAI.isPending && browserAI.isPending) {
       setError('Memuat koneksi model bahasa. Coba lagi sebentar lagi.');
@@ -490,6 +495,7 @@ export default function PrivatePage() {
         target: task !== 'audio' && accountSelection
           ? 'Recaps dan ' + (accountProviderLabel || 'penyedia akun')
           : destination(profile),
+        excerpts: task === 'ask' ? excerpts.slice(0, 200) : undefined,
         context:
           task === 'audio' ? '' : excerpts.map((s) => '[' + formatMs(s.start_ms) + '] ' + s.text).join('\n'),
       });
@@ -500,7 +506,7 @@ export default function PrivatePage() {
 
   async function processSelection() {
     if (!pending || !current || cloudBusy) return;
-    const { task, context } = pending;
+    const { task, context, excerpts } = pending;
     setPending(null);
     setCloudBusy(true);
     try {
@@ -518,14 +524,20 @@ export default function PrivatePage() {
         setNotice('Transkrip ditambahkan ke catatan di perangkat ini.');
       } else {
         const query = task === 'ask' ? question.trim() : '';
-        const reply = accountSelection ? (await apiFetch<{ text: string }>('/device/assist', {
-          method: 'POST', body: { context, question: query },
+        const response = accountSelection ? await apiFetch<{
+          text: string; citations?: typeof cloudCitations;
+        }>('/device/assist', {
+          method: 'POST', body: { context, question: query, excerpts },
           ...await accountAiRequest(ai.account, accountConnection),
-        })).text : await processText(ai.profiles.text, context, query);
+        }) : { text: await processText(ai.profiles.text, context, query), citations: [] };
+        const reply = response.text;
         if (task === 'summary') {
           await persist({ ...current, summary: reply });
           setSummary(null);
-        } else setCloudAnswer(reply);
+        } else {
+          setCloudAnswer(reply);
+          setCloudCitations(response.citations || []);
+        }
         if (accountSelection || ai.profiles.text.provider === 'recaps') void qc.invalidateQueries({ queryKey: ['usage'] });
       }
     } catch (err) {
@@ -1116,7 +1128,15 @@ export default function PrivatePage() {
                       className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800"
                       aria-live="polite"
                     >
-                      <Markdown text={cloudAnswer} />
+                      <Markdown text={cloudAnswer} onCitation={(ref) => {
+                        const cite = cloudCitations.find((item) => item.ref === ref);
+                        if (cite) seek(cite.start_ms);
+                      }} />
+                      {cloudCitations.map((cite) => (
+                        <p className="hint" key={cite.ref}>
+                          [{cite.ref}] {formatMs(cite.start_ms)} · {cite.quote}
+                        </p>
+                      ))}
                     </div>
                   ) : null}
                   <p className="text-xs text-zinc-500">
