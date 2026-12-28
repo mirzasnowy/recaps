@@ -178,7 +178,7 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
       await run.click();
       await expect(page.getByText('Transkrip tersimpan di perangkat ini.', { exact: false })).toBeVisible({ timeout: 90000 });
       await expect(page.getByText('Belum ada segmen', { exact: false })).toHaveCount(0);
-      await expect(page.getByText(/proposal|laporan|server/i).first()).toBeVisible();
+      await expect(page.getByRole('list', { name: 'Segmen transkrip' })).toContainText(/proposal|laporan|server/i);
     }
     // Use the same fixture as a browser microphone, then process the completed WebM offline.
     await page.getByRole('button', { name: 'Rekam', exact: true }).click();

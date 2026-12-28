@@ -894,7 +894,7 @@ export default function PrivatePage() {
                   <p className="hint">Ucapan akan muncul di sini.</p>
                 ) : null
               ) : (
-                <ol className="max-h-96 space-y-2 overflow-y-auto pr-1">
+                <ol aria-label="Segmen transkrip" className="max-h-96 space-y-2 overflow-y-auto pr-1">
                   {segments.map((s, i) => (
                     <li
                       key={i}
