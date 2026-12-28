@@ -106,10 +106,15 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.locator('#text-provider').selectOption('openai');
     await expect(page.getByLabel('Kunci API OpenAI')).toBeVisible();
     await page.locator('#text-provider').selectOption('groq');
-    await expect(page.locator('#text-model')).toHaveValue('openai/gpt-oss-20b');
+    await expect(page.locator('#text-model')).toBeDisabled();
     await expect(page.locator('#text-storage')).toHaveValue('browser');
     await page.locator('#text-key').fill(key);
-    await button('Simpan koneksi').click();
+    await page.locator('#text-key').press('Enter');
+    await expect(page.locator('#text-model option')).toHaveText([
+      'Pilih model', 'openai/gpt-oss-20b', 'other-text-model',
+    ]);
+    await page.locator('#text-model').selectOption('openai/gpt-oss-20b');
+    await page.locator('#text-key').press('Enter');
     await button('Tes koneksi').click();
     const connected = page.getByText(/Groq terhubung.*4321/);
     await expect(connected).toBeVisible();

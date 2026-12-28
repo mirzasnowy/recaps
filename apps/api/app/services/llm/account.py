@@ -1,5 +1,6 @@
 """A single account text connection. Browser keys are transient request data."""
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
@@ -23,6 +24,50 @@ PROVIDERS = {
 
 class AccountLlmUnavailable(LlmUnavailable):
     pass
+
+
+def list_text_models(provider_id: str, key: str) -> list[str]:
+    provider = providers().get(provider_id)
+    if not provider:
+        raise AccountLlmUnavailable("Pilih penyedia model bahasa.")
+    name, base, _ = provider
+    try:
+        with httpx.Client(timeout=httpx.Timeout(12, connect=5), trust_env=False) as client:
+            response = client.get(base + "/models", headers={"Authorization": f"Bearer {key}"})
+        if response.status_code in (401, 403):
+            raise AccountLlmUnavailable(f"{name} menolak kunci atau izin model.")
+        if response.status_code == 429:
+            raise AccountLlmUnavailable(f"Batas permintaan {name} tercapai. Coba lagi nanti.")
+        if not response.is_success:
+            raise AccountLlmUnavailable(
+                f"Daftar model {name} belum tersedia (HTTP {response.status_code})."
+            )
+        rows = response.json().get("data")
+        if not isinstance(rows, list):
+            raise ValueError("Missing model list")
+        models = set()
+        for row in rows:
+            if not isinstance(row, dict) or row.get("active") is False:
+                continue
+            model = row.get("id")
+            if not isinstance(model, str) or not re.fullmatch(r"[\w./:@-]{1,128}", model):
+                continue
+            if re.search(
+                r"(?:^|[-_/])(?:whisper|audio|transcribe|tts|embedding|embed|image|"
+                r"realtime|moderation|guard|safeguard|dall-e)(?:$|[-_/.])", model, flags=re.I,
+            ):
+                continue
+            architecture = row.get("architecture")
+            output = (architecture.get("output_modalities")
+                      if isinstance(architecture, dict) else None)
+            if isinstance(output, list) and output and "text" not in output:
+                continue
+            models.add(model)
+        return sorted(models, key=str.casefold)
+    except httpx.RequestError as exc:
+        raise AccountLlmUnavailable(f"Recaps tidak dapat terhubung ke {name}.") from exc
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise AccountLlmUnavailable(f"Format daftar model {name} tidak sesuai.") from exc
 
 
 def providers():

@@ -124,6 +124,10 @@ def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypat
     def transport(request):
         assert request.url.host == "api.openai.com"
         assert request.headers["Authorization"] == f"Bearer {key}"
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [
+                {"id": "gpt-4o-mini"}, {"id": "whisper-1"}, {"id": "text-embedding-3-small"},
+            ]})
         data = json.loads(request.content)
         calls.append(data["model"])
         assert data["model"] == "gpt-4o-mini"
@@ -145,6 +149,10 @@ def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypat
         assert db.get(GroqCredential, uuid.UUID(account["id"])).ciphertext == b""
     assert browser.post(PATH + "/test").status_code == 503
     headers = {"X-Recaps-AI-Key": key}
+    draft = browser.post(PATH + "/models", json={"provider": "openai", "key": key})
+    assert draft.json() == {"models": ["gpt-4o-mini"]}
+    stored_models = browser.post(PATH + "/models", json={"provider": "openai"}, headers=headers)
+    assert stored_models.json() == {"models": ["gpt-4o-mini"]}
     assert browser.post(PATH + "/test", headers=headers).json()["connection"]["connected"]
     mid, _ = upload_meeting(browser)
     summary = f"/api/v1/meetings/{mid}/summary"

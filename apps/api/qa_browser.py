@@ -57,6 +57,11 @@ def main():
         return True
 
     def transport(self, request):
+        if str(request.url) == base + "/models":
+            assert request.headers["Authorization"].startswith("Bearer gsk_")
+            return httpx.Response(200, json={"data": [
+                {"id": model}, {"id": "other-text-model"}, {"id": "whisper-large-v3"},
+            ]})
         assert str(request.url) == base + "/chat/completions"
         data = json.loads(request.content)
         assert data["model"] == model
