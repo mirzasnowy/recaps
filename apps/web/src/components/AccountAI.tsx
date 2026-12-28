@@ -109,8 +109,11 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         method: 'POST', ...request, signal: AbortSignal.timeout(18000),
       });
       cache.setQueryData(queryKey, tested);
+      const modelNotice = tested.reported_model
+        ? 'Penyedia melaporkan model ' + tested.reported_model + '.'
+        : 'Model pilihan menjawab. Penyedia tidak melaporkan ID model.';
       setTestNotice('Tes koneksi berhasil. Model menjawab melalui kunci ' +
-        (tested.source === 'browser' ? 'browser.' : 'server.'));
+        (tested.source === 'browser' ? 'browser. ' : 'server. ') + modelNotice);
     } catch (error) {
       setTestError((afterSave ? 'Koneksi disimpan, tetapi model gagal menjawab. ' :
         'Tes koneksi gagal. ') + messageForError(error));
@@ -199,6 +202,8 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         </select>
       </Field>
       {catalogLoading && <p role="status">Memuat daftar model…</p>}
+      {catalogReady && !!models.length && provider === 'groq' &&
+        <p className="hint">Tes koneksi memastikan izin menjalankan model untuk kunci ini.</p>}
       {catalogReady && !models.length &&
         <Alert kind="warn">Penyedia belum mengembalikan model teks.</Alert>}
       {catalogError && <Alert kind="error">{catalogError}</Alert>}

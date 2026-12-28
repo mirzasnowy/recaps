@@ -1,5 +1,6 @@
 """A single account text connection. Browser keys are transient request data."""
 
+import hashlib
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import GroqCredential
 from app.services.llm.base import LlmResult, LlmUnavailable
+from app.services.state import get_redis
 
 PROVIDERS = {
     "groq": ("Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-20b"),
@@ -81,7 +83,41 @@ def _compatible_catalog(
     return rows
 
 
-def list_text_models(provider_id: str, key: str) -> list[str]:
+GROQ_MODEL_DENIALS = {
+    "model_permission_blocked_org", "model_permission_blocked_project",
+    "model_decommissioned", "model_not_found",
+}
+
+
+def _availability_key(user_id: uuid.UUID, key: str, model: str) -> str:
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    return f"ai:unavailable:{user_id}:groq:{digest}:{model}"
+
+
+def _groq_model_denied(response: httpx.Response) -> bool:
+    if response.status_code not in {400, 403, 404}:
+        return False
+    try:
+        return response.json()["error"]["code"] in GROQ_MODEL_DENIALS
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
+def _filter_groq_denials(user_id: uuid.UUID, key: str, models: list[str]) -> list[str]:
+    try:
+        cache = get_redis()
+        if cache is not None and models:
+            entries = cache.mget([_availability_key(user_id, key, model) for model in models])
+            return [model for model, denied in zip(models, entries, strict=True) if denied is None]
+    except Exception:
+        # A failed cache read does not change what the vendor listed.
+        pass
+    return models
+
+
+def list_text_models(
+    provider_id: str, key: str, *, user_id: uuid.UUID | None = None,
+) -> list[str]:
     provider = providers().get(provider_id)
     if not provider:
         raise AccountLlmUnavailable("Pilih penyedia model bahasa.")
@@ -109,7 +145,10 @@ def list_text_models(provider_id: str, key: str) -> list[str]:
             if isinstance(output, list) and output and "text" not in output:
                 continue
             models.add(model)
-        return sorted(models, key=str.casefold)
+        catalog = sorted(models, key=str.casefold)
+        if provider_id == "groq" and user_id is not None:
+            return _filter_groq_denials(user_id, key, catalog)
+        return catalog
     except httpx.RequestError as exc:
         raise AccountLlmUnavailable(f"Recaps tidak dapat terhubung ke {name}.") from exc
     except (ValueError, TypeError, AttributeError) as exc:
@@ -144,6 +183,7 @@ class AccountLlm:
     row: GroqCredential
     browser_key: str = field(repr=False, default="")
     source: str | None = field(init=False, default=None)
+    reported_model: str | None = field(init=False, default=None)
 
     @property
     def model_id(self) -> str:
@@ -205,6 +245,18 @@ class AccountLlm:
                     headers={"Authorization": f"Bearer {key}"},
                     json=options,
                 )
+            if self.row.provider == "groq" and _groq_model_denied(response):
+                try:
+                    cache = get_redis()
+                    if cache is not None:
+                        denied_key = _availability_key(self.row.user_id, key, self.row.model)
+                        cache.setex(denied_key, 900, "1")
+                except Exception:
+                    pass
+                raise AccountLlmUnavailable(
+                    "Model ini tidak tersedia untuk kunci Groq ini. "
+                    "Periksa izin proyek atau pilih model lain."
+                )
             if response.status_code in (401, 403):
                 raise AccountLlmUnavailable(f"{label} menolak kunci atau izin model.")
             if response.status_code == 429:
@@ -220,8 +272,13 @@ class AccountLlm:
             message = body["choices"][0]["message"]["content"]
             if not isinstance(message, str) or not message.strip():
                 raise ValueError("Missing completion")
+            actual = body.get("model")
+            self.reported_model = (actual if isinstance(actual, str)
+                                   and re.fullmatch(r"[\w./:@~-]{1,128}", actual) else None)
             return LlmResult(message, int(usage.get("prompt_tokens", 0)),
-                             int(usage.get("completion_tokens", 0)), self.model_id)
+                             int(usage.get("completion_tokens", 0)),
+                             f"{self.row.provider}/{self.reported_model}"
+                             if self.reported_model else self.model_id)
         except httpx.HTTPStatusError as exc:
             raise AccountLlmUnavailable(
                 f"{label} gagal menjawab (HTTP {exc.response.status_code})."

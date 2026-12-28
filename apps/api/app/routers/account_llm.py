@@ -94,7 +94,7 @@ def models(payload: ModelsRequest, request: Request, user: User = Depends(get_cu
                 key = saved._key()
         if not re.fullmatch(r"[!-~]{4,512}", key):
             raise ApiError(422, "invalid_ai_key", "Masukkan kunci untuk memuat daftar model.")
-        return {"models": list_text_models(payload.provider, key)}
+        return {"models": list_text_models(payload.provider, key, user_id=user.id)}
     except AccountLlmUnavailable as exc:
         raise ApiError(503, "account_llm_unavailable", str(exc)) from exc
 
@@ -163,4 +163,5 @@ def test_connection(request: Request, user: User = Depends(get_current_user),
         raise ApiError(503, "account_llm_unavailable", str(exc)) from exc
     provider.row.verified = True
     db.commit()
-    return {**_status(provider.row), "source": provider.source}
+    return {**_status(provider.row), "source": provider.source,
+            "reported_model": provider.reported_model}
