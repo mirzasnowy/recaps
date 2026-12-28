@@ -103,6 +103,8 @@ export function PlanTickets({
   const options = useOptions();
   return (
     <div className="plan-comparison">
+      <p className="hint">Kedua paket mendukung kunci sendiri (BYOK) dengan batas laju.
+        Jatah AI Recaps berlaku untuk pemakaian yang dibiayai Recaps.</p>
       <div className="plan-grid">
         {(['free', 'plus'] as const).map((plan) => {
           const plus = plan === 'plus';
@@ -112,9 +114,11 @@ export function PlanTickets({
               (plus ? ' menit transkripsi per bulan' : ' menit sekali setelah verifikasi')],
             [Clock3, format.format(limits.max_meeting_minutes) + ' menit per rapat'],
             [MessagesSquare, format.format(limits.asks_per_day) +
-              (plus ? ' permintaan AI per hari' : ' permintaan AI sekali')],
+              (plus ? ' permintaan AI Recaps per hari' : ' permintaan AI Recaps sekali')],
             [FolderOpen, format.format(limits.max_docs) +
               ' dokumen hingga ' + format.format(limits.max_kb_bytes / 1_000_000) + ' MB'],
+            ...(limits.live_sessions ?
+              [[Radio, format.format(limits.live_sessions) + ' sesi live bersamaan']] as const : []),
             [Radio, plus ? '200 salinan · teks 100 MB, audio 1 GB' : '20 salinan teks · 10 MB'],
           ] as const : [];
           return (

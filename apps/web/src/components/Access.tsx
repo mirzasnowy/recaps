@@ -10,6 +10,7 @@ export interface PlanLimits {
   asks_per_day: number;
   max_docs: number;
   max_kb_bytes: number;
+  live_sessions?: number;
 }
 
 interface Options {

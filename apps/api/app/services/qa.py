@@ -20,7 +20,7 @@ from app.observability import (
 from app.services import prices, quota
 from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
-from app.services.llm.account import AccountLlmUnavailable, for_account
+from app.services.llm.account import AccountLlm, AccountLlmUnavailable
 from app.services.llm.base import LlmUnavailable
 from app.services.llm.extractive import (
     DECISION_ORDINALS,
@@ -601,12 +601,12 @@ def ask_stream(
     question: str,
     use_kb: bool,
     mode: str,
-    browser_key: str = "",
-    browser_model: tuple[str, str] | None = None,
+    *,
+    provider: AccountLlm | None = None,
 ) -> Iterator[tuple[str, dict]]:
     """Hasilkan event SSE (token/citations/done/error) sesuai kontrak 7."""
     total_started = time.perf_counter()
-    groq = for_account(db, user.id, browser_key, browser_model)
+    groq = provider
     blocks, timings = build_context(
         db, user, meeting, question, use_kb, mode, account_provider=groq is not None
     )
@@ -704,7 +704,7 @@ def ask_stream(
         # Only the live response needs the excerpt. Do not copy document text to logs.
         citations=[{k: v for k, v in c.items() if k != "quote"} for c in citations],
         timings_ms=timings,
-        model=model if blocks else "none",
+        model=model if blocks or groq else "none",
     )
     db.add(qa_log)
     db.commit()

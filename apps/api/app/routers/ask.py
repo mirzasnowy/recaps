@@ -17,7 +17,7 @@ from app.deps import (
 )
 from app.errors import ApiError, rate_limited
 from app.models import User
-from app.routers.account_llm import browser_key, browser_model
+from app.routers.account_llm import request_connection
 from app.schemas import AskIn, FeedbackIn
 from app.services import quota
 from app.services.http_streams import LimitedStream, stream_slot
@@ -27,16 +27,19 @@ from app.services.state import hit_rate_limit
 router = APIRouter(prefix="/api/v1", tags=["ask"])
 
 
-def _check_ask_quota(db: Session, user: User, request: Request) -> None:
+def _check_ask_quota(db: Session, user: User, request: Request, *, byok: bool) -> None:
     if not get_settings().cloud_ask_enabled:
-        raise ApiError(503, 'ask_paused', 'Tanya AI cloud sedang dijeda.')
+        raise ApiError(503, "ask_paused", "Tanya AI cloud sedang dijeda.")
     if not hit_rate_limit(
         f"rl:ask:{user.id}",
         get_settings().ask_rate_per_minute,
         60,
     ) or not hit_rate_limit(f"rl:ask:ip:{client_ip(request)}", 120, 60):
         raise rate_limited()
-    quota.reserve_request(db, user)
+    if byok:
+        quota.verify_ai(user)
+    else:
+        quota.reserve_request(db, user)
 
 
 def _sse_response(events) -> StreamingResponse:
@@ -61,11 +64,11 @@ def ask_meeting(
 ):
     meeting = get_owned_meeting(db, user.id, meeting_id)
     check_extension_meeting(request, db, meeting.id)
-    _check_ask_quota(db, user, request)
+    provider = request_connection(db, user, request)
+    _check_ask_quota(db, user, request, byok=provider is not None)
     use_kb = payload.use_kb and meeting.use_kb
     return _sse_response(
-        ask_stream(db, user, meeting, payload.question, use_kb, payload.mode,
-                   browser_key(request), browser_model(request))
+        ask_stream(db, user, meeting, payload.question, use_kb, payload.mode, provider=provider)
     )
 
 
@@ -76,10 +79,10 @@ def ask_kb(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_ask_quota(db, user, request)
+    provider = request_connection(db, user, request)
+    _check_ask_quota(db, user, request, byok=provider is not None)
     return _sse_response(
-        ask_stream(db, user, None, payload.question, True, "post",
-                   browser_key(request), browser_model(request))
+        ask_stream(db, user, None, payload.question, True, "post", provider=provider)
     )
 
 
