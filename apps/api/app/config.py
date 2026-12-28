@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     queue_mode: str = "auto"  # auto | rq | inline
     local_storage_dir: str = "./data/storage"
     storage_signing_secret: str = "dev-only-change-me"
+    # Shed new work while the RQ backlog is above the warning threshold.
+    cloud_queue_threshold: int = 6
+    cloud_ingest_enabled: bool = True
+    cloud_live_enabled: bool = True
+    cloud_ask_enabled: bool = True
     max_upload_bytes: int = 500_000_000
     max_active_uploads_per_user: int = Field(default=3, ge=1)
     max_outstanding_upload_urls: int = Field(default=128, ge=1)

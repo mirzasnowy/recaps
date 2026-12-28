@@ -71,6 +71,10 @@ def _transcribe_utterance(pcm: bytes, language: str) -> str:
 async def ws_live(websocket: WebSocket):
     settings = get_settings()
     await websocket.accept()
+    if not settings.cloud_live_enabled:
+        await websocket.send_json({"type": "error", "code": "live_paused"})
+        await websocket.close(code=1013)
+        return
 
     ticket = websocket.query_params.get("ticket", "")
     payload = consume_ws_ticket(ticket)

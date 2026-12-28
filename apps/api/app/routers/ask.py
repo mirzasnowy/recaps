@@ -15,7 +15,7 @@ from app.deps import (
     get_owned_meeting,
     get_owned_qa,
 )
-from app.errors import rate_limited
+from app.errors import ApiError, rate_limited
 from app.models import User
 from app.routers.account_llm import request_connection
 from app.schemas import AskIn, FeedbackIn
@@ -28,6 +28,8 @@ router = APIRouter(prefix="/api/v1", tags=["ask"])
 
 
 def _check_ask_quota(db: Session, user: User, request: Request, *, byok: bool) -> None:
+    if not get_settings().cloud_ask_enabled:
+        raise ApiError(503, "ask_paused", "Tanya AI cloud sedang dijeda.")
     if not hit_rate_limit(
         f"rl:ask:{user.id}",
         get_settings().ask_rate_per_minute,

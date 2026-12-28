@@ -2,7 +2,7 @@ import datetime
 import json
 import unittest
 
-from ops.monitoring.collect import audit_entry
+from ops.monitoring.collect import audit_entry, recent_throttles
 
 
 class AuditCollectionTest(unittest.TestCase):
@@ -28,3 +28,10 @@ class AuditCollectionTest(unittest.TestCase):
         self.assertIsNone(audit_entry(line, stamp, stamp))
         entry["request_id"] = "untrusted"
         self.assertIsNone(audit_entry(json.dumps(entry), stamp - 1, stamp))
+
+
+
+def test_recent_throttling_counts_only_429():
+    records = [(i, json.dumps({"status": code})) for i, code in enumerate([200, 429, 413, 429])]
+    assert recent_throttles(records) == 2
+    assert recent_throttles([]) == 0
