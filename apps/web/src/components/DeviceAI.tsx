@@ -260,7 +260,7 @@ export function DeviceAI({ ai, signedIn }: { ai: ReturnType<typeof useDeviceAI>;
   const accountSettings = useAiSettings(ai.account);
   const browserAI = useBrowserAi(ai.account);
   const selected = accountSettings.data?.connection || browserAI.data;
-  const label = accountSettings.data?.providers.find((item) => item.id === selected?.provider)?.label ||
+  const label = accountSettings.data?.providers?.find((item) => item.id === selected?.provider)?.label ||
     (selected ? providers[selected.provider as Provider]?.[0] : undefined);
   React.useEffect(() => {
     function sync() {
