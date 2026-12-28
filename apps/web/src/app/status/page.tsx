@@ -32,7 +32,7 @@ export default function StatusPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false });
   const ai = useAiSettings(me.data?.id);
   const connection = ai.data?.connection;
-  const provider = ai.data?.providers.find((p) => p.id === connection?.provider)?.label;
+  const provider = ai.data?.providers?.find((p) => p.id === connection?.provider)?.label;
   const q = useQuery({
     queryKey: ['status'],
     queryFn: async () => {
