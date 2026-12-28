@@ -4,9 +4,31 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [feedback verifikasi Luna](#feedback-verifikasi-luna). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [retest Q&A dan koneksi LLM](#retest-qa-dan-koneksi-llm). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Retest Q&A dan koneksi LLM
+
+Staging memakai `afe57d5280a11a58f967f8756dae74f410499dea` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [retest Q&A dan pemakaian kunci yang sama](handover.md#retest-qa-dan-koneksi-llm). Rilis dan tag menunggu retest Luna.
+
+- Pada 7ec19b3, Luna mengonfirmasi daftar, penahanan verifikasi, kirim ulang, email aktivasi asli, onboarding, daftar model, simpan kunci, transkrip tanpa reload, referensi, dan unduhan rapat. Hasil Q&A dua keputusan masih tidak lengkap. Tes koneksi kurang jelas, label penyedia lama masih muncul, pengguna yang sudah verifikasi dapat kembali ke layar tunggu, dan URL rapat hilang dapat menggantung.
+- [PR #73](https://github.com/mirzasnowy/recaps/pull/73) dan [PR #74](https://github.com/mirzasnowy/recaps/pull/74) memperbaiki resolusi kunci, status, jawaban dengan sitasi, dan kondisi unggah serta unduh. Di pengaturan akun, daftar model dimuat otomatis setelah kunci diisi. Simpan nonaktif tanpa kunci dan pilihan model yang tersedia. Simpan juga menjalankan satu generasi singkat dan menampilkan hasilnya. Satu model dan penyedia pilihan akun dipakai oleh ringkasan, tugas, pertanyaan rapat, referensi, live, dan Mode Privat saat masuk. Browser menyimpan kunci dan metadata terenkripsi sesuai pilihan. Jika server punya kunci, Recaps mencobanya dahulu. Jika server gagal, permintaan memakai kunci browser yang tersedia. Jika tidak ada kunci, jawaban dari pencarian kutipan diberi label ekstraktif. Pemrosesan Mode Privat memakai potongan teks yang disetujui, tanpa menyimpan isi rapat privat ke riwayat Q&A cloud.
+- Q&A rapat pendek membaca transkrip lengkap sesuai urutan waktu. Kalau model melewatkan bagian yang diminta atau formatnya salah, Recaps mencoba sekali lagi dengan instruksi terukur. Referensi dan timestamp divalidasi terhadap kutipan sumber. Uji regresi memakai dua keputusan pada detik keenam dan kelima belas. Validasi kutipan mengurangi sitasi meleset dan masih perlu review kualitas jawaban pada data manusia.
+- Pada 15:23 WIB, E5 mencatat dua akun publik terverifikasi. Akun yang dilaporkan menunggu sejak 14:19:27 tercatat sukses verifikasi pada 14:24:19 WIB. Akun kedua terverifikasi 14:57:48 WIB. Sisa 18 dari 20 cocok dengan dua akun terverifikasi dan timer aktif. Belum ada bukti kursi macet pada kedua akun itu. Uji terisolasi mengecek kursi bebas tepat saat satu jam sebelum penghapusan dan penghapusan hanya akun pending kedaluwarsa. UI memeriksa ulang saat tab aktif dan saat reservasi terdekat habis. Data akun staging tidak diubah untuk uji ini.
+- [CI kandidat](https://github.com/mirzasnowy/recaps/pull/52/checks) menjalankan inbox simulasi, transport provider simulasi, ASR cloud deterministik dengan audio sintetis, Whisper browser offline dan penolakan mikrofon. Pada [run browser PR #74](https://github.com/mirzasnowy/recaps/actions/runs/52259119451/job/161608380415), 35 uji tampilan, 10 uji preview, satu alur akun serta AI lengkap, dan satu uji Whisper lokal lulus. Cakupan mencakup kunci server dan browser, server gagal, konfigurasi server hilang, tanpa kunci, reload dan login ulang, sumber Q&A, referensi, live, unggah salah format/kosong/kelebihan ukuran, unduhan dan hapus. Peringatan unggahan ulang melihat metadata file terakhir di tab. Referensi bernama sama tetap menjadi arsip terpisah.
+- BELUM TERUJI pada SHA ini di browser HP. Generasi Groq asli untuk kedua tipe penyimpanan, fallback ketika Groq atau penyimpanan server gagal, kualitas pada audio manusia, izin mikrofon fisik, live interaktif, dan unduhan semua data melalui browser Luna. Rilis menunggu Luna mengulang alur dari register UI melalui simpan model sampai cleanup. PR #52 tetap draft. PR #64 tetap terpisah, diarization belum aktif. Billing tetap mati.
+
+**Prompt retest Luna**
+
+> Uji kandidat afe57d5280a1 di recaps.id dari browser HP bersih. Daftar lewat UI dan catat perubahan kursi, layar cek email, kirim ulang setelah 30 detik, identitas pengirim, klik link, login, dan reset kata sandi. Ulang link yang sudah dipakai dan pastikan kata sandi lama ditolak.
+>
+> Uji satu bidang kunci dengan label sesuai penyedia. Pastikan dropdown terisi otomatis tanpa klik, Simpan nonaktif sebelum ada kunci, dan kunci browser tetap terhubung setelah reload dan login ulang. Uji simpan server juga. Bukti jawaban mencantumkan penyedia, model, sumber kunci, dan usage. Uji dua keputusan (detik keenam dan kelima belas), pertanyaan dua bagian, pertanyaan panjang, serta pertanyaan yang jawabannya tidak ada. Cocokkan setiap sitasi.
+>
+> Unggah audio pendek, panjang, dan bilingual beberapa suara. Cek transkrip tanpa reload, ringkasan, tugas dan pemilik, referensi sebelum/sesudah dihapus, Tanya AI dengan mikrofon saat rapat berjalan, simpan live, rekam/unggah Mode Privat, dan pemulihan izin mikrofon. Cek file salah format/kosong/terlalu besar, ekspor TXT/MD/PDF/JSON dan semua data, kuota, penghapusan akun uji, dan URL lama. Catat PASS, FAIL, atau BELUM TERUJI per langkah beserta blocker. Jangan salin key, kata sandi, isi rapat, atau tautan email ke laporan. Hanya Luna yang memberi keputusan lulus untuk #52. PR #64 tetap terpisah.
+
 
 ### Feedback verifikasi Luna
+
+Riwayat sebelum retest Q&A dan penyimpanan kunci.
 
 Staging memakai `7ec19b37d9af509e200cef923724337b03f03f07` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [feedback verifikasi Luna](handover.md#feedback-verifikasi-luna). Rilis dan tag menunggu retest Luna.
 
