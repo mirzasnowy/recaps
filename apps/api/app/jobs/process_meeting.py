@@ -209,7 +209,7 @@ def process_meeting(meeting_id: str) -> None:
         # its transcript immediately and ask for the user's browser key for AI.
         try:
             summary = (None if connection and connection.storage == "browser"
-                       else summarize_segments(segments, groq))
+                       else summarize_segments(segments, groq, language=language))
             ai_error = None
         except AccountLlmUnavailable:
             summary = None
