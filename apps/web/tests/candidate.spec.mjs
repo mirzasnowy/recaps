@@ -152,8 +152,8 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
       await sessions.getByRole('button', { name: 'Keluarkan sesi', exact: true }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Keluarkan sesi', exact: true }).click();
       await expect(sessions.getByText('Sesi lain', { exact: true })).toHaveCount(0);
-      expect((await second.request.get(origin + '/api/v1/me')).status()).toBe(401);
-      expect((await page.request.get(origin + '/api/v1/me')).status()).toBe(200);
+      expect((await second.request.get(api + '/me')).status()).toBe(401);
+      expect((await page.request.get(api + '/me')).status()).toBe(200);
     } finally {
       await context.close();
     }
