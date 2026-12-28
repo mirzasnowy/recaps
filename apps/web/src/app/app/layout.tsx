@@ -84,7 +84,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
       menu.current?.close();
     }
   }
-  if ((me.isPending && path !== '/app/private') || (!local && unauthorized))
+  if (!local && (me.isPending || unauthorized))
     return (
       <div className="load-page">
         <Spinner label={unauthorized ? 'Membuka halaman masuk…' : 'Memuat Recaps…'} />
