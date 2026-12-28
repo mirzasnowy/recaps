@@ -629,9 +629,12 @@ def ask_stream(
             )
             answer_parts.append(answer)
             yield "token", {"t": answer}
-        except AccountLlmUnavailable as exc:
+        except AccountLlmUnavailable:
             error_code = "account_llm_unavailable"
-            yield "error", {"code": error_code, "message": str(exc)}
+            yield "error", {
+                "code": error_code,
+                "message": "Penyedia gagal menjawab. Tes koneksi dan periksa kuota penyedia.",
+            }
         timings["llm_first_token"] = int((time.perf_counter() - total_started) * 1000)
     else:
         context_text = "\n".join(b.text for b in blocks)
