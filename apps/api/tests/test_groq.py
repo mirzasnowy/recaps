@@ -11,7 +11,7 @@ from app.db import SessionLocal
 from app.jobs.common import replace_segments_and_chunks
 from app.models import GroqCredential, Meeting, QaLog, UsageEvent
 from app.services.asr.base import AsrSegment
-from app.services.llm.account import PROVIDERS
+from app.services.llm.account import PROVIDERS, list_text_models
 from tests.conftest import parse_sse, upload_meeting
 
 _, BASE, GROQ_MODEL = PROVIDERS["groq"]
@@ -124,6 +124,10 @@ def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypat
     def transport(request):
         assert request.url.host == "api.openai.com"
         assert request.headers["Authorization"] == f"Bearer {key}"
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [
+                {"id": "gpt-4o-mini"}, {"id": "whisper-1"}, {"id": "text-embedding-3-small"},
+            ]})
         data = json.loads(request.content)
         calls.append(data["model"])
         assert data["model"] == "gpt-4o-mini"
@@ -145,6 +149,10 @@ def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypat
         assert db.get(GroqCredential, uuid.UUID(account["id"])).ciphertext == b""
     assert browser.post(PATH + "/test").status_code == 503
     headers = {"X-Recaps-AI-Key": key}
+    draft = browser.post(PATH + "/models", json={"provider": "openai", "key": key})
+    assert draft.json() == {"models": ["gpt-4o-mini"]}
+    stored_models = browser.post(PATH + "/models", json={"provider": "openai"}, headers=headers)
+    assert stored_models.json() == {"models": ["gpt-4o-mini"]}
     assert browser.post(PATH + "/test", headers=headers).json()["connection"]["connected"]
     mid, _ = upload_meeting(browser)
     summary = f"/api/v1/meetings/{mid}/summary"
@@ -155,3 +163,36 @@ def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypat
     assert generated["action_items"][0]["owner"] is None
     assert generated["action_items"][0]["due"] is None
     assert calls == ["gpt-4o-mini", "gpt-4o-mini"]
+
+
+def test_model_catalog_adapters_use_native_shapes(monkeypatch):
+    original_client = httpx.Client
+    seen = []
+
+    def transport(request):
+        seen.append(request.url.path)
+        if request.url.host == "generativelanguage.googleapis.com":
+            assert request.url.path == "/v1beta/models"
+            assert request.headers["x-goog-api-key"] == "synthetic-key"
+            assert "Authorization" not in request.headers
+            if request.url.params.get("pageToken") == "page2":
+                return httpx.Response(200, json={"models": [
+                    {"name": "models/gemini-text-2", "supportedGenerationMethods": ["generateContent"]},
+                ]})
+            return httpx.Response(200, json={"models": [
+                {"name": "models/gemini-text-1", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/embedding", "supportedGenerationMethods": ["embedContent"]},
+            ], "nextPageToken": "page2"})
+        assert request.url.host == "openrouter.ai"
+        assert request.url.path == "/api/v1/models/user"
+        assert request.headers["Authorization"] == "Bearer synthetic-key"
+        return httpx.Response(200, json={"data": [
+            {"id": "vendor/text:free", "architecture": {"output_modalities": ["text"]}},
+            {"id": "vendor/generator", "architecture": {"output_modalities": ["audio"]}},
+        ]})
+
+    monkeypatch.setattr(httpx, "Client", lambda **kw: original_client(
+        **kw, transport=httpx.MockTransport(transport)))
+    assert list_text_models("gemini", "synthetic-key") == ["gemini-text-1", "gemini-text-2"]
+    assert list_text_models("openrouter", "synthetic-key") == ["vendor/text:free"]
+    assert len(seen) == 3

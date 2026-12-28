@@ -23,7 +23,8 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const state = useAiSettings(userId);
   const current = state.data?.connection;
   const [provider, setProvider] = useState(initial.connection?.provider || initial.providers[0]?.id || '');
-  const [model, setModel] = useState(initial.connection?.model || initial.providers[0]?.default_model || '');
+  const [model, setModel] = useState(initial.connection?.model || '');
+  const [models, setModels] = useState<string[]>([]);
   const [storage, setStorage] = useState<Connection['storage']>(initial.connection?.storage || 'browser');
   const [key, setKey] = useState('');
   const label = initial.providers.find((p) => p.id === provider)?.label || 'penyedia';
@@ -43,6 +44,22 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const changed = !current || current.provider !== provider || current.storage !== storage || current.model !== model.trim();
   const localMissing = current?.storage === 'browser' && localKey === false;
   const needsKey = !current || current.provider !== provider || current.storage !== storage || localMissing;
+  const catalog = useMutation({
+    mutationFn: async () => {
+      const value = key.trim();
+      const aiKey = !value && current?.provider === provider && current.storage === 'browser'
+        ? await getBrowserKey(userId) : undefined;
+      return apiFetch<{ models: string[] }>(aiSettings + '/models', {
+        method: 'POST', aiKey, body: { provider, ...(value && { key: value }) },
+      });
+    },
+    onSuccess: ({ models: available }) => {
+      setModels(available);
+      const preferred = initial.providers.find((p) => p.id === provider)?.default_model;
+      setModel((previous) => available.includes(previous) ? previous :
+        preferred && available.includes(preferred) ? preferred : '');
+    },
+  });
   const action = useMutation({
     mutationFn: async (operation: 'save' | 'test' | 'remove') => {
       if (operation === 'test') {
@@ -85,29 +102,56 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
     onError: () => { void cache.invalidateQueries({ queryKey }); },
   });
 
+  const busy = catalog.isPending || action.isPending;
+  const loadFirst = models.length === 0 && (!!key.trim() || !current || current.provider !== provider);
+  const options = models.length ? models : current?.provider === provider ? [current.model] : [];
   return (
-    <form className="stack provider-fields" onSubmit={(e) => { e.preventDefault(); action.mutate('save'); }}>
+    <form className="stack provider-fields" onSubmit={(e) => {
+      e.preventDefault();
+      if (busy) return;
+      if (loadFirst) catalog.mutate();
+      else if (model && (!needsKey || key.trim())) action.mutate('save');
+    }}>
       <h3>Ringkasan dan tanya jawab</h3>
       <p className="hint">Satu koneksi untuk ringkasan, tugas, tanya jawab rapat dan referensi, serta Tanya AI live. Pemakaian mengikuti tarif penyedia yang dipilih.</p>
       <Field id="text-provider" label="Penyedia model bahasa">
-        <select className={inputCls} id="text-provider" value={provider} onChange={(e) => {
+        <select className={inputCls} id="text-provider" disabled={busy} value={provider} onChange={(e) => {
           setProvider(e.target.value);
-          setModel(initial.providers.find((p) => p.id === e.target.value)?.default_model || '');
+          setModel(current?.provider === e.target.value ? current.model : '');
+          setModels([]);
+          catalog.reset();
           setKey('');
           action.reset();
         }}>
           {initial.providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </Field>
-      <Field id="text-model" label="Model ringkasan dan tanya jawab">
-        <input id="text-model" className={inputCls} value={model} onChange={(e) => setModel(e.target.value)} autoComplete="off" />
-      </Field>
       <Field id="text-key" label={'Kunci API ' + label}>
         <input id="text-key" className={inputCls} type="password" maxLength={512}
-          value={key} autoComplete="off" spellCheck={false} onChange={(e) => setKey(e.target.value)} />
+          value={key} disabled={busy} autoComplete="off" spellCheck={false} onChange={(e) => {
+            setKey(e.target.value);
+            setModels([]);
+            catalog.reset();
+          }} />
       </Field>
+      <Field id="text-model" label="Model ringkasan dan tanya jawab">
+        <select id="text-model" className={inputCls} value={model} disabled={busy || !options.length}
+          onChange={(e) => setModel(e.target.value)}>
+          <option value="">{options.length ? 'Pilih model' : 'Muat daftar model dari penyedia'}</option>
+          {options.map((id) => <option key={id} value={id}>{id}</option>)}
+        </select>
+      </Field>
+      {!loadFirst && (
+        <button type="button" className="text-action"
+          disabled={busy || (!key.trim() && (!current || current.provider !== provider || localMissing))}
+          onClick={() => catalog.mutate()}>
+          Perbarui daftar model
+        </button>
+      )}
+      {catalog.isSuccess && !models.length && <Alert kind="warn">Penyedia belum mengembalikan model teks.</Alert>}
+      {catalog.error && <Alert kind="error">{messageForError(catalog.error)}</Alert>}
       <Field id="text-storage" label="Simpan kunci terenkripsi di">
-        <select id="text-storage" className={inputCls} value={storage} onChange={(e) => {
+        <select id="text-storage" className={inputCls} disabled={busy} value={storage} onChange={(e) => {
           setStorage(e.target.value === 'server' ? 'server' : 'browser');
           action.reset();
         }}>
@@ -130,14 +174,15 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       </p>
       {action.error && <Alert kind="error">{messageForError(action.error)}</Alert>}
       <div className="row flex-wrap">
-        <button className={btnPrimary} disabled={!model.trim() || (needsKey && !key.trim())
-          || (!changed && !key.trim()) || action.isPending}>
-          {current ? 'Simpan perubahan' : 'Simpan koneksi'}
+        <button className={btnPrimary} disabled={busy || (loadFirst ? !key.trim() :
+          !model || (needsKey && !key.trim()) || (!changed && !key.trim()))}>
+          {catalog.isPending ? 'Memuat model…' : loadFirst ? 'Muat daftar model' :
+            current ? 'Simpan perubahan' : 'Simpan koneksi'}
         </button>
         {current && <>
-          <button type="button" className={btnSecondary} disabled={localMissing || changed || !!key.trim() || action.isPending}
+          <button type="button" className={btnSecondary} disabled={localMissing || changed || !!key.trim() || busy}
             onClick={() => action.mutate('test')}>Tes koneksi</button>
-          <button type="button" className={btnSecondary} disabled={action.isPending}
+          <button type="button" className={btnSecondary} disabled={busy}
             onClick={() => action.mutate('remove')}>Hapus kunci</button>
         </>}
       </div>

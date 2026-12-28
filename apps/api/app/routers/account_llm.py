@@ -11,7 +11,13 @@ from app.db import get_db
 from app.deps import get_current_user
 from app.errors import ApiError, rate_limited
 from app.models import GroqCredential, User
-from app.services.llm.account import AccountLlmUnavailable, encrypt_key, for_account, providers
+from app.services.llm.account import (
+    AccountLlmUnavailable,
+    encrypt_key,
+    for_account,
+    list_text_models,
+    providers,
+)
 from app.services.state import hit_rate_limit
 
 router = APIRouter(prefix="/api/v1/settings/llm", tags=["settings"])
@@ -23,6 +29,11 @@ class SaveConnection(BaseModel):
     storage: Literal["browser", "server"] = "browser"
     key: SecretStr | None = None
     last_four: str | None = Field(default=None, min_length=4, max_length=4)
+
+
+class ModelsRequest(BaseModel):
+    provider: str = Field(min_length=1, max_length=24)
+    key: SecretStr | None = None
 
 
 def browser_key(request: Request) -> str:
@@ -55,12 +66,31 @@ def status(user: User = Depends(get_current_user), db: Session = Depends(get_db)
     return _status(db.get(GroqCredential, user.id))
 
 
+@router.post("/models")
+def models(payload: ModelsRequest, request: Request, user: User = Depends(get_current_user),
+           db: Session = Depends(get_db)):
+    check_connection_rate(user, "models")
+    if payload.provider not in providers():
+        raise ApiError(422, "invalid_ai_provider", "Pilih penyedia model bahasa.")
+    key = payload.key.get_secret_value().strip() if payload.key else ""
+    try:
+        if not key:
+            saved = for_account(db, user.id, browser_key(request))
+            if saved and saved.row.provider == payload.provider:
+                key = saved._key()
+        if not re.fullmatch(r"[!-~]{4,512}", key):
+            raise ApiError(422, "invalid_ai_key", "Masukkan kunci untuk memuat daftar model.")
+        return {"models": list_text_models(payload.provider, key)}
+    except AccountLlmUnavailable as exc:
+        raise ApiError(503, "account_llm_unavailable", str(exc)) from exc
+
+
 @router.put("")
 def save(payload: SaveConnection, user: User = Depends(get_current_user),
          db: Session = Depends(get_db)):
     check_connection_rate(user, "save")
     model = payload.model.strip()
-    if payload.provider not in providers() or not re.fullmatch(r"[\w./:@-]{1,128}", model):
+    if payload.provider not in providers() or not re.fullmatch(r"[\w./:@~-]{1,128}", model):
         raise ApiError(422, "invalid_ai_model", "Pilih penyedia dan masukkan nama model.")
     row = db.get(GroqCredential, user.id)
     same = row is not None and row.provider == payload.provider and row.storage == payload.storage

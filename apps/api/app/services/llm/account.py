@@ -1,5 +1,6 @@
 """A single account text connection. Browser keys are transient request data."""
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
@@ -23,6 +24,96 @@ PROVIDERS = {
 
 class AccountLlmUnavailable(LlmUnavailable):
     pass
+
+
+def _catalog_json(response: httpx.Response, name: str) -> dict:
+    if response.status_code in (401, 403):
+        raise AccountLlmUnavailable(f"{name} menolak kunci atau izin model.")
+    if response.status_code == 429:
+        raise AccountLlmUnavailable(f"Batas permintaan {name} tercapai. Coba lagi nanti.")
+    if not response.is_success:
+        raise AccountLlmUnavailable(
+            f"Daftar model {name} belum tersedia (HTTP {response.status_code})."
+        )
+    data = response.json()
+    if not isinstance(data, dict):
+        raise ValueError("Expected catalog object")
+    return data
+
+
+def _gemini_catalog(client: httpx.Client, key: str) -> list[dict]:
+    # Native models.list can identify supported generation methods.
+    url = "https://generativelanguage.googleapis.com/v1beta/models"
+    headers = {"x-goog-api-key": key}
+    result = []
+    cursor = None
+    for _ in range(6):
+        params = {"pageSize": 100}
+        if cursor:
+            params["pageToken"] = cursor
+        payload = _catalog_json(client.get(url, params=params, headers=headers), "Google Gemini")
+        rows = payload.get("models")
+        if not isinstance(rows, list):
+            raise ValueError("Missing Gemini models")
+        for row in rows:
+            if not isinstance(row, dict) or "generateContent" not in row.get(
+                "supportedGenerationMethods", []
+            ):
+                continue
+            resource = row.get("name")
+            if isinstance(resource, str) and resource.startswith("models/"):
+                result.append({"id": resource.removeprefix("models/")})
+        cursor = payload.get("nextPageToken")
+        if not cursor:
+            return result
+    raise AccountLlmUnavailable("Daftar model Google Gemini terlalu panjang. Coba lagi nanti.")
+
+
+def _compatible_catalog(
+    client: httpx.Client, provider_id: str, name: str, base: str, key: str,
+) -> list:
+    # OpenRouter exposes a key-specific view, including provider preferences.
+    path = "/models/user" if provider_id == "openrouter" else "/models"
+    response = client.get(base + path, headers={"Authorization": f"Bearer {key}"})
+    rows = _catalog_json(response, name).get("data")
+    if not isinstance(rows, list):
+        raise ValueError("Missing compatible model list")
+    return rows
+
+
+def list_text_models(provider_id: str, key: str) -> list[str]:
+    provider = providers().get(provider_id)
+    if not provider:
+        raise AccountLlmUnavailable("Pilih penyedia model bahasa.")
+    name, base, _ = provider
+    try:
+        with httpx.Client(timeout=httpx.Timeout(12, connect=5), trust_env=False) as client:
+            rows = (_gemini_catalog(client, key) if provider_id == "gemini"
+                    else _compatible_catalog(client, provider_id, name, base, key))
+        models = set()
+        for row in rows:
+            if not isinstance(row, dict) or row.get("active") is False:
+                continue
+            model = row.get("id")
+            if not isinstance(model, str) or not re.fullmatch(r"[\w./:@~-]{1,128}", model):
+                continue
+            if re.search(
+                r"(?:^|[-_/])(?:whisper|audio|transcribe|tts|embedding|embed|image|realtime|"
+                r"moderation|guard|safeguard|dall-e|veo|imagen|native-audio|robotics|rerank)"
+                r"(?:$|[-_/.])", model, flags=re.I,
+            ):
+                continue
+            architecture = row.get("architecture")
+            output = (architecture.get("output_modalities")
+                      if isinstance(architecture, dict) else None)
+            if isinstance(output, list) and output and "text" not in output:
+                continue
+            models.add(model)
+        return sorted(models, key=str.casefold)
+    except httpx.RequestError as exc:
+        raise AccountLlmUnavailable(f"Recaps tidak dapat terhubung ke {name}.") from exc
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise AccountLlmUnavailable(f"Format daftar model {name} tidak sesuai.") from exc
 
 
 def providers():
