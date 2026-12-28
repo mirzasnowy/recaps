@@ -6,7 +6,7 @@
 
 [Cadangan dua target](handover.md#backup-dua-target-kandidat) dipulihkan secara terpisah di Tencent. [Pemulihan objek audio uji](handover.md#pemulihan-kandidat-dari-arsip-privat) juga lulus di E5. Bukti pemulihan ini terikat pada latihan dan kandidat yang disebutkan.
 
-Kandidat [#52](https://github.com/mirzasnowy/recaps/pull/52) di staging publik memakai `b9b36c8209ece22240cd738abec768ff3488813c`. [Perbaikan QA 28 Desember](handover.md#qa-28-desember-2026) mencakup verifikasi sebelum masuk, Groq per akun, unduhan, paket dan pemulihan mikrofon. Kuota publik tetap 20 termasuk reservasi satu jam. Billing mati. [Diarization #64](https://github.com/mirzasnowy/recaps/pull/64) masih terpisah dan belum aktif. Tahan main dan tag sampai Luna lulus pada SHA ini.
+Staging memakai `07654ea5ddb96afbd3abbe675327b58298e541ff` dari [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52). Lihat [uji ulang koneksi AI](handover.md#uji-ulang-koneksi-ai). Rilis dan tag menunggu retest Luna.
 
 **Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
