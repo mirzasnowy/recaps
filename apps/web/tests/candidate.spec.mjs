@@ -152,6 +152,13 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(connected).toBeVisible();
     await expect(page.locator('#text-key')).toHaveValue('');
     await expect(button('Simpan')).toBeDisabled();
+    await button('Tes koneksi').click();
+    await expect(page.getByText(/Tes koneksi berhasil.*kunci browser/)).toBeVisible();
+    fixture('provider-failure');
+    await button('Tes koneksi').click();
+    await expect(page.getByText(/Tes koneksi gagal.*503/)).toBeVisible();
+    await button('Tes koneksi').click();
+    await expect(page.getByText(/Tes koneksi berhasil.*kunci browser/)).toBeVisible();
     await expect(connected).toBeVisible();
     const stored = await page.evaluate(async (uid) => new Promise((resolve, reject) => {
       const req = indexedDB.open('recaps-account-ai');
@@ -272,14 +279,19 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
   await test.step('signed-in private Q&A uses the same connection after consent', async () => {
     await page.goto('/app/private');
     await page.getByText('Mulai dengan teks', { exact: true }).click();
-    await page.locator('#manual-segment').fill('Klien setuju pada anggaran 50 juta rupiah.');
+    await page.locator('#manual-segment').fill('Keputusan pertama, klien setuju pada anggaran 50 juta rupiah.');
     await button('Tambah segmen').click();
-    await page.locator('#private-question').fill('Berapa anggaran?');
+    await page.locator('#manual-segment').fill('Keputusan kedua, Budi akan menyiapkan dokumen.');
+    await button('Tambah segmen').click();
+    await expect(page.getByText('Model teks · Groq · openai/gpt-oss-20b')).toBeVisible();
+    await page.locator('#private-question').fill('Apa keputusan pertama dan keputusan kedua dalam rapat ini? Sertakan sitasi timestamp.');
     await button('Tanya').click();
     await expect(page.getByRole('dialog')).toContainText('Groq');
     await button('Kirim dan proses').click();
     await expect(page.getByText('Anggaran lima puluh juta.', { exact: false }).first()).toBeVisible();
     await expect(page.getByText(/\[T1\].*50 juta rupiah/)).toBeVisible();
+    await expect(page.getByText('Penanggung jawabnya Budi.', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText(/\[T2\].*Budi akan menyiapkan dokumen/)).toBeVisible();
     await page.getByRole('button', { name: 'Hapus semua data lokal', exact: true }).click();
     await page.locator('dialog[open]').getByRole('button', { name: 'Hapus semua data lokal' }).click();
     await expect(page.getByText('Semua data privat di perangkat ini sudah dihapus.')).toBeVisible();
