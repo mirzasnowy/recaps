@@ -4,9 +4,28 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-hp-setelah-13fcb78). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-hp-c6119f1-dan-tindak-lanjut). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Retest HP c6119f1 dan tindak lanjut
+
+Staging memakai `588ce0fd6f0aa51f835da99f628079f5bb32571a` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `588ce0fd6f0aa51f835da99f628079f5bb32571a`. Lihat [hasil retest dan bukti terbaru](#retest-hp-c6119f1-dan-tindak-lanjut). Rilis dan tag menunggu retest Luna.
+
+Luna mengonfirmasi sisa 18 dari 20 kursi, halaman verifikasi tanpa token, manajemen sesi, Tes koneksi Groq openai/gpt-oss-120b, duplikat, penolakan file non-audio dan file kosong, dua keputusan beserta sitasi, dan jatah AI Recaps 19 dari 50 setelah BYOK. Di HP Luna status BYOK menampilkan Groq dan model aktif. Bukti itu menggantikan status Groq belum diuji. Nama model pada halaman utama dan Privat masih generik saat diuji.
+
+Mode Privat menghasilkan nol segmen sesudah pengguna menekan transkripsi. Audio campuran cloud masih menghasilkan transkrip Inggris dan label umum Pembicara. Pemisahan pembicara #64 tetap terpisah hingga kualitas lulus. File MP3 53,5 MB berisi nol hanya menjadi bukti format rusak.
+
+- [PR #84](https://github.com/mirzasnowy/recaps/pull/84) menampilkan jalur Whisper setelah memilih file. Teks dengan timestamp yang tak bisa dipakai tetap disimpan dengan batas jendela audio asli. Whisper mencoba dekode tanpa timestamp secara terbatas bila perlu. UI menolak hasil kosong, menampilkan jumlah segmen yang disimpan, dan memperjelas pesan audio sunyi atau kegagalan inferensi. Halaman utama dan Privat memperlihatkan model BYOK yang dipilih. Label Privat menjelaskan konfigurasi, dan pemrosesan teks tetap memakai persetujuan.
+- [PR #85](https://github.com/mirzasnowy/recaps/pull/85) menyamakan batas dengan konfigurasi API. Browser CI memakai WAV PCM yang terbaca dengan awal berisi suara dan ekor hening. Ukuran 500.000.002 byte ditolak di browser dan API signing mengembalikan 413. File besar tidak dikirim ke staging.
+- [PR #86](https://github.com/mirzasnowy/recaps/pull/86) mendeteksi Indonesia atau Inggris di setiap rentang ucapan untuk unggahan yang memilih Campuran Indonesia-Inggris. Waktu segmen kembali ke posisi pada rekaman asli. Otomatis, bahasa tunggal, dan live memakai jalur sebelumnya. Di E5 terisolasi, tiga klip yang dirangkai dari ucapan korpus dengan Whisper Small menghasilkan 74 kesalahan sebelum perubahan dan 24 setelahnya pada 95 kata. RTF per klip kandidat 1,444, 0,788, dan 1,683. SSH memutus pengukuran klip keempat. Hasil tidak mengukur pergantian bahasa dalam satu kalimat atau audio HP Luna.
+
+Kandidat 588ce0f lulus CI 9 dari 9. E5 memverifikasi image, kesiapan privat dan publik, worker, TLS SMTP dan autentikasi. Skema 0011 tetap berlaku. HTTPS beranda, login, register, health dan readiness 200. Sisa 18 dari 20, billing mati, dan status verifikasi anonim unknown. Worker Whisper versi 7 cocok dengan Git. API publik melaporkan batas 500.000.000 byte. Bukti browser laptop dengan viewport HP dan audio sintetis sudah lulus. Retest pada HP dan audio asli Luna masih diperlukan. Deploy selesai sekitar 03.19 WIB, 29-12-2026.
+
+Rujuk gerbang retest sebelumnya untuk tes yang belum ada bukti HP, khususnya register baru, klik tautan aktivasi/reset dan izin mikrofon live. Prioritas retest SHA ini adalah pilih audio bilingual yang sama di Privat, pilih Campuran Indonesia-Inggris, jalankan transkripsi, lalu cocokkan jumlah segmen yang tersimpan, bahasa, dan timestamp. Uji audio yang sama melalui unggahan cloud dengan mode Campuran. Cocokkan label BYOK di kedua halaman dan ulangi pemeriksaan rilis sesuai daftar resmi.
+
 
 ### Retest HP setelah 13fcb78
+
+Riwayat sebelum retest HP pada c6119f1.
 
 Staging memakai `c6119f17adba8ec575b749fbae6a9ae41d96a67e` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `c6119f17adba8ec575b749fbae6a9ae41d96a67e`. Lihat [hasil retest dan bukti terbaru](#retest-hp-setelah-13fcb78). Rilis dan tag menunggu retest Luna.
 
