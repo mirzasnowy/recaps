@@ -6,7 +6,7 @@ const runtime = '/whisper-core/3.8.1/';
 const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
 const cacheName = 'whisper-local-v1-' + revision;
 const files = [
-  '/whisper-worker.mjs',
+  '/whisper-worker.mjs?v=6',
   ...['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(
     (name) => runtime + name,
   ),
@@ -97,6 +97,9 @@ export async function recognizeHere(
     throw new Error('Browser tidak bisa membaca audio ini. Coba file WAV atau MP3 yang lebih pendek.');
   }
   if (!decoded.length) throw new Error('Rekaman ini tidak berisi audio.');
+  if (decoded.duration > 30 * 60) {
+    throw new Error('Transkripsi di perangkat mendukung hingga 30 menit per file. Bagi rekaman menjadi beberapa bagian.');
+  }
   const samples = decoded.getChannelData(0).slice();
   for (let ch = 1; ch < decoded.numberOfChannels; ch++) {
     const values = decoded.getChannelData(ch);
@@ -104,6 +107,10 @@ export async function recognizeHere(
   }
   if (decoded.numberOfChannels > 1)
     for (let i = 0; i < samples.length; i++) samples[i] /= decoded.numberOfChannels;
+  // Detect digital silence without allocating a second audio buffer.
+  if (!samples.some((sample) => Math.abs(sample) > 0.001)) {
+    throw new Error('Tidak ada suara yang terbaca. Periksa volume rekaman atau gunakan file lain. Rekaman masih tersimpan.');
+  }
   const url = URL.createObjectURL(new Blob([await script.arrayBuffer()], { type: 'text/javascript' }));
   let worker: Worker | undefined;
   let timer: number | undefined;
@@ -133,7 +140,9 @@ export async function recognizeHere(
         if (data.progress != null)
           return status('Membuat transkrip di perangkat…' + (data.progress ? ' ' + data.progress + '%' : ''));
         if (!data.segments?.length)
-          return reject(new Error('Belum ada ucapan yang terbaca. Periksa bahasa atau kualitas audio.'));
+          return reject(new Error(
+            'Whisper tidak menemukan ucapan. Putar rekaman untuk memeriksa suara, lalu coba Deteksi otomatis atau file lain. Rekaman masih tersimpan.',
+          ));
         resolve(data.segments);
       };
       job.postMessage(

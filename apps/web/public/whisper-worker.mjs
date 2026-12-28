@@ -1,6 +1,75 @@
 // One job per worker. The caller terminates it after use to release the WASM heap.
+
+async function detectLanguage(recognizer, samples, LogitsProcessorList, shortlist) {
+  // Transformers.js 3.8.1 chooses English when language is omitted. Score the
+  // pinned Whisper model's language tokens after only its start token instead.
+  const model = recognizer.model;
+  const config = model.generation_config;
+  const candidates = Object.entries(config.lang_to_id)
+    .filter(([label]) => !shortlist || shortlist.has(label));
+  const { input_features } = await recognizer.processor(samples);
+  const processors = new LogitsProcessorList();
+  let detected;
+  processors.push((_, logits) => {
+    let best = -Infinity;
+    let selected;
+    for (const [label, id] of candidates) {
+      if (logits.data[id] > best) {
+        best = logits.data[id];
+        detected = label.slice(2, -2);
+        selected = id;
+      }
+    }
+    if (selected === undefined) throw new Error('Language scores unavailable');
+    logits.data.fill(-Infinity);
+    logits.data[selected] = 0;
+    return logits;
+  });
+  await model.generate({
+    inputs: input_features,
+    decoder_input_ids: [config.decoder_start_token_id],
+    logits_processor: processors,
+    max_new_tokens: 1,
+    do_sample: false,
+    return_timestamps: false,
+  });
+  if (!detected) throw new Error('Language detection unavailable');
+  return detected;
+}
+
+
+const rate = 16000;
+
+// Automatic language detection runs independently after each nearby pause.
+function automaticWindowEnd(samples, from) {
+  const max = Math.min(from + 10 * rate, samples.length);
+  const block = rate / 50;
+  const minimum = from + 3 * rate;
+  if (max - from <= 5 * rate) return max;
+
+  // Prefer the middle of a sustained pause and keep a small tail from both voices.
+  let silenceStart = null;
+  for (let i = from; i + block <= max; i += block) {
+    let power = 0;
+    for (let j = i; j < i + block; j++) power += samples[j] * samples[j];
+    if (power / block < 0.000075) {
+      silenceStart ??= i;
+      continue;
+    }
+    if (silenceStart !== null && i - silenceStart >= 0.22 * rate &&
+        i >= minimum && samples.length - i >= rate) {
+      return Math.max(minimum, Math.round((i + silenceStart) / 2));
+    }
+    silenceStart = null;
+  }
+  return max;
+}
+
 self.onmessage = async ({ data }) => {
   const { cacheName, model, revision, runtime, samples, language } = data;
+  const mixed = language === 'id-en';
+  const fixedLanguage = mixed ? '' : language;
+  const shortlist = mixed ? new Set(['<|id|>', '<|en|>']) : undefined;
   let phase = 'runtime';
   try {
     const cache = await caches.open(cacheName);
@@ -11,7 +80,7 @@ self.onmessage = async ({ data }) => {
     };
     const moduleUrl = async (file) =>
       URL.createObjectURL(new Blob([await read(file)], { type: 'text/javascript' }));
-    const { env, pipeline } = await import(await moduleUrl('transformers.min.js'));
+    const { env, pipeline, LogitsProcessorList } = await import(await moduleUrl('transformers.min.js'));
     env.allowRemoteModels = false;
     env.allowLocalModels = true;
     env.localModelPath = 'https://huggingface.co/';
@@ -40,28 +109,39 @@ self.onmessage = async ({ data }) => {
     });
     phase = 'inference';
     const segments = [];
-    const step = 16000 * 120;
-    for (let from = 0; from < samples.length; from += step) {
-      const part = samples.subarray(from, Math.min(from + step, samples.length));
-      self.postMessage({ progress: Math.round((from / samples.length) * 100) });
+    for (let from = 0; from < samples.length;) {
+      const until = fixedLanguage ? Math.min(from + rate * 120, samples.length)
+        : automaticWindowEnd(samples, from);
+      const startSample = from;
+      const part = samples.subarray(from, until);
+      from = until;
+      self.postMessage({ progress: Math.round((startSample / samples.length) * 100) });
+      if (!part.some((sample) => Math.abs(sample) > 0.001)) continue;
+      const selected = fixedLanguage ||
+        await detectLanguage(recognizer, part, LogitsProcessorList, shortlist);
       const result = await recognizer(part, {
-        ...(language ? { language } : {}),
+        language: selected,
         task: 'transcribe',
+        // Limit repeated hallucinations on short clips and silence.
+        no_repeat_ngram_size: 3,
+        ...(!fixedLanguage && { max_new_tokens: Math.ceil(part.length / rate * 8) + 10 }),
         chunk_length_s: 25,
         stride_length_s: 4,
         return_timestamps: true,
       });
-      const chunks = result.chunks?.length ? result.chunks : [{ text: result.text, timestamp: [0, null] }];
+      const chunks = (result.chunks ?? []).filter((chunk) => chunk.text?.trim());
+      if (!chunks.length && result.text?.trim()) chunks.push({ text: result.text, timestamp: [0, null] });
       for (const chunk of chunks) {
         const text = chunk.text.trim();
         if (!text) continue;
-        const duration = part.length / 16000;
-        const start = Math.min(duration, Math.max(0, chunk.timestamp[0] ?? 0));
-        const end = Math.min(duration, Math.max(start, chunk.timestamp[1] ?? duration));
+        const duration = part.length / rate;
+        const start = Math.min(duration, Math.max(0, chunk.timestamp?.[0] ?? 0));
+        const end = Math.min(duration, Math.max(start, chunk.timestamp?.[1] ?? duration));
+        if (start >= end) continue;
         segments.push({
           text,
-          start_ms: Math.round(from / 16 + start * 1000),
-          end_ms: Math.round(from / 16 + end * 1000),
+          start_ms: Math.round(startSample / 16 + start * 1000),
+          end_ms: Math.round(startSample / 16 + end * 1000),
         });
       }
     }

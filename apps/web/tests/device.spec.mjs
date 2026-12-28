@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test, expect } from '@playwright/test';
 
 test.use({
@@ -169,6 +171,18 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.getByText(/Transkripsi dibatalkan/)).toBeVisible();
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
+    const mixed = process.env.RECAPS_BROWSER_LAB && join(dirname(process.env.RECAPS_SAMPLE_WAV), 'mixed.wav');
+    if (mixed && existsSync(mixed)) {
+      await page.locator('#private-file').setInputFiles(mixed);
+      await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
+      await page.getByLabel('Bahasa rekaman').selectOption('id-en');
+      await run.click();
+      await expect(page.getByText('Transkrip tersimpan di perangkat ini.', { exact: false })).toBeVisible({ timeout: 90000 });
+      await expect(page.getByText('Belum ada segmen', { exact: false })).toHaveCount(0);
+      const transcript = page.getByRole('list', { name: 'Segmen transkrip' });
+      await expect(transcript).toContainText(/proposal|friday|budget|million|server|twenty/i);
+      await expect(transcript).toContainText(/budi|laporan|jumat|desember/i);
+    }
     // Use the same fixture as a browser microphone, then process the completed WebM offline.
     await page.getByRole('button', { name: 'Rekam', exact: true }).click();
     await page.locator('#private-title').fill('Rekam offline');
@@ -178,6 +192,8 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.locator('.capture-bar time')).toContainText(/0:0[89]|0:1[0-9]/, { timeout: 21000 });
     await page.getByRole('button', { name: 'Selesai', exact: true }).click();
     await expect(page.getByText(/proposal.*Friday/i)).toHaveCount(0);
+    // This recording uses the English-only microphone fixture.
+    await page.getByLabel('Bahasa rekaman').selectOption('english');
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
     await page.locator('#private-question').fill('proposal Friday');
