@@ -192,6 +192,8 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.locator('.capture-bar time')).toContainText(/0:0[89]|0:1[0-9]/, { timeout: 21000 });
     await page.getByRole('button', { name: 'Selesai', exact: true }).click();
     await expect(page.getByText(/proposal.*Friday/i)).toHaveCount(0);
+    // This recording uses the English-only microphone fixture.
+    await page.getByLabel('Bahasa rekaman').selectOption('english');
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
     await page.locator('#private-question').fill('proposal Friday');
