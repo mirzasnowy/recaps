@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -232,8 +232,12 @@ def get_usage(user: User = Depends(get_current_user), db: Session = Depends(get_
     cost, input_tokens_used, output_tokens_used = db.execute(
         select(
             func.coalesce(func.sum(UsageEvent.cost_usd), 0),
-            func.coalesce(func.sum(case((UsageEvent.kind == "llm_in_tokens", UsageEvent.amount))), 0),
-            func.coalesce(func.sum(case((UsageEvent.kind == "llm_out_tokens", UsageEvent.amount))), 0),
+            func.coalesce(func.sum(UsageEvent.amount).filter(
+                UsageEvent.kind == "llm_in_tokens"
+            ), 0),
+            func.coalesce(func.sum(UsageEvent.amount).filter(
+                UsageEvent.kind == "llm_out_tokens"
+            ), 0),
         ).where(UsageEvent.user_id == user.id, UsageEvent.created_at >= month_start)
     ).one()
     asks_today = quota.requests_used(db, user)

@@ -117,7 +117,8 @@ export function PlanTickets({
               (plus ? ' permintaan AI Recaps per hari' : ' permintaan AI Recaps sekali')],
             [FolderOpen, format.format(limits.max_docs) +
               ' dokumen hingga ' + format.format(limits.max_kb_bytes / 1_000_000) + ' MB'],
-            [Radio, format.format(limits.live_sessions) + ' sesi live bersamaan'],
+            ...(limits.live_sessions ?
+              [[Radio, format.format(limits.live_sessions) + ' sesi live bersamaan']] as const : []),
             [Radio, plus ? '200 salinan · teks 100 MB, audio 1 GB' : '20 salinan teks · 10 MB'],
           ] as const : [];
           return (

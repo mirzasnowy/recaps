@@ -77,7 +77,9 @@ def reserve_request(db: Session, user: User) -> None:
         meter = db.get(PlanMeter, user.id, populate_existing=True)
         used = requests_used(db, user)
         if used >= plan_for(user.plan)["asks_per_day"]:
-            raise quota_exceeded("Kuota AI Recaps habis. Gunakan kunci API sendiri atau Mode Privat.")
+            raise quota_exceeded(
+                "Kuota AI Recaps habis. Gunakan kunci API sendiri atau Mode Privat."
+            )
         if not meter:
             meter = PlanMeter(user_id=user.id, introductory=False)
             db.add(meter)
