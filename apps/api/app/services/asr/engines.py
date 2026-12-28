@@ -9,9 +9,15 @@ from pathlib import Path
 
 from app.config import get_settings
 from app.observability import get_logger
-from app.services.asr.base import AsrError, AsrSegment
+from app.services.asr.base import AsrEngine, AsrError, AsrSegment
 
 log = get_logger("recaps.asr")
+
+
+def transcribe_upload(path: str, language: str | None, engine: AsrEngine) -> list[AsrSegment]:
+    if language == "mixed" and isinstance(engine, FasterWhisperEngine):
+        return engine.transcribe_mixed_upload(path)
+    return engine.transcribe(path, language)
 
 
 def wav_duration_sec(path: str) -> float:
@@ -51,8 +57,46 @@ def _get_fw_model():
     return _fw_model
 
 
+def _mixed_regions(audio):
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    return get_speech_timestamps(audio, VadOptions(
+        min_silence_duration_ms=320,
+        max_speech_duration_s=12,
+        speech_pad_ms=240,
+    ))
+
+
 class FasterWhisperEngine:
     name = "faster_whisper"
+
+    def transcribe_mixed_upload(self, wav_path: str) -> list[AsrSegment]:
+        # Run language detection per speech region, including for clips under 30 seconds.
+        try:
+            model = _get_fw_model()
+            audio = _read_samples(wav_path)
+            speech = _mixed_regions(audio)
+            segments = []
+            for region in speech:
+                start, end = region["start"], region["end"]
+                if end <= start:
+                    continue
+                samples = audio[start:end]
+                _language, _probability, scores = model.detect_language(audio=samples)
+                preferred = next((code for code, _ in scores if code in {"id", "en"}), "id")
+                rows, _ = model.transcribe(
+                    samples, language=preferred, vad_filter=False, condition_on_previous_text=False,
+                    beam_size=5, no_repeat_ngram_size=3,
+                )
+                for row in rows:
+                    text = row.text.strip()
+                    offset = max(start // 16, int(start / 16 + row.start * 1000))
+                    until = min(end // 16, int(start / 16 + row.end * 1000))
+                    if text and 0 <= offset < until:
+                        segments.append(AsrSegment(offset, until, text))
+            return segments
+        except Exception as exc:
+            raise AsrError(str(exc)) from exc
 
     def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
         try:
