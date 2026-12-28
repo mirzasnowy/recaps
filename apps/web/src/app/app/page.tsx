@@ -37,7 +37,7 @@ export default function DashboardPage() {
   const [scope, setScope] = React.useState<'private' | 'cloud'>();
   const cloud = !me.isError && !!me.data && (scope ?? me.data.default_mode) !== 'private';
   const device = useQuery({ queryKey: ['device-library'], queryFn: privateStore.list,
-    networkMode: 'always', enabled: !cloud, staleTime: 0, gcTime: 0, retry: false });
+    networkMode: 'always', enabled: !me.isPending && !cloud, staleTime: 0, gcTime: 0, retry: false });
   const qc = useQueryClient();
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
@@ -76,6 +76,8 @@ export default function DashboardPage() {
     },
     onError: (err) => setActionError(messageForError(err)),
   });
+
+  if (me.isPending) return <div className="stack room" aria-label="Memuat rapat"><Skeleton /></div>;
 
   const all = meetings.data?.pages.flatMap((p) => p.items) || [];
   const filtered = all.filter((m) => {

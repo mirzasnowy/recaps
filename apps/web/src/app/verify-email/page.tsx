@@ -10,7 +10,7 @@ import { errorCodeOf, messageForError } from '@/lib/errors';
 import { Entry } from '@/components/chrome';
 import { Alert, btnPrimary, btnSecondary, Field, inputCls, Spinner } from '@/components/ui';
 
-type Status = { status: 'waiting' | 'verified' | 'expired' | 'unknown' };
+type Status = { status: 'waiting' | 'verified' | 'signed_in' | 'expired' | 'unknown' };
 
 function EmailVerification() {
   const params = useSearchParams();
@@ -33,7 +33,7 @@ function EmailVerification() {
     enabled: !token,
     staleTime: 0,
     refetchOnWindowFocus: true,
-    refetchInterval: (query) => pending && !['verified', 'expired'].includes(
+    refetchInterval: (query) => pending && !['verified', 'signed_in', 'expired'].includes(
       query.state.data?.status || '',
     ) ? 12000 : false,
   });
@@ -63,7 +63,8 @@ function EmailVerification() {
   }, [router, token]);
 
   useEffect(() => {
-    if (!token && status.data?.status === 'verified') rememberEmailWait(false);
+    if (!token && !status.isFetching && (status.data?.status === 'verified' ||
+      status.data?.status === 'signed_in')) rememberEmailWait(false);
   }, [status.data?.status, token]);
 
   useEffect(() => {
@@ -122,25 +123,39 @@ function EmailVerification() {
     },
   });
 
-  const verified = result === 'verified' || (!token && status.data?.status === 'verified');
+  const checkedStatus = !token && !status.isError && !status.isFetching ? status.data?.status : undefined;
+  const signedIn = checkedStatus === 'signed_in';
+  const verified = result === 'verified' || (!error && checkedStatus === 'verified');
+  const outsideVerification = checkedStatus === 'unknown' && !pending && !error;
+  const checking = (token && !error && result !== 'verified') ||
+    (!token && status.isPending && !pending && !error);
+  const heading = signedIn ? 'Akun sudah terverifikasi' : verified ? 'Email terverifikasi' :
+    checking ? 'Memeriksa verifikasi' : outsideVerification ? 'Tautan verifikasi diperlukan' :
+    'Cek email verifikasi';
   const expired = renewNeeded || (!token && status.data?.status === 'expired');
   const known = status.data?.status === 'waiting';
   const recovering = form !== null;
   return (
     <div className="step auth">
-      <h1>{verified ? 'Email terverifikasi' : 'Cek email verifikasi'}</h1>
-      {verified ? (
+      <h1>{heading}</h1>
+      {signedIn ? (
+        <>
+          <p className="auth-lead">Kamu sedang masuk dengan akun yang emailnya sudah terverifikasi.</p>
+          <Link href="/app" className={btnPrimary}>Kembali ke ruang kerja</Link>
+        </>
+      ) : verified ? (
         <>
           <p className="auth-lead">Email kamu terverifikasi. Selamat datang di Recaps.</p>
           <Link href="/login?next=/onboarding" className={btnPrimary}>Masuk ke Recaps</Link>
         </>
-      ) : result === 'checking' ? <Spinner label="Memverifikasi email…" /> : (
+      ) : checking ? <Spinner label="Memeriksa verifikasi…" /> : (
         <>
           <p className="auth-lead">
             {expired ? 'Reservasi kursimu sudah habis. Ajukan reservasi baru di halaman ini.'
               : 'Buka tautan terbaru dari Recaps di kotak masuk atau spam. Kalau tautan bermasalah, kamu bisa langsung meminta yang baru.'}
           </p>
           {error && <Alert kind="error">{error}</Alert>}
+          {status.isError && !error && <Alert kind="error">Status akun belum bisa diperiksa. Coba lagi.</Alert>}
           {notice && <Alert kind="success">{notice}</Alert>}
           {recovering ? (
             <form className="auth-fields" onSubmit={(event) => {

@@ -205,3 +205,23 @@ def test_me_patch_and_consents(user_a):
     assert len(c.get("/api/v1/consents").json()["items"]) >= 1
     with SessionLocal() as db:
         assert db.execute(select(User)).scalar_one().default_mode == "private"
+
+
+def test_active_sessions_are_scoped_and_a_revoked_browser_is_signed_out(client, user_a, user_b):
+    first, account = user_a
+    other, _ = user_b
+    sessions = "/api/v1/auth/sessions"
+    assert client.get(sessions).status_code == 401
+    assert client.post("/api/v1/auth/login", json={
+        "email": account["email"], "password": "kata-sandi-kuat-123",
+    }).status_code == 200
+    first_sessions = first.get(sessions).json()["sessions"]
+    first_id = next(row["id"] for row in first_sessions if row["current"])
+    second_id = next(row["id"] for row in first_sessions if not row["current"])
+    assert {row["id"] for row in first_sessions} == {first_id, second_id}
+    assert set(first_sessions[0]) == {"id", "created_at", "expires_at", "current"}
+    assert other.delete(f"{sessions}/{second_id}").status_code == 404
+    assert first.delete(f"{sessions}/{first_id}").status_code == 409
+    assert first.delete(f"{sessions}/{second_id}").status_code == 204
+    assert client.get("/api/v1/me").status_code == 401
+    assert first.get("/api/v1/me").status_code == 200

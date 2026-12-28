@@ -64,6 +64,7 @@ def authenticate(db: Session, request: Request) -> User | None:
         ).scalar_one_or_none()
         if row is not None and _aware(row.expires_at) > datetime.now(UTC):
             request.state.authenticated_at = _aware(row.created_at)
+            request.state.session_id = row.id
             return _active_user(db, row.user_id)
         return None
     auth = request.headers.get("authorization", "")
