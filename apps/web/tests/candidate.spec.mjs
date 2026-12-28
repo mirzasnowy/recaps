@@ -117,6 +117,8 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     expect((await options()).registration_remaining).toBe(19);
     await login(password);
     await logout();
+    await page.goto('/verify-email');
+    await expect(page.getByRole('heading', { name: 'Tautan verifikasi diperlukan' })).toBeVisible();
     await page.goto('/login');
     await button('Lupa kata sandi?').click();
     await page.locator('#email').fill(email);

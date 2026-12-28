@@ -157,6 +157,13 @@ def _set_session_cookie(response: Response, raw_token: str) -> None:
     )
 
 
+def _clear_verification_receipt(response: Response) -> None:
+    secure = not get_settings().is_dev
+    response.delete_cookie(VERIFICATION_COOKIE, path="/api/v1/auth", secure=secure,
+                           httponly=True, samesite="lax")
+    response.delete_cookie(WAITING_MARKER, secure=secure, samesite="lax")
+
+
 def create_session(db: Session, user: User, response: Response) -> None:
     raw = new_token()
     db.add(
@@ -169,6 +176,7 @@ def create_session(db: Session, user: User, response: Response) -> None:
     )
     db.commit()
     _set_session_cookie(response, raw)
+    _clear_verification_receipt(response)
 
 
 def _create_email_token(db: Session, user: User, kind: str, hours: int) -> tuple[str, EmailToken]:
@@ -294,6 +302,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
             db.delete(row)
             db.commit()
     response.delete_cookie(get_settings().session_cookie_name, path="/")
+    _clear_verification_receipt(response)
     return {"ok": True}
 
 
