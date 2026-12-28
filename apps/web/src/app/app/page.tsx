@@ -35,9 +35,16 @@ import { InstallPrompt } from '@/components/pwa';
 export default function DashboardPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
   const [scope, setScope] = React.useState<'private' | 'cloud'>();
+  const [accountCheckTimedOut, setAccountCheckTimedOut] = React.useState(false);
+  React.useEffect(() => {
+    if (!me.isPending) return;
+    const timer = window.setTimeout(() => setAccountCheckTimedOut(true), 1500);
+    return () => window.clearTimeout(timer);
+  }, [me.isPending]);
+  const checkingAccount = me.isPending && !accountCheckTimedOut;
   const cloud = !me.isError && !!me.data && (scope ?? me.data.default_mode) !== 'private';
   const device = useQuery({ queryKey: ['device-library'], queryFn: privateStore.list,
-    networkMode: 'always', enabled: !cloud, staleTime: 0, gcTime: 0, retry: false });
+    networkMode: 'always', enabled: !checkingAccount && !cloud, staleTime: 0, gcTime: 0, retry: false });
   const qc = useQueryClient();
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState('all');
@@ -76,6 +83,8 @@ export default function DashboardPage() {
     },
     onError: (err) => setActionError(messageForError(err)),
   });
+
+  if (checkingAccount) return <div className="stack room" aria-label="Memuat rapat"><Skeleton /></div>;
 
   const all = meetings.data?.pages.flatMap((p) => p.items) || [];
   const filtered = all.filter((m) => {

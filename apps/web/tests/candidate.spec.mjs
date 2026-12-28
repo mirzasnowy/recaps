@@ -117,6 +117,8 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     expect((await options()).registration_remaining).toBe(19);
     await login(password);
     await logout();
+    await page.goto('/verify-email');
+    await expect(page.getByRole('heading', { name: 'Tautan verifikasi diperlukan' })).toBeVisible();
     await page.goto('/login');
     await button('Lupa kata sandi?').click();
     await page.locator('#email').fill(email);
@@ -129,6 +131,32 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await replay('reset-password', reset);
     await login(password, 401);
     await login(changed);
+  });
+  await test.step('verification status and remote session revocation', async () => {
+    const context = await browser.newContext();
+    const second = await context.newPage();
+    try {
+      await second.goto(origin + '/verify-email');
+      await expect(second.getByRole('heading', { name: 'Tautan verifikasi diperlukan' })).toBeVisible();
+      await second.goto(origin + '/login');
+      await second.locator('#email').fill(email);
+      await second.locator('#password').fill(changed);
+      await second.getByRole('button', { name: 'Masuk', exact: true }).click();
+      await expect(second).toHaveURL(origin + '/app');
+      await second.goto(origin + '/verify-email');
+      await expect(second.getByRole('heading', { name: 'Akun sudah terverifikasi' })).toBeVisible();
+
+      await page.goto('/app/settings?tab=account');
+      const sessions = page.getByRole('region', { name: 'Sesi masuk' });
+      await expect(sessions.getByText('Browser ini')).toBeVisible();
+      await sessions.getByRole('button', { name: 'Keluarkan sesi', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Keluarkan sesi', exact: true }).click();
+      await expect(sessions.getByText('Sesi lain', { exact: true })).toHaveCount(0);
+      expect((await second.request.get(api + '/me')).status()).toBe(401);
+      expect((await page.request.get(api + '/me')).status()).toBe(200);
+    } finally {
+      await context.close();
+    }
   });
   const key = 'gsk_' + randomUUID() + '4321';
   await test.step('Groq settings persist across login', async () => {

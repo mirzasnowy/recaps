@@ -125,6 +125,7 @@ test.beforeEach(async ({ page }) => {
     const resources = {
       '/me': { user },
       '/auth/login': { user },
+      '/auth/sessions': { sessions: [] },
       '/auth/options': { registration_open: true, plans: {
         free: { minutes_per_month: 300, max_meeting_minutes: 90, asks_per_day: 50,
           max_docs: 20, max_kb_bytes: 50_000_000 },

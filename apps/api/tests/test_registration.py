@@ -239,6 +239,7 @@ def test_unverified_seat_is_released_at_exact_hour_without_waiting_for_cleanup()
 
 
 def test_verified_signed_in_status_without_registration_cookie(client, user_a):
+    assert client.get("/api/v1/auth/verification-status").json() == {"status": "unknown"}
     _, account = user_a
     with SessionLocal() as db, db.begin():
         user = db.scalar(select(User).where(User.email == account["email"]))
@@ -248,4 +249,4 @@ def test_verified_signed_in_status_without_registration_cookie(client, user_a):
     })
     assert signed_in.status_code == 200
     assert auth.VERIFICATION_COOKIE not in client.cookies
-    assert client.get("/api/v1/auth/verification-status").json() == {"status": "verified"}
+    assert client.get("/api/v1/auth/verification-status").json() == {"status": "signed_in"}

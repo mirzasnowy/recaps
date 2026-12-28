@@ -21,7 +21,7 @@ from app.deps import (
     get_current_user,
     user_out,
 )
-from app.errors import ApiError, rate_limited
+from app.errors import ApiError, not_found, rate_limited
 from app.models import ApiToken, Consent, EmailToken, PlanMeter, SessionRow, User
 from app.observability import new_request_id, request_id_ctx
 from app.plans import PLANS
@@ -92,12 +92,10 @@ def _waiting_status(db: Session, request: Request) -> str:
 
 @router.get("/verification-status")
 def verification_status(request: Request, response: Response, db: Session = Depends(get_db)):
-    status = _waiting_status(db, request)
-    if status in {"unknown", "expired"}:
-        signed_in = authenticate(db, request)
-        if signed_in and signed_in.email_verified_at is not None:
-            status = "verified"
-    if status == "verified":
+    signed_in = authenticate(db, request)
+    status = ("signed_in" if signed_in and signed_in.email_verified_at is not None
+              else _waiting_status(db, request))
+    if status in {"verified", "signed_in"}:
         response.delete_cookie(WAITING_MARKER, secure=not get_settings().is_dev, samesite="lax")
     return {"status": status}
 
@@ -159,6 +157,13 @@ def _set_session_cookie(response: Response, raw_token: str) -> None:
     )
 
 
+def _clear_verification_receipt(response: Response) -> None:
+    secure = not get_settings().is_dev
+    response.delete_cookie(VERIFICATION_COOKIE, path="/api/v1/auth", secure=secure,
+                           httponly=True, samesite="lax")
+    response.delete_cookie(WAITING_MARKER, secure=secure, samesite="lax")
+
+
 def create_session(db: Session, user: User, response: Response) -> None:
     raw = new_token()
     db.add(
@@ -171,6 +176,7 @@ def create_session(db: Session, user: User, response: Response) -> None:
     )
     db.commit()
     _set_session_cookie(response, raw)
+    _clear_verification_receipt(response)
 
 
 def _create_email_token(db: Session, user: User, kind: str, hours: int) -> tuple[str, EmailToken]:
@@ -296,7 +302,38 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
             db.delete(row)
             db.commit()
     response.delete_cookie(get_settings().session_cookie_name, path="/")
+    _clear_verification_receipt(response)
     return {"ok": True}
+
+
+@router.get("/sessions")
+def list_sessions(
+    request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    rows = db.scalars(select(SessionRow).where(
+        SessionRow.user_id == user.id, SessionRow.expires_at > datetime.now(UTC),
+    ).order_by(SessionRow.created_at.desc()))
+    return {"sessions": [
+        {"id": row.id, "created_at": row.created_at, "expires_at": row.expires_at,
+         "current": row.id == request.state.session_id}
+        for row in rows
+    ]}
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+def revoke_session(
+    session_id: UUID, request: Request,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    if session_id == request.state.session_id:
+        raise ApiError(409, "current_session", "Gunakan Keluar untuk menutup sesi ini.")
+    removed = db.execute(delete(SessionRow).where(
+        SessionRow.id == session_id, SessionRow.user_id == user.id,
+    ))
+    if not removed.rowcount:
+        raise not_found("Sesi")
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post("/verify-email")
