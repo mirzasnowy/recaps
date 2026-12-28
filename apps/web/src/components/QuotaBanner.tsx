@@ -10,7 +10,7 @@ export default function QuotaBanner({ usage }: { usage: Usage }) {
   if (pct >= 100) {
     return (
       <Alert kind="error">
-        Menit Recaps habis. <Link href="/app/settings?tab=ai" className="underline">Gunakan kunci sendiri</Link> atau{' '}
+        Menit transkripsi Recaps habis. <Link href="/app/private" className="underline">Lanjutkan di Mode Privat</Link> atau{' '}
         <Link href="/app/usage" className="font-medium underline underline-offset-2">Lihat paket Plus</Link>.
       </Alert>
     );
