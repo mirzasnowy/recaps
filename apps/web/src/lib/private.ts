@@ -11,6 +11,13 @@ export interface PrivateSegment {
   text: string;
 }
 
+export type LocalTranscription = {
+  id: string;
+  language: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  message?: string;
+};
+
 export interface PrivateSession {
   id: string;
   title: string;
@@ -19,6 +26,7 @@ export interface PrivateSession {
   sync?: { owner: string; revision: number; id: string };
   audio?: Blob | null;
   audio_type?: string;
+  localTranscription?: LocalTranscription;
   segments: PrivateSegment[];
 }
 
@@ -52,6 +60,33 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
 }
 
 export const privateStore = {
+  updateTranscription: async (
+    id: string, transcription: LocalTranscription, update: (session: PrivateSession) => PrivateSegment[],
+    starting = false,
+  ): Promise<PrivateSession | undefined> => {
+    const db = await openDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        let saved: PrivateSession | undefined;
+        const transaction = db.transaction(STORE, 'readwrite');
+        const store = transaction.objectStore(STORE);
+        const request = store.get(id);
+        request.onsuccess = () => {
+          const session: PrivateSession | undefined = request.result;
+          if (!session || (!starting && (
+            session.localTranscription?.id !== transcription.id ||
+            session.localTranscription.state !== 'running'
+          ))) return;
+          const segments = update(session);
+          saved = { ...session, segments, localTranscription: transcription,
+            summary: segments === session.segments ? session.summary : undefined };
+          store.put(saved);
+        };
+        transaction.oncomplete = () => resolve(saved);
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+  },
   // Update only transfer metadata. Another tab may have edited or removed the note.
   setSync: async (id: string, sync: PrivateSession['sync']) => {
     const db = await openDb();

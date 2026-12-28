@@ -113,6 +113,31 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
   await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Bahasa rekaman' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Siapkan Whisper dan transkripsi' })).toBeEnabled();
+  await expect(page).toHaveURL(/\/app\/private\?open=/);
+  await page.evaluate(async () => {
+    const id = new URLSearchParams(location.search).get('open');
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('recaps-private');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction('sessions', 'readwrite');
+      const store = transaction.objectStore('sessions');
+      const request = store.get(id);
+      request.onsuccess = () => store.put({
+        ...request.result,
+        localTranscription: { id: 'interrupted-fixture', language: 'id-en', state: 'running' },
+      });
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+  });
+  await page.reload();
+  await expect(page.locator('main').getByRole('alert')).toContainText('Transkripsi tadi terputus');
+  await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
+  await expect(page.getByRole('button', { name: 'Siapkan Whisper dan transkripsi' })).toBeEnabled();
 });
 
 test('a phone exposes local transcription and no second provider key', async ({ page }) => {
@@ -194,6 +219,12 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
       const transcript = page.getByRole('list', { name: 'Segmen transkrip' });
       await expect(transcript).toContainText(/proposal|friday|budget|million|server|twenty/i);
       await expect(transcript).toContainText(/budi|laporan|jumat|desember/i);
+      await expect(page).toHaveURL(/\/app\/private\?open=/);
+      await context.setOffline(false);
+      await page.reload();
+      await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
+      await expect(transcript).toContainText(/budi|laporan|jumat|desember/i);
+      await context.setOffline(true);
     }
     const silence = Buffer.alloc(44 + 32000);
     silence.write('RIFF', 0); silence.writeUInt32LE(silence.length - 8, 4);
