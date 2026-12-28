@@ -328,7 +328,7 @@ def create_llm_summary(
         TranscriptSegment.meeting_id == meeting.id, TranscriptSegment.user_id == user.id,
     ).order_by(TranscriptSegment.idx)).all()
     try:
-        result = summarize_segments(segments, provider)
+        result = summarize_segments(segments, provider, language=meeting.language)
     except AccountLlmUnavailable as exc:
         raise ApiError(503, "account_llm_unavailable", str(exc)) from exc
     save_summary(db, meeting, result)

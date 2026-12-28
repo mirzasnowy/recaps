@@ -56,8 +56,14 @@ class FasterWhisperEngine:
 
     def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
         try:
+            mixed = language == "mixed"
             segs, _info = _get_fw_model().transcribe(
-                _read_samples(wav_path), language=language, vad_filter=True, beam_size=5
+                _read_samples(wav_path),
+                language=None if mixed else language,
+                multilingual=mixed,
+                condition_on_previous_text=not mixed,
+                vad_filter=True,
+                beam_size=5,
             )
             return [
                 AsrSegment(int(s.start * 1000), int(s.end * 1000), s.text.strip())

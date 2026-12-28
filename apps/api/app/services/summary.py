@@ -77,14 +77,20 @@ def _call_llm(user_content: str, groq: AccountLlm | None) -> tuple[str, int, int
     return result.text, result.input_tokens, result.output_tokens, result.model or model
 
 
-def _summarize_chunk(text: str, groq: AccountLlm | None) -> tuple[SummaryOut, int, int, str]:
-    raw, in_tok, out_tok, model = _call_llm(f"TRANSKRIP:\n{text}", groq)
+def _summarize_chunk(
+    text: str, groq: AccountLlm | None, language: str,
+) -> tuple[SummaryOut, int, int, str]:
+    target = {"id": "Bahasa Indonesia", "mixed": "Bahasa Indonesia", "en": "English"}.get(
+        language, "otomatis",
+    )
+    prompt = f"Bahasa keluaran: {target}.\n\nTRANSKRIP:\n{text}"
+    raw, in_tok, out_tok, model = _call_llm(prompt, groq)
     try:
         return parse_summary_json(raw), in_tok, out_tok, model
     except (ValidationError, ValueError):
         # Ulangi satu kali dengan pesan galatnya.
         raw2, in2, out2, model2 = _call_llm(
-            f"TRANSKRIP:\n{text}\n\nKeluarkan hanya JSON yang sesuai skema.",
+            f"{prompt}\n\nKeluarkan hanya JSON yang sesuai skema.",
             groq,
         )
         try:
@@ -132,7 +138,9 @@ def _retain_supported_fields(items: list[ActionItem], lines: list[str]) -> list[
     return items
 
 
-def summarize_segments(segments, groq: AccountLlm | None = None) -> SummaryResult:
+def summarize_segments(
+    segments, groq: AccountLlm | None = None, *, language: str = "auto",
+) -> SummaryResult:
     if not any(seg.text.strip() for seg in segments):
         return SummaryResult(
             summary_md="Belum ada ucapan yang dapat diringkas.",
@@ -142,7 +150,7 @@ def summarize_segments(segments, groq: AccountLlm | None = None) -> SummaryResul
     lines = _segment_lines(segments)
     total_tokens = estimate_tokens("\n".join(lines))
     if total_tokens <= SINGLE_CALL_TOKEN_BUDGET:
-        out, in_tok, out_tok, model = _summarize_chunk("\n".join(lines), groq)
+        out, in_tok, out_tok, model = _summarize_chunk("\n".join(lines), groq, language)
         return SummaryResult(
             summary_md=out.summary_md,
             action_items=(_retain_supported_fields(out.action_items, lines)
@@ -169,21 +177,22 @@ def summarize_segments(segments, groq: AccountLlm | None = None) -> SummaryResul
     total_in = total_out = 0
     model = groq.model_id if groq else llm_model_name("summary")
     for part in parts:
-        out, in_tok, out_tok, model = _summarize_chunk("\n".join(part), groq)
+        out, in_tok, out_tok, model = _summarize_chunk("\n".join(part), groq, language)
         partials.append(out)
         total_in += in_tok
         total_out += out_tok
     combined = "\n\n".join(p.summary_md for p in partials)
     final, in_tok, out_tok, model = _summarize_chunk(
-        f"RINGKASAN BAGIAN:\n{combined}", groq
+        f"RINGKASAN BAGIAN:\n{combined}", groq, language
     )
     total_in += in_tok
     total_out += out_tok
-    # Action items digabung dari semua bagian (dedupe per task).
-    seen: set[str] = set()
+    # Preserve similar tasks assigned to different people or due at different times.
+    seen: set[tuple[str, str, str]] = set()
     action_items: list[ActionItem] = []
     for item in [a for p in partials for a in p.action_items] + final.action_items:
-        key = item.task.strip().lower()
+        key = (item.task.strip().casefold(), (item.owner or "").strip().casefold(),
+               (item.due or "").strip().casefold())
         if key not in seen:
             seen.add(key)
             action_items.append(item)
