@@ -189,7 +189,7 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await page.getByRole('button', { name: 'Batalkan transkripsi' }).click();
     await expect(page.getByText(/Transkripsi dibatalkan/)).toBeVisible();
     await run.click();
-    await expect(page.getByText(/proposal.*Friday/i)).toBeVisible({ timeout: 90000 });
+    await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
     // Use the same fixture as a browser microphone, then process the completed WebM offline.
     await page.getByRole('button', { name: 'Rekam', exact: true }).click();
     await page.locator('#private-title').fill('Rekam offline');
@@ -201,6 +201,14 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.getByText(/proposal.*Friday/i)).toHaveCount(0);
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
+    await page.locator('#private-question').fill('proposal Friday');
+    await page.getByRole('button', { name: 'Tanya', exact: true }).click();
+    await expect(page.getByText('Dari transkrip di perangkat ini:')).toBeVisible();
+    await expect(page.locator('[aria-live="polite"] li').filter({ hasText: /proposal/i }).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Hapus semua data lokal', exact: true }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Hapus semua data lokal' }).click();
+    await expect(page.getByText('Semua data privat di perangkat ini sudah dihapus.')).toBeVisible();
+    await expect(page.locator('button[aria-label^="Hapus sesi "]')).toHaveCount(0);
     expect(uploads).toEqual([]);
     await context.setOffline(false);
     await page.getByRole('link', { name: 'AI & salinan', exact: true }).click();

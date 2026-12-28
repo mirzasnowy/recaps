@@ -1,0 +1,94 @@
+"""Disposable loopback browser lab. No routes added to deployed services."""
+
+import json
+import os
+import re
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+from cryptography.fernet import Fernet
+from sqlalchemy import select
+
+import local_preview
+
+
+def main():
+    lab = Path(os.environ["RECAPS_BROWSER_LAB"]).resolve(strict=True)
+    if not (lab / "isolated").is_file():
+        raise RuntimeError("Expected an isolated working directory")
+    local_preview.DATA = lab / "data"
+    local_preview.configure()
+    os.environ.update(ASR_ENGINE="fake", SMTP_HOST="inbox.invalid",
+                      SMTP_FROM="Recaps <no-reply@recaps.id>",
+                      BYOK_ENCRYPTION_KEY=Fernet.generate_key().decode())
+    from app.db import SessionLocal
+    from app.models import PlanMeter, User
+    from app.services import email, registration
+    from app.services.llm.groq import GROQ_MODEL, GROQ_URL
+
+    if len(sys.argv) > 1:
+        with SessionLocal() as db, db.begin():
+            user = db.scalar(select(User).where(User.email == "browser@example.invalid"))
+            if sys.argv[1] == "expire":
+                assert user.email_verified_at is None
+                user.created_at = datetime.now(UTC) - timedelta(minutes=61)
+                db.flush()
+                assert registration.remove_expired(db) == 1
+            elif sys.argv[1] == "second":
+                sample = db.scalar(select(User).where(User.email.like("%@recaps.invalid")))
+                sample.email_verified_at = datetime.now(UTC)
+                sample.is_internal = True
+            elif sys.argv[1] == "quota":
+                meter = db.get(PlanMeter, user.id)
+                meter.requests = meter.daily = 50
+                meter.day = datetime.now(UTC).date().isoformat()
+            elif sys.argv[1] == "deleted":
+                assert user is None
+        return
+
+    def deliver(to, subject, body):
+        assert to == "browser@example.invalid"
+        target = lab / ("verify" if subject.startswith("Verifikasi") else "reset")
+        target.write_text(body.splitlines()[1])
+        return True
+
+    def transport(self, request):
+        assert str(request.url) == GROQ_URL
+        data = json.loads(request.content)
+        assert data["model"] == GROQ_MODEL
+        prompt = data["messages"][-1]["content"]
+        if prompt == "Reply OK.":
+            result = "OK"
+        elif "TRANSKRIP:" in prompt:
+            assert "Budi" in prompt
+            result = json.dumps(dict(summary_md="Tim memulai proyek bertahap.",
+                                     action_items=[dict(task="Siapkan spesifikasi", owner="Budi",
+                                                        due="Jumat")]))
+        else:
+            context, question = prompt.split("PERTANYAAN:")
+            answers = []
+            if "Mars" not in question:
+                for index, (quote, answer) in enumerate([
+                    ("50 juta rupiah", "Anggaran lima puluh juta."),
+                    ("Budi akan menyiapkan dokumen", "Penanggung jawabnya Budi."),
+                    ("Kode arsip Melati", "Kode arsipnya Melati."),
+                ], 1):
+                    line = next((s for s in context.splitlines() if quote in s), "")
+                    if line:
+                        ref = re.search(r"\[([TLK]\d+)\]", line)[1]
+                        answers.append(dict(index=1 if index == 3 else index, ref=ref,
+                                            answer=answer, quote=quote))
+            result = json.dumps(dict(answers=answers))
+        return httpx.Response(200, json={"choices": [{"message": {"content": result}}],
+                                         "usage": {"prompt_tokens": 42, "completion_tokens": 15}})
+
+    email.send_email = deliver
+    httpx.HTTPTransport.handle_request = transport
+    local_preview.configure = lambda: None
+    local_preview.run()
+
+
+if __name__ == "__main__":
+    main()
