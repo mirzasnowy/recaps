@@ -105,3 +105,16 @@ def test_signed_object_is_create_only(monkeypatch):
     assert result["headers"]["If-None-Match"] == "*"
     assert calls[0][1]["IfNoneMatch"] == "*"
     assert calls[0][1]["ContentLength"] == 7
+
+
+def test_duplicate_reference_fingerprint_warns_only_its_owner(user_a, user_b):
+    uploader, _ = user_a
+    another, _ = user_b
+    note = "/api/v1/documents/note"
+    assert uploader.post(note, json={"title": "Original", "text": "Exact fixture content"}).status_code == 201
+    same = {"title": "Renamed", "text": "Exact fixture content"}
+    warning = uploader.post(note, json=same)
+    assert warning.status_code == 409
+    assert warning.json()["error"]["code"] == "duplicate_content"
+    assert another.post(note, json=same).status_code == 201
+    assert uploader.post(note, json={**same, "allow_duplicate": True}).status_code == 201

@@ -1,6 +1,7 @@
 """Knowledge base: upload dokumen, catatan manual, daftar, hapus."""
 
 import contextlib
+import hashlib
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -62,6 +63,8 @@ def document_upload_url(
         raise ApiError(413, "file_too_large", "Dokumen terlalu besar.")
     uploads.check_admission(user, request, "document-sign")
     with uploads.write_lock(db):
+        if not payload.allow_duplicate:
+            uploads.warn_if_duplicate(db, user.id, Document, payload.content_fingerprint)
         _check_kb_quota(db, user, payload.size_bytes)
         doc_id = uuid.uuid4()
         key = f"u/{user.id}/d/{doc_id}/original"
@@ -73,6 +76,7 @@ def document_upload_url(
             filename=payload.filename,
             status="queued",
             bytes=payload.size_bytes,
+            content_fingerprint=payload.content_fingerprint,
             file_key=key,
         ))
         db.commit()
@@ -87,12 +91,17 @@ def create_note(
     db: Session = Depends(get_db),
 ):
     data = payload.text.encode("utf-8")
+    chunk_digest = hashlib.sha256(data).digest()
+    fingerprint = hashlib.sha256(chunk_digest).hexdigest()
     uploads.check_admission(user, request, "document-note")
     with uploads.write_lock(db):
+        if not payload.allow_duplicate:
+            uploads.warn_if_duplicate(db, user.id, Document, fingerprint)
         _check_kb_quota(db, user, len(data))
         filename = payload.title if payload.title.lower().endswith(".md") else f"{payload.title}.md"
         document = Document(
-            user_id=user.id, filename=filename, status="queued", bytes=len(data)
+            user_id=user.id, filename=filename, status="queued", bytes=len(data),
+            content_fingerprint=fingerprint,
         )
         db.add(document)
         db.commit()

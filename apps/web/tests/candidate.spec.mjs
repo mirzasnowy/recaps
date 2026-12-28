@@ -216,10 +216,13 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
       await expect(page.locator('#transkrip')).toContainText('Budi akan menyiapkan');
     }
     await page.goto('/app/new');
-    await page.locator('input[type=file]').setInputFiles(lab + '/mixed.wav');
-    await expect(page.getByText(/nama, ukuran, dan waktu modifikasi yang sama/)).toBeVisible();
+    await page.locator('input[type=file]').setInputFiles({
+      name: 'renamed.wav', mimeType: 'audio/wav', buffer: readFileSync(lab + '/mixed.wav'),
+    });
+    await button('Unggah dan proses').click();
+    await expect(page.getByText(/Isi rekaman yang sama sudah ada/)).toBeVisible();
     await expect(button('Unggah dan proses')).toBeDisabled();
-    await page.getByLabel(/Buat rapat baru dari file/).check();
+    await page.getByLabel(/Tetap buat rapat baru/).check();
     await expect(button('Unggah dan proses')).toBeEnabled();
     await page.goto('/app/m/' + meeting);
     await page.getByRole('tab', { name: 'Transkrip' }).click();
@@ -324,16 +327,13 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await button('Simpan catatan').click();
     const remove = page.getByRole('button', { name: /Hapus dokumen Arsip/ });
     await expect(remove).toBeVisible();
-    const duplicate = await page.request.post(api + '/documents/note', {
-      headers: { Origin: origin },
-      data: { title: 'Arsip', text: 'Kode arsip Melati untuk dokumen yang disimpan.' },
-    });
-    expect(duplicate.status()).toBe(201);
-    const extra = (await duplicate.json()).id;
-    await page.reload();
-    await expect(remove).toHaveCount(2);
-    expect((await page.request.delete(api + '/documents/' + extra, { headers: { Origin: origin } })).ok()).toBeTruthy();
-    await page.reload();
+    await page.locator('#note-title').fill('Salinan');
+    await page.locator('#note-text').fill('Kode arsip Melati untuk dokumen yang disimpan.');
+    await button('Simpan catatan').click();
+    const warning = page.getByRole('dialog', { name: 'Isi referensi sudah ada' });
+    await expect(warning).toBeVisible();
+    await expect(page.getByRole('button', { name: /Hapus dokumen Salinan/ })).toHaveCount(0);
+    await warning.getByRole('button', { name: 'Batal' }).click();
     await expect(remove).toHaveCount(1);
     await ask('Apa kode arsip?', 'Kode arsipnya Melati.');
     await page.locator('.evidence summary').first().click();

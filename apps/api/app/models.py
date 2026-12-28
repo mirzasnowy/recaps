@@ -216,6 +216,7 @@ class Meeting(Base):
     error_code: Mapped[str | None] = mapped_column(Text)
     audio_key: Mapped[str | None] = mapped_column(Text)
     audio_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    content_fingerprint: Mapped[str | None] = mapped_column(String(64))
     duration_sec: Mapped[int | None] = mapped_column(Integer)
     use_kb: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -298,6 +299,7 @@ class Document(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, default="queued")
     file_key: Mapped[str | None] = mapped_column(Text)
     bytes: Mapped[int | None] = mapped_column(BigInteger)
+    content_fingerprint: Mapped[str | None] = mapped_column(String(64))
     error_code: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow

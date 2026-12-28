@@ -11,7 +11,7 @@ from starlette.requests import Request
 from app.config import get_settings
 from app.deps import client_ip
 from app.errors import ApiError, rate_limited
-from app.models import UploadReservation, User
+from app.models import Document, Meeting, UploadReservation, User
 from app.services import storage
 from app.services.queue import require_queue_capacity
 from app.services.state import hit_rate_limit
@@ -31,6 +31,20 @@ def check_admission(user: User, request: Request, operation: str) -> None:
         raise rate_limited()
     if operation in {"meeting-create", "meeting-sign", "document-note", "document-sign"}:
         require_queue_capacity()
+
+
+def warn_if_duplicate(
+    db: Session, user_id, model: type[Meeting] | type[Document], fingerprint: str | None,
+) -> None:
+    if not fingerprint:
+        return
+    statuses = ("queued", "processing", "done") if model is Meeting else ("queued", "indexed")
+    matching = db.scalar(select(model.id).where(
+        model.user_id == user_id, model.content_fingerprint == fingerprint,
+        model.status.in_(statuses),
+    ).limit(1))
+    if matching is not None:
+        raise ApiError(409, "duplicate_content", "Isi yang sama sudah ada di akunmu.")
 
 
 def confirm_lock(db: Session):
