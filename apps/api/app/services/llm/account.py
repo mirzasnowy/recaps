@@ -1,0 +1,127 @@
+"""A single account text connection. Browser keys are transient request data."""
+
+import uuid
+from dataclasses import dataclass, field
+from urllib.parse import urlsplit
+
+import httpx
+from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import GroqCredential
+from app.services.llm.base import LlmResult, LlmUnavailable
+
+PROVIDERS = {
+    "groq": ("Groq", "https://api.groq.com/openai/v1", "openai/gpt-oss-20b"),
+    "openai": ("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
+    "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini"),
+    "gemini": ("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai",
+               "gemini-2.5-flash"),
+}
+
+
+class AccountLlmUnavailable(LlmUnavailable):
+    pass
+
+
+def providers():
+    result = dict(PROVIDERS)
+    base = get_settings().byok_custom_base.rstrip("/")
+    if base:
+        url = urlsplit(base)
+        if url.scheme == "https" and url.hostname and not (
+            url.username or url.password or url.query or url.fragment
+        ):
+            result["custom"] = ("server lain", base, "")
+    return result
+
+
+def credential_cipher() -> Fernet:
+    try:
+        return Fernet(get_settings().byok_encryption_key.get_secret_value())
+    except (ValueError, TypeError) as exc:
+        raise AccountLlmUnavailable("Penyimpanan kunci server belum siap.") from exc
+
+
+def encrypt_key(user_id: uuid.UUID, key: str) -> bytes:
+    return credential_cipher().encrypt(user_id.bytes + key.encode())
+
+
+@dataclass
+class AccountLlm:
+    row: GroqCredential
+    browser_key: str = field(repr=False, default="")
+
+    @property
+    def model_id(self) -> str:
+        return f"{self.row.provider}/{self.row.model}"
+
+    def _key(self):
+        if self.row.storage == "browser":
+            if not self.browser_key or self.browser_key[-4:] != self.row.last_four:
+                raise AccountLlmUnavailable("Buka koneksi AI di browser yang menyimpan kuncinya.")
+            return self.browser_key
+        try:
+            data = credential_cipher().decrypt(self.row.ciphertext)
+            if not data.startswith(self.row.user_id.bytes):
+                raise InvalidToken()
+            return data[16:].decode()
+        except (InvalidToken, UnicodeError) as exc:
+            raise AccountLlmUnavailable("Kunci tidak dapat dibuka. Simpan ulang.") from exc
+
+    def complete(self, messages, *, max_tokens, temperature=0.2) -> LlmResult:
+        provider = providers().get(self.row.provider)
+        if not provider:
+            raise AccountLlmUnavailable("Penyedia ini belum dikonfigurasi di Recaps.")
+        label, base, _ = provider
+        key = self._key()
+        token_field = ("max_completion_tokens" if self.row.provider in {"groq", "openai"}
+                       else "max_tokens")
+        options = {"model": self.row.model, "messages": messages, token_field: max_tokens}
+        if self.row.provider != "openai":
+            options["temperature"] = temperature
+        if self.row.provider == "groq" and self.row.model.startswith("openai/gpt-oss-"):
+            options["reasoning_effort"] = "low"
+        try:
+            with httpx.Client(timeout=httpx.Timeout(45, connect=5), trust_env=False) as client:
+                response = client.post(
+                    base + "/chat/completions",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json=options,
+                )
+            if response.status_code in (401, 403):
+                raise AccountLlmUnavailable(f"{label} menolak kunci atau izin model.")
+            if response.status_code == 429:
+                raise AccountLlmUnavailable(f"Kuota {label} tercapai. Periksa akun penyedia.")
+            if response.status_code in (400, 404, 422):
+                raise AccountLlmUnavailable(
+                    f"{label} menolak permintaan (HTTP {response.status_code}). "
+                    "Periksa model dan format yang didukung."
+                )
+            response.raise_for_status()
+            body = response.json()
+            usage = body.get("usage") or {}
+            message = body["choices"][0]["message"]["content"]
+            if not isinstance(message, str) or not message.strip():
+                raise ValueError("Missing completion")
+            return LlmResult(message, int(usage.get("prompt_tokens", 0)),
+                             int(usage.get("completion_tokens", 0)), self.model_id)
+        except httpx.HTTPStatusError as exc:
+            raise AccountLlmUnavailable(
+                f"{label} gagal menjawab (HTTP {exc.response.status_code})."
+            ) from exc
+        except httpx.RequestError as exc:
+            raise AccountLlmUnavailable(f"Recaps tidak dapat terhubung ke {label}.") from exc
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+            raise AccountLlmUnavailable(f"Format jawaban {label} tidak sesuai.") from exc
+
+
+def for_account(db: Session, user_id: uuid.UUID, browser_key: str = "") -> AccountLlm | None:
+    row = db.get(GroqCredential, user_id)
+    return AccountLlm(row, browser_key) if row else None
+
+
+def is_account_model(model: str) -> bool:
+    prefix, sep, _ = model.partition("/")
+    return bool(sep and (prefix in PROVIDERS or prefix == "custom"))

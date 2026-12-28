@@ -5,7 +5,7 @@ export const providers = {
   whisper: ['Whisper di perangkat', '', '', 'whisper-tiny'],
   recaps: ['AI Recaps', '', '', ''],
   openai: ['OpenAI', 'https://api.openai.com/v1', 'gpt-4o-mini', 'whisper-1'],
-  groq: ['Groq', 'https://api.groq.com/openai/v1', 'llama-3.3-70b-versatile', 'whisper-large-v3-turbo'],
+  groq: ['Groq', 'https://api.groq.com/openai/v1', 'openai/gpt-oss-20b', ''],
   gemini: [
     'Google Gemini',
     'https://generativelanguage.googleapis.com/v1beta/openai',

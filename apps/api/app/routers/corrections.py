@@ -15,6 +15,7 @@ from app.deps import get_current_user, get_owned_meeting
 from app.errors import ApiError, not_found
 from app.jobs.common import rebuild_chunks_from_segments
 from app.models import GlossaryTerm, Summary, TranscriptChange, TranscriptSegment, User
+from app.services.llm.account import is_account_model
 from app.services.llm.extractive import extract_action_items, summarize_text
 
 router = APIRouter(prefix="/api/v1", tags=["corrections"])
@@ -177,7 +178,7 @@ def reindex(db, meeting):
     summary = db.get(Summary, meeting.id)
     # Editing is local. Never replace a paid/provider result with an extractive
     # summary or send an edited transcript to the provider implicitly.
-    if summary and not summary.model.startswith("groq/"):
+    if summary and not is_account_model(summary.model):
         text = " ".join(db.scalars(select(TranscriptSegment.text).where(
             TranscriptSegment.meeting_id == meeting.id).order_by(TranscriptSegment.idx)))
         prior = {t["task"]: t for t in summary.action_items}

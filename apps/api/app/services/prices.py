@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 
 from app.config import get_settings
+from app.services.llm.account import is_account_model
 
 _DEFAULTS = {
     "llm": {"default": {"input_per_million": 0.15, "output_per_million": 0.60}},
@@ -29,8 +30,8 @@ def load_prices() -> dict:
 
 
 def llm_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
-    if model.startswith("groq/"):
-        # Provider invoices are attached to the account owner's own Groq key.
+    if is_account_model(model):
+        # Provider invoices are attached to the account owner's provider account.
         return 0.0
     table = load_prices().get("llm", {})
     price = table.get(model) or table.get("default") or {}

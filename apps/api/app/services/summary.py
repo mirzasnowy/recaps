@@ -12,7 +12,7 @@ from app.observability import (
 )
 from app.services import prices
 from app.services.llm import get_llm_client, llm_model_name
-from app.services.llm.groq import GROQ_MODEL, GroqClient, GroqUnavailable
+from app.services.llm.account import AccountLlm, AccountLlmUnavailable
 from app.services.prompts import SUMMARY_PROMPT_VERSION, SUMMARY_SYSTEM_PROMPT
 
 log = get_logger("recaps.summary")
@@ -53,14 +53,15 @@ def parse_summary_json(raw: str) -> SummaryOut:
     return SummaryOut.model_validate_json(text)
 
 
-def _call_llm(user_content: str, groq: GroqClient | None) -> tuple[str, int, int, str]:
+def _call_llm(user_content: str, groq: AccountLlm | None) -> tuple[str, int, int, str]:
     client = groq or get_llm_client()
-    model = GROQ_MODEL if groq else llm_model_name("summary")
+    model = groq.model_id if groq else llm_model_name("summary")
     messages = [
         {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
         {"role": "user", "content": user_content},
     ]
-    result = client.complete(messages, model=model, max_tokens=2000, temperature=0.2)
+    result = (groq.complete(messages, max_tokens=2000) if groq else
+              client.complete(messages, model=model, max_tokens=2000, temperature=0.2))
     if result.input_tokens or result.output_tokens:
         llm_tokens_total.labels(direction="in", model=result.model or model).inc(
             result.input_tokens
@@ -76,7 +77,7 @@ def _call_llm(user_content: str, groq: GroqClient | None) -> tuple[str, int, int
     return result.text, result.input_tokens, result.output_tokens, result.model or model
 
 
-def _summarize_chunk(text: str, groq: GroqClient | None) -> tuple[SummaryOut, int, int, str]:
+def _summarize_chunk(text: str, groq: AccountLlm | None) -> tuple[SummaryOut, int, int, str]:
     raw, in_tok, out_tok, model = _call_llm(f"TRANSKRIP:\n{text}", groq)
     try:
         return parse_summary_json(raw), in_tok, out_tok, model
@@ -92,8 +93,8 @@ def _summarize_chunk(text: str, groq: GroqClient | None) -> tuple[SummaryOut, in
             summary_parse_failures_total.inc()
             log.warning("summary_parse_failure")
             if groq:
-                raise GroqUnavailable(
-                    "Format ringkasan Groq tidak valid. Coba buat ringkasan lagi."
+                raise AccountLlmUnavailable(
+                    "Format ringkasan dari penyedia tidak valid. Coba buat ringkasan lagi."
                 ) from exc
             return (
                 SummaryOut(summary_md=raw2.strip(), action_items=[]),
@@ -112,7 +113,26 @@ def _segment_lines(segments) -> list[str]:
     return lines
 
 
-def summarize_segments(segments, groq: GroqClient | None = None) -> SummaryResult:
+def _retain_supported_fields(items: list[ActionItem], lines: list[str]) -> list[ActionItem]:
+    source = " ".join(" ".join(lines).casefold().split())
+
+    def found(value: str | None) -> bool:
+        if not value:
+            return False
+        pattern = re.escape(" ".join(value.casefold().split()))
+        return bool(pattern and re.search(r"(?<!\w)" + pattern + r"(?!\w)", source))
+
+    anonymous = {"pembicara", "saya", "aku", "i", "me", "speaker"}
+    for item in items:
+        owner = item.owner or ""
+        if not found(owner) or owner.casefold() in anonymous:
+            item.owner = None
+        if not found(item.due):
+            item.due = None
+    return items
+
+
+def summarize_segments(segments, groq: AccountLlm | None = None) -> SummaryResult:
     if not any(seg.text.strip() for seg in segments):
         return SummaryResult(
             summary_md="Belum ada ucapan yang dapat diringkas.",
@@ -125,7 +145,8 @@ def summarize_segments(segments, groq: GroqClient | None = None) -> SummaryResul
         out, in_tok, out_tok, model = _summarize_chunk("\n".join(lines), groq)
         return SummaryResult(
             summary_md=out.summary_md,
-            action_items=out.action_items,
+            action_items=(_retain_supported_fields(out.action_items, lines)
+                          if groq else out.action_items),
             model=model,
             input_tokens=in_tok,
             output_tokens=out_tok,
@@ -146,7 +167,7 @@ def summarize_segments(segments, groq: GroqClient | None = None) -> SummaryResul
 
     partials: list[SummaryOut] = []
     total_in = total_out = 0
-    model = GROQ_MODEL if groq else llm_model_name("summary")
+    model = groq.model_id if groq else llm_model_name("summary")
     for part in parts:
         out, in_tok, out_tok, model = _summarize_chunk("\n".join(part), groq)
         partials.append(out)
@@ -168,7 +189,7 @@ def summarize_segments(segments, groq: GroqClient | None = None) -> SummaryResul
             action_items.append(item)
     return SummaryResult(
         summary_md=final.summary_md,
-        action_items=action_items,
+        action_items=_retain_supported_fields(action_items, lines) if groq else action_items,
         model=model,
         input_tokens=total_in,
         output_tokens=total_out,

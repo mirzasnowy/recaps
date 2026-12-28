@@ -54,6 +54,7 @@ export interface ActionItem {
 }
 
 export interface Summary {
+  model?: string;
   summary_md: string;
   action_items: ActionItem[];
 }

@@ -11,10 +11,13 @@ from app.db import SessionLocal
 from app.jobs.common import replace_segments_and_chunks
 from app.models import GroqCredential, Meeting, QaLog, UsageEvent
 from app.services.asr.base import AsrSegment
-from app.services.llm.groq import GROQ_MODEL, GROQ_URL
+from app.services.llm.account import PROVIDERS
 from tests.conftest import parse_sse, upload_meeting
 
-PATH = "/api/v1/settings/groq"
+_, BASE, GROQ_MODEL = PROVIDERS["groq"]
+GROQ_URL = BASE + "/chat/completions"
+
+PATH = "/api/v1/settings/llm"
 
 
 def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b, monkeypatch):
@@ -36,11 +39,11 @@ def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b,
         requests.append(prompt)
         if fail:
             return httpx.Response(429)
-        if prompt == "Reply OK.":
+        if prompt == "Reply with OK.":
             text = "OK"
         elif "TRANSKRIP" in prompt:
             text = json.dumps({"summary_md": "Ringkasan baru yang disintesis.",
-                               "action_items": [{"owner": "Rina", "task": "Kirim laporan",
+                               "action_items": [{"owner": "Budi", "task": "Kirim laporan",
                                                  "due": "Jumat"}]})
         elif "Jumat" not in prompt:
             text = '{"answers":[]}'
@@ -53,23 +56,25 @@ def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b,
 
     monkeypatch.setattr(httpx, "Client", lambda **kw: original_client(
         **kw, transport=httpx.MockTransport(transport)))
-    saved = browser.put(PATH, json={"key": key})
+    saved = browser.put(PATH, json={"provider": "groq", "model": GROQ_MODEL,
+                                    "storage": "server", "key": key})
     assert saved.status_code == 200 and key not in saved.text
-    assert saved.json()["last_four"] == key[-4:] and not saved.json()["connected"]
-    assert not other.get(PATH).json()["saved"]
-    assert browser.post(PATH + "/test").json()["connected"]
+    assert saved.json()["connection"]["last_four"] == key[-4:]
+    assert not saved.json()["connection"]["connected"]
+    assert other.get(PATH).json()["connection"] is None
+    assert browser.post(PATH + "/test").json()["connection"]["connected"]
     assert browser.post("/api/v1/auth/logout").status_code == 200
     assert browser.post("/api/v1/auth/login", json={
         "email": account["email"], "password": "kata-sandi-kuat-123",
     }).status_code == 200
-    assert browser.get(PATH).json()["connected"]
+    assert browser.get(PATH).json()["connection"]["connected"]
     with SessionLocal() as db:
         assert key.encode() not in db.get(GroqCredential, uid).ciphertext
 
     uploaded_id, _ = upload_meeting(browser)
     summary = browser.get(f"/api/v1/meetings/{uploaded_id}/summary").json()
     assert summary["summary_md"] == "Ringkasan baru yang disintesis."
-    assert summary["action_items"][0]["owner"] == "Rina"
+    assert summary["action_items"][0]["owner"] == "Budi"
     with SessionLocal() as db, db.begin():
         mid = uuid.UUID(uploaded_id)
         meeting = db.get(Meeting, mid)
@@ -106,5 +111,47 @@ def test_account_groq_routes_jobs_and_questions_without_fallback(user_a, user_b,
     failed = dict(parse_sse(browser.post(path, json={
         "question": "Kapan laporan dikirim?", "mode": "post",
     }).text))
-    assert failed["error"]["code"] == "groq_unavailable" and "token" not in failed
-    assert browser.delete(PATH).json()["saved"] is False
+    assert failed["error"]["code"] == "account_llm_unavailable" and "token" not in failed
+    assert browser.delete(PATH).json()["connection"] is None
+
+
+def test_browser_key_never_persists_and_uses_selected_provider(user_a, monkeypatch):
+    browser, account = user_a
+    key = "qa-browser-only-0456"
+    calls = []
+    original_client = httpx.Client
+
+    def transport(request):
+        assert request.url.host == "api.openai.com"
+        assert request.headers["Authorization"] == f"Bearer {key}"
+        data = json.loads(request.content)
+        calls.append(data["model"])
+        assert data["model"] == "gpt-4o-mini"
+        reply = (
+            '{"summary_md":"Keputusan dan tindak lanjut.","action_items":'
+            '[{"task":"Siapkan dokumen","owner":"Nama Fiktif","due":"31 Januari"}]}'
+            if "TRANSKRIP" in data["messages"][-1]["content"] else "OK"
+        )
+        return httpx.Response(200, json={"choices": [{"message": {"content": reply}}],
+                                         "usage": {"prompt_tokens": 5, "completion_tokens": 4}})
+
+    monkeypatch.setattr(httpx, "Client", lambda **kw: original_client(
+        **kw, transport=httpx.MockTransport(transport)))
+    saved = browser.put(PATH, json={"provider": "openai", "model": "gpt-4o-mini",
+                                    "last_four": "0456"})
+    assert saved.json()["connection"]["storage"] == "browser"
+    assert key not in saved.text
+    with SessionLocal() as db:
+        assert db.get(GroqCredential, uuid.UUID(account["id"])).ciphertext == b""
+    assert browser.post(PATH + "/test").status_code == 503
+    headers = {"X-Recaps-AI-Key": key}
+    assert browser.post(PATH + "/test", headers=headers).json()["connection"]["connected"]
+    mid, _ = upload_meeting(browser)
+    summary = f"/api/v1/meetings/{mid}/summary"
+    assert browser.get(summary).status_code == 404
+    assert browser.post(summary).status_code == 503
+    generated = browser.post(summary, headers=headers).json()
+    assert generated["model"] == "openai/gpt-4o-mini"
+    assert generated["action_items"][0]["owner"] is None
+    assert generated["action_items"][0]["due"] is None
+    assert calls == ["gpt-4o-mini", "gpt-4o-mini"]

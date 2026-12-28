@@ -7,6 +7,8 @@ import { messageForError } from '@/lib/errors';
 import { Markdown, citationLabel } from '@/lib/markdown';
 import type { Citation } from '@/lib/types';
 import { Alert, Toggle } from './ui';
+import { useDeviceAI } from './DeviceAI';
+import { accountAiKey, useAiSettings } from '@/lib/account-ai';
 import { ArrowUp, Square, ThumbsUp, ThumbsDown, BookOpen } from 'lucide-react';
 import { Exchange, Evidence } from './MeetingSurface';
 import { Mark } from './chrome';
@@ -44,6 +46,8 @@ export default function AskBox({
   placeholder?: string;
   onCitation?: (c: Citation) => void;
 }) {
+  const { account } = useDeviceAI();
+  const ai = useAiSettings(account);
   const [question, setQuestion] = React.useState('');
   const [useKb, setUseKb] = React.useState(useKbDefault);
   const [entries, setEntries] = React.useState<QaEntry[]>([]);
@@ -93,6 +97,7 @@ export default function AskBox({
           }
         },
         ctrl.signal,
+        await accountAiKey(account, ai.data?.connection),
       );
       patch((en) => ({ ...en, streaming: false }));
     } catch (err) {

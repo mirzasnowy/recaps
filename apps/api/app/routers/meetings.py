@@ -22,12 +22,16 @@ from app.deps import (
     paginate,
 )
 from app.errors import ApiError, not_found
+from app.jobs.common import save_summary
 from app.models import ExtensionMeeting, Meeting, Summary, TranscriptSegment, User
+from app.routers.account_llm import browser_key, check_connection_rate
 from app.routers.corrections import reindex, revision, save_revision
 from app.schemas import MeetingCreateIn, MeetingPatchIn, SegmentPatchIn, TaskPatchIn, UploadUrlIn
 from app.services import quota, storage, uploads
 from app.services.http_streams import LimitedStream, stream_slot
+from app.services.llm.account import AccountLlmUnavailable, for_account, is_account_model
 from app.services.queue import enqueue
+from app.services.summary import summarize_segments
 
 router = APIRouter(prefix="/api/v1/meetings", tags=["meetings"])
 
@@ -278,12 +282,38 @@ def get_summary(
         raise ApiError(404, "summary_not_ready", "Ringkasan belum tersedia.")
     return {
         "meeting_id": str(meeting.id),
-        "version": 0 if summary.model.startswith("groq/") else revision(db, meeting.id),
+        "version": 0 if is_account_model(summary.model) else revision(db, meeting.id),
         "summary_md": summary.summary_md,
         "action_items": summary.action_items,
         "model": summary.model,
         "prompt_version": summary.prompt_version,
     }
+
+
+@router.post("/{meeting_id}/summary")
+def create_llm_summary(
+    meeting_id: str, request: Request, user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_connection_rate(user, "summary")
+    meeting = get_owned_meeting(db, user.id, meeting_id)
+    db.refresh(meeting, with_for_update=True)
+    if meeting.status != "done" or meeting.mode != "cloud":
+        raise ApiError(409, "summary_not_ready", "Tunggu sampai transkripsi selesai.")
+    provider = for_account(db, user.id, browser_key(request))
+    if provider is None:
+        raise ApiError(409, "ai_key_missing", "Siapkan koneksi model bahasa di Pengaturan.")
+    segments = db.scalars(select(TranscriptSegment).where(
+        TranscriptSegment.meeting_id == meeting.id, TranscriptSegment.user_id == user.id,
+    ).order_by(TranscriptSegment.idx)).all()
+    try:
+        result = summarize_segments(segments, provider)
+    except AccountLlmUnavailable as exc:
+        raise ApiError(503, "account_llm_unavailable", str(exc)) from exc
+    save_summary(db, meeting, result)
+    meeting.error_code = None
+    db.commit()
+    return get_summary(meeting_id, user, db)
 
 
 @router.patch("/{meeting_id}/tasks/{index}")

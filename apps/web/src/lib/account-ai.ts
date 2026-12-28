@@ -1,0 +1,85 @@
+import { useQuery } from '@tanstack/react-query';
+import { apiFetch } from './api';
+
+export const aiSettings = '/settings/llm';
+export type Connection = {
+  provider: string;
+  model: string;
+  storage: 'browser' | 'server';
+  last_four: string;
+  connected: boolean;
+};
+export type AiSettings = {
+  connection: Connection | null;
+  providers: { id: string; label: string; default_model: string }[];
+};
+type EncryptedKey = { cipher: ArrayBuffer; iv: Uint8Array<ArrayBuffer>; key: CryptoKey };
+
+async function openVault(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('recaps-account-ai', 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore('connections'); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(new Error('Penyimpanan terenkripsi browser tidak tersedia.'));
+    req.onblocked = () => reject(new Error('Tutup tab Recaps lain lalu coba lagi.'));
+  });
+}
+
+async function vault<T>(
+  mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest<T>,
+): Promise<T> {
+  const db = await openVault();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transaction = db.transaction('connections', mode);
+      const request = operation(transaction.objectStore('connections'));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(new Error('Kunci terenkripsi tidak dapat disimpan atau dibaca.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function getEncryptedKey(user: string): Promise<EncryptedKey | undefined> {
+  return vault('readonly', (store) => store.get(user));
+}
+
+export async function setEncryptedKey(user: string, value?: EncryptedKey) {
+  if (value) await vault('readwrite', (store) => store.put(value, user));
+  else await vault('readwrite', (store) => store.delete(user));
+}
+
+export async function encryptBrowserKey(user: string, value: string): Promise<EncryptedKey> {
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new TextEncoder();
+  const cipher = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: data.encode(user) }, key, data.encode(value),
+  );
+  return { key, iv, cipher };
+}
+
+export async function getBrowserKey(user?: string | null): Promise<string | undefined> {
+  if (!user) return;
+  const record = await getEncryptedKey(user);
+  if (!record) return;
+  const decrypted = await crypto.subtle.decrypt({
+    name: 'AES-GCM', iv: record.iv, additionalData: new TextEncoder().encode(user),
+  }, record.key, record.cipher);
+  return new TextDecoder().decode(decrypted);
+}
+
+export async function accountAiKey(user?: string | null, connection?: Connection | null) {
+  if (connection?.storage !== 'browser') return undefined;
+  return getBrowserKey(user);
+}
+
+export function useAiSettings(user?: string | null) {
+  return useQuery({
+    queryKey: ['account-ai', user],
+    queryFn: () => apiFetch<AiSettings>(aiSettings),
+    enabled: !!user,
+    retry: false,
+  });
+}

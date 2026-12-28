@@ -20,9 +20,9 @@ from app.observability import (
 from app.services import prices, quota
 from app.services.embed import get_embedder
 from app.services.llm import get_llm_client, llm_model_name
+from app.services.llm.account import AccountLlmUnavailable, for_account
 from app.services.llm.base import LlmUnavailable
 from app.services.llm.extractive import evidence_terms, question_parts
-from app.services.llm.groq import GROQ_MODEL, GroqUnavailable, for_account
 from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, QA_SYSTEM_PROMPT, REFUSAL
 from app.services.retrieval import (
     Retrieved,
@@ -175,11 +175,19 @@ def build_context(
     embedder = get_embedder()
     embed_started = time.perf_counter()
     query_vec = embedder.embed_query(retrieval_text)
+    parts = question_parts(question)[:3]
+    part_vectors = (
+        [embedder.embed_query(part) for part in parts]
+        if account_provider and len(parts) > 1 else []
+    )
     timings["embed"] = int((time.perf_counter() - embed_started) * 1000)
 
     if meeting is not None:
         if mode != "live":
             transcript_hits = search_transcript(db, user.id, meeting.id, query_vec, limit=6)
+            for vector in part_vectors:
+                transcript_hits.extend(search_transcript(db, user.id, meeting.id, vector, limit=3))
+            transcript_hits.sort(key=lambda hit: hit.score, reverse=True)
         elif picked and picked[-1].idx > 0:
             transcript_hits = search_live_history(
                 db, user.id, meeting.id, picked[-1].idx, retrieval_text, query_vec, embedder
@@ -203,7 +211,15 @@ def build_context(
             )
 
     if use_kb or meeting is None:
-        for item in search_documents(db, user.id, query_vec, limit=4):
+        docs = search_documents(db, user.id, query_vec, limit=4)
+        for vector in part_vectors:
+            docs.extend(search_documents(db, user.id, vector, limit=2))
+        seen_docs = set()
+        for item in sorted(docs, key=lambda hit: hit.score, reverse=True):
+            evidence_id = item.document_id, item.page, item.text
+            if evidence_id in seen_docs:
+                continue
+            seen_docs.add(evidence_id)
             label = item.filename or "dokumen"
             if item.page:
                 label = f"{label}, hal {item.page}"
@@ -365,7 +381,7 @@ def _groq_answer(draft: str, parts: list[str], blocks: list[ContextBlock]):
             draft.strip().removeprefix("```json").removesuffix("```").strip()
         )
     except ValidationError as exc:
-        raise GroqUnavailable("Groq mengirim format jawaban yang tidak valid.") from exc
+        raise AccountLlmUnavailable("Penyedia mengirim format jawaban yang tidak valid.") from exc
     by_ref = {b.ref: b for b in blocks}
     valid = {}
     for item in result.answers:
@@ -398,14 +414,15 @@ def ask_stream(
     question: str,
     use_kb: bool,
     mode: str,
+    browser_key: str = "",
 ) -> Iterator[tuple[str, dict]]:
     """Hasilkan event SSE (token/citations/done/error) sesuai kontrak 7."""
     total_started = time.perf_counter()
-    groq = for_account(db, user.id)
+    groq = for_account(db, user.id, browser_key)
     blocks, timings = build_context(
         db, user, meeting, question, use_kb, mode, account_provider=groq is not None
     )
-    model = f"groq/{GROQ_MODEL}" if groq else llm_model_name("qa")
+    model = groq.model_id if groq else llm_model_name("qa")
     parts = question_parts(question)[:3]
     answered_count = 0
     answer_parts: list[str] = []
@@ -439,8 +456,8 @@ def ask_stream(
             answer, citations, answered_count = _groq_answer(result.text, parts, blocks)
             answer_parts.append(answer)
             yield "token", {"t": answer}
-        except GroqUnavailable as exc:
-            error_code = "groq_unavailable"
+        except AccountLlmUnavailable as exc:
+            error_code = "account_llm_unavailable"
             yield "error", {"code": error_code, "message": str(exc)}
         timings["llm_first_token"] = int((time.perf_counter() - total_started) * 1000)
     else:

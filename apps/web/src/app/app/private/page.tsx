@@ -10,8 +10,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { recognizeHere, installed } from '@/lib/browser-whisper';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
+import { accountAiKey, useAiSettings } from '@/lib/account-ai';
 import { destination, processText, providers, transcribe } from '@/lib/device-ai';
-import { currentUser, downloadBlob } from '@/lib/api';
+import { apiFetch, currentUser, downloadBlob } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
 import { formatDate, formatMs, formatTimer } from '@/lib/format';
 import { Markdown } from '@/lib/markdown';
@@ -86,6 +87,8 @@ export default function PrivatePage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
   const qc = useQueryClient();
   const ai = useDeviceAI();
+  const accountAI = useAiSettings(ai.account);
+  const accountConnection = accountAI.data?.connection;
   const [pending, setPending] = React.useState<{
     task: 'summary' | 'ask' | 'audio';
     target: string;
@@ -458,7 +461,7 @@ export default function PrivatePage() {
       setLocalAnswer(null);
       setCloudAnswer('');
     }
-    if (profile.provider === 'local') {
+    if (profile.provider === 'local' && !(task !== 'audio' && accountConnection)) {
       if (task === 'ask') setLocalAnswer(answerLocal(question, current.segments));
       if (task === 'summary') setSummary(summarizeLocal(current.segments));
       return;
@@ -468,14 +471,16 @@ export default function PrivatePage() {
       return;
     }
     try {
-      if (profile.provider === 'recaps' && options.data?.extractive)
+      if (profile.provider === 'recaps' && options.data?.extractive && !accountConnection)
         throw new Error(
           'AI Recaps belum tersedia. Buka AI & salinan lalu pilih Di perangkat atau penyedia lain.',
         );
       const excerpts = task === 'ask' ? relevantContext(question, current.segments) : current.segments;
       setPending({
         task,
-        target: destination(profile),
+        target: task !== 'audio' && accountConnection
+          ? 'Recaps dan ' + (accountAI.data?.providers.find((p) => p.id === accountConnection.provider)?.label || 'penyedia akun')
+          : destination(profile),
         context:
           task === 'audio' ? '' : excerpts.map((s) => '[' + formatMs(s.start_ms) + '] ' + s.text).join('\n'),
       });
@@ -503,7 +508,11 @@ export default function PrivatePage() {
         ]);
         setNotice('Transkrip ditambahkan ke catatan di perangkat ini.');
       } else {
-        const reply = await processText(ai.profiles.text, context, task === 'ask' ? question.trim() : '');
+        const query = task === 'ask' ? question.trim() : '';
+        const reply = accountConnection ? (await apiFetch<{ text: string }>('/device/assist', {
+          method: 'POST', body: { context, question: query },
+          aiKey: await accountAiKey(ai.account, accountConnection),
+        })).text : await processText(ai.profiles.text, context, query);
         if (task === 'summary') {
           await persist({ ...current, summary: reply });
           setSummary(null);
@@ -1030,7 +1039,7 @@ export default function PrivatePage() {
                     )}
                   </div>
                   <p className="hint">
-                    {ai.profiles.text.provider === 'local'
+                    {ai.profiles.text.provider === 'local' && !accountConnection
                       ? 'Cari kutipan dari transkrip di browser ini.'
                       : 'Kamu bisa memeriksa kutipan sebelum mengirimnya.'}
                   </p>

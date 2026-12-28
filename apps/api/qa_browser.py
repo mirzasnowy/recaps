@@ -26,7 +26,9 @@ def main():
     from app.db import SessionLocal
     from app.models import PlanMeter, User
     from app.services import email, registration
-    from app.services.llm.groq import GROQ_MODEL, GROQ_URL
+    from app.services.llm.account import PROVIDERS
+
+    _, base, model = PROVIDERS["groq"]
 
     if len(sys.argv) > 1:
         with SessionLocal() as db, db.begin():
@@ -55,11 +57,11 @@ def main():
         return True
 
     def transport(self, request):
-        assert str(request.url) == GROQ_URL
+        assert str(request.url) == base + "/chat/completions"
         data = json.loads(request.content)
-        assert data["model"] == GROQ_MODEL
+        assert data["model"] == model
         prompt = data["messages"][-1]["content"]
-        if prompt == "Reply OK.":
+        if prompt == "Reply with OK.":
             result = "OK"
         elif "TRANSKRIP:" in prompt:
             assert "Budi" in prompt
