@@ -13,6 +13,7 @@ export type AiSettings = {
   connection: Connection | null;
   providers: { id: string; label: string; default_model: string }[];
   source?: "browser" | "server";
+  reported_model?: string | null;
 };
 type EncryptedKey = {
   cipher: ArrayBuffer;

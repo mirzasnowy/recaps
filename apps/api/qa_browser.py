@@ -104,8 +104,10 @@ def main():
                         answers.append(dict(index=1 if index == 3 else index, ref=ref,
                                             answer=answer, quote=quote))
             result = json.dumps(dict(answers=answers))
-        return httpx.Response(200, json={"choices": [{"message": {"content": result}}],
-                                         "usage": {"prompt_tokens": 42, "completion_tokens": 15}})
+        return httpx.Response(200, json={
+            "model": model, "choices": [{"message": {"content": result}}],
+            "usage": {"prompt_tokens": 42, "completion_tokens": 15},
+        })
 
     email.send_email = deliver
     httpx.HTTPTransport.handle_request = transport

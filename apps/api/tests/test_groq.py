@@ -313,3 +313,50 @@ def test_same_grounded_answer_with_server_browser_and_provider_failure(user_a, m
         assert db.scalar(select(func.sum(UsageEvent.amount)).where(
             UsageEvent.user_id == uid, UsageEvent.kind == "llm_in_tokens",
         )) == 99
+
+
+def test_groq_project_rejection_is_removed_from_that_key_catalog(user_a, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.services.llm import account
+
+    browser, _ = user_a
+    key = "test-recaps-model-plan"
+    listed_only = "listed-but-denied"
+    cache = {}
+    original_client = httpx.Client
+
+    def transport(request):
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [
+                {"id": GROQ_MODEL}, {"id": listed_only}, {"id": "retired", "active": False},
+            ]})
+        if json.loads(request.content)["model"] == listed_only:
+            return httpx.Response(403, json={"error": {"code": "model_permission_blocked_project"}})
+        return httpx.Response(200, json={
+            "model": GROQ_MODEL,
+            "choices": [{"message": {"content": "OK"}}],
+        })
+
+    monkeypatch.setattr(account, "get_redis", lambda: SimpleNamespace(
+        setex=lambda name, ttl, value: cache.update({name: value}),
+        mget=lambda keys: [cache.get(name) for name in keys],
+    ))
+    monkeypatch.setattr(
+        httpx, "Client",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(transport), **kwargs),
+    )
+    headers = {"X-Recaps-AI-Key": key}
+    input_model = {"provider": "groq", "storage": "browser", "last_four": key[-4:]}
+    assert browser.put(PATH, json={**input_model, "model": listed_only}).is_success
+    denied = browser.post(PATH + "/test", headers=headers)
+    assert denied.status_code == 503
+    assert "izin proyek" in denied.json()["error"]["message"]
+    assert browser.post(PATH + "/models", json={"provider": "groq", "key": key}).json() == {
+        "models": [GROQ_MODEL],
+    }
+    assert browser.post(PATH + "/models", json={"provider": "groq", "key": "different-key"}).json() == {
+        "models": [listed_only, GROQ_MODEL],
+    }
+    assert browser.put(PATH, json={**input_model, "model": GROQ_MODEL}).is_success
+    assert browser.post(PATH + "/test", headers=headers).json()["reported_model"] == GROQ_MODEL
