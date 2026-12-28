@@ -196,6 +196,53 @@
           }
         },
         {
+          "uid": "recaps-throttling",
+          "title": "Sustained request throttling",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "recaps-prom",
+              "relativeTimeRange": {
+                "from": 120,
+                "to": 0
+              },
+              "model": {
+                "refId": "A",
+                "expr": "recaps_api_recent_429 >= bool 30",
+                "instant": true,
+                "range": false
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "model": {
+                "refId": "B",
+                "type": "math",
+                "expression": "$A > 0.5",
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                }
+              }
+            }
+          ],
+          "noDataState": "NoData",
+          "execErrState": "Error",
+          "for": "2m",
+          "annotations": {
+            "summary": "Inspect sustained API throttling and correlate with queue and readiness"
+          },
+          "labels": {
+            "service": "recaps"
+          }
+        },
+        {
           "uid": "recaps-worker",
           "title": "No RQ worker or worker telemetry",
           "condition": "B",

@@ -6,16 +6,28 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+from starlette.requests import Request
 
 from app.config import get_settings
-from app.errors import ApiError
-from app.models import UploadReservation
+from app.deps import client_ip
+from app.errors import ApiError, rate_limited
+from app.models import UploadReservation, User
 from app.services import storage
+from app.services.state import hit_rate_limit
 
 URL_SECONDS = 900
 # Allow for a transfer started before its signed URL expired.
 CLEANUP_GRACE = timedelta(hours=1)
 _local_lock = threading.RLock()
+
+
+def check_admission(user: User, request: Request, operation: str) -> None:
+    if not get_settings().cloud_ingest_enabled:
+        raise ApiError(503, "ingest_paused", "Unggahan cloud sedang dijeda.")
+    if not hit_rate_limit(f"rl:ingest:{operation}:ip:{client_ip(request)}", 60, 60):
+        raise rate_limited()
+    if not hit_rate_limit(f"rl:ingest:{operation}:user:{user.id}", 15, 60):
+        raise rate_limited()
 
 
 def confirm_lock(db: Session):

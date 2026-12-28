@@ -15,13 +15,14 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import SessionLocal, get_db
 from app.deps import (
+    client_ip,
     decode_cursor,
     get_current_user,
     get_owned_meeting,
     meeting_out,
     paginate,
 )
-from app.errors import ApiError, not_found
+from app.errors import ApiError, not_found, rate_limited
 from app.jobs.common import save_summary
 from app.models import ExtensionMeeting, Meeting, Summary, TranscriptSegment, User
 from app.routers.account_llm import check_connection_rate, request_connection
@@ -31,6 +32,7 @@ from app.services import quota, storage, uploads
 from app.services.http_streams import LimitedStream, stream_slot
 from app.services.llm.account import AccountLlmUnavailable, is_account_model
 from app.services.queue import enqueue
+from app.services.state import hit_rate_limit
 from app.services.summary import summarize_segments
 
 router = APIRouter(prefix="/api/v1/meetings", tags=["meetings"])
@@ -51,6 +53,15 @@ def create_meeting(
     token_id = getattr(request.state, "extension_token_id", None)
     if token_id and (payload.source != "live" or payload.mode != "cloud"):
         raise ApiError(403, "forbidden", "Token ekstensi hanya untuk rapat live.")
+    if payload.source == "upload" and payload.mode == "cloud":
+        uploads.check_admission(user, request, "meeting-create")
+    elif payload.source == "live" and payload.mode == "cloud":
+        if not get_settings().cloud_live_enabled:
+            raise ApiError(503, "live_paused", "Rapat live cloud sedang dijeda.")
+        if not hit_rate_limit(f"rl:meeting:live:ip:{client_ip(request)}", 60, 60):
+            raise rate_limited()
+        if not hit_rate_limit(f"rl:meeting:live:user:{user.id}", 15, 60):
+            raise rate_limited()
     quota.verify_ai(user)
     meeting = Meeting(
         user_id=user.id,
@@ -148,9 +159,11 @@ def delete_meeting(
 def meeting_upload_url(
     meeting_id: str,
     payload: UploadUrlIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    uploads.check_admission(user, request, "meeting-sign")
     with uploads.write_lock(db):
         meeting = get_owned_meeting(db, user.id, meeting_id)
         if meeting.mode == "private":
@@ -175,9 +188,11 @@ def meeting_upload_url(
 @router.post("/{meeting_id}/complete-upload", status_code=202)
 def meeting_complete_upload(
     meeting_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    uploads.check_admission(user, request, "meeting-complete")
     with uploads.confirm_lock(db):
         meeting = get_owned_meeting(db, user.id, meeting_id)
         if meeting.mode == "private":
@@ -300,6 +315,8 @@ def create_llm_summary(
     db.refresh(meeting, with_for_update=True)
     if meeting.status != "done" or meeting.mode != "cloud":
         raise ApiError(409, "summary_not_ready", "Tunggu sampai transkripsi selesai.")
+    if not get_settings().cloud_ask_enabled:
+        raise ApiError(503, "ask_paused", "AI cloud sedang dijeda.")
     provider = request_connection(db, user, request)
     if provider is None:
         raise ApiError(409, "ai_key_missing", "Siapkan koneksi model bahasa di Pengaturan.")

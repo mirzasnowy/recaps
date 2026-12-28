@@ -3,7 +3,7 @@
 import contextlib
 import uuid
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
@@ -50,6 +50,7 @@ def _check_kb_quota(db: Session, user: User, additional_bytes: int) -> None:
 @router.post("/upload-url")
 def document_upload_url(
     payload: UploadUrlIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -59,6 +60,7 @@ def document_upload_url(
         raise ApiError(400, "unsupported_format", "Format dokumen tidak didukung.")
     if payload.size_bytes > get_settings().max_document_bytes:
         raise ApiError(413, "file_too_large", "Dokumen terlalu besar.")
+    uploads.check_admission(user, request, "document-sign")
     with uploads.write_lock(db):
         _check_kb_quota(db, user, payload.size_bytes)
         doc_id = uuid.uuid4()
@@ -80,10 +82,12 @@ def document_upload_url(
 @router.post("/note", status_code=201)
 def create_note(
     payload: NoteIn,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     data = payload.text.encode("utf-8")
+    uploads.check_admission(user, request, "document-note")
     with uploads.write_lock(db):
         _check_kb_quota(db, user, len(data))
         filename = payload.title if payload.title.lower().endswith(".md") else f"{payload.title}.md"
@@ -105,9 +109,11 @@ def create_note(
 @router.post("/{document_id}/complete-upload", status_code=202)
 def document_complete_upload(
     document_id: str,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    uploads.check_admission(user, request, "document-complete")
     with uploads.confirm_lock(db):
         document = get_owned_document(db, user.id, document_id)
         if document.status == "indexed":

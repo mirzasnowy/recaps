@@ -276,6 +276,9 @@ def create_ws_ticket(
 ):
     from app.services.state import create_ws_ticket as make_ticket
 
+    if not get_settings().cloud_live_enabled:
+        raise ApiError(503, 'live_paused', 'Rapat live cloud sedang dijeda.')
+
     if not hit_rate_limit(f"rl:ws-ticket:{user.id}", 30, 60) or not hit_rate_limit(
         f"rl:ws-ticket:ip:{client_ip(request)}", 120, 60
     ):

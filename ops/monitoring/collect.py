@@ -89,6 +89,10 @@ def audit_entry(line, since, now):
         return None
 
 
+def recent_throttles(entries):
+    return sum(json.loads(line)["status"] == 429 for _, line in entries)
+
+
 def push_audit(compose, signals):
     now = time.time_ns()
     minimum = now - AUDIT_WINDOW_SECONDS * 10**9
@@ -100,9 +104,11 @@ def push_audit(compose, signals):
         compose, "logs", "--no-color", "--no-log-prefix",
         "--since", f"{AUDIT_WINDOW_SECONDS}s", "--tail", "2000", "api",
     )
-    entries = sorted(filter(None, (audit_entry(line, since, now) for line in logs.splitlines())))
+    recent = sorted(filter(None, (audit_entry(line, minimum, now) for line in logs.splitlines())))
+    throttled = recent_throttles(recent)
+    entries = [(stamp, line) for stamp, line in recent if stamp > since]
     if not entries:
-        return
+        return throttled
     body = json.dumps({"streams": [{
         "stream": {"service": "recaps-api"},
         "values": [[str(stamp), line] for stamp, line in entries],
@@ -112,6 +118,7 @@ def push_audit(compose, signals):
         if result.status != 204:
             raise ValueError("Loki rejected audit entries")
     atomic_write(cursor, f"{entries[-1][0]}\n", 0o600)
+    return throttled
 
 
 def atomic_write(path, text, mode):
@@ -158,7 +165,7 @@ def collect(args):
     except (OSError, KeyError, TypeError, ValueError):
         pass
     try:
-        push_audit(args.compose, args.signals)
+        gauges["recaps_api_recent_429"] = push_audit(args.compose, args.signals)
         gauges["recaps_audit_push_ok"] = 1
     except (OSError, subprocess.SubprocessError, ValueError):
         gauges["recaps_audit_push_ok"] = 0
