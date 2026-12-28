@@ -9,7 +9,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -17,6 +17,7 @@ from app.errors import ApiError, quota_exceeded
 from app.models import PlanMeter, QaLog, UsageEvent, User
 from app.plans import plan_for
 from app.services import prices
+from app.services.llm.account import PROVIDERS
 
 _process_lock = threading.Lock()
 
@@ -59,8 +60,13 @@ def requests_used(db: Session, user: User) -> int:
     now = day_start_utc()
     if meter and meter.day == now.date().isoformat():
         return meter.daily
+    # Legacy accounts can have logs before their first current-day meter.
+    # BYOK usage remains visible in the log and never consumes the managed allowance.
     return db.scalar(select(func.count(QaLog.id)).where(
-        QaLog.user_id == user.id, QaLog.created_at >= now
+        QaLog.user_id == user.id, QaLog.created_at >= now,
+        or_(QaLog.model.is_(None), ~or_(
+            *(QaLog.model.startswith(prefix + "/") for prefix in (*PROVIDERS, "custom"))
+        )),
     )) or 0
 
 
@@ -71,7 +77,7 @@ def reserve_request(db: Session, user: User) -> None:
         meter = db.get(PlanMeter, user.id, populate_existing=True)
         used = requests_used(db, user)
         if used >= plan_for(user.plan)["asks_per_day"]:
-            raise quota_exceeded("Kuota AI cloud habis. Kamu masih bisa bekerja di Mode Privat.")
+            raise quota_exceeded("Kuota AI Recaps habis. Gunakan kunci API sendiri atau Mode Privat.")
         if not meter:
             meter = PlanMeter(user_id=user.id, introductory=False)
             db.add(meter)

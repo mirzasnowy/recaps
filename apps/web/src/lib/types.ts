@@ -88,6 +88,8 @@ export interface Usage {
   minutes_limit: number;
   asks_today: number;
   asks_limit: number;
+  input_tokens_used?: number;
+  output_tokens_used?: number;
   docs_count: number;
   docs_limit: number;
   kb_bytes: number;

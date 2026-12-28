@@ -104,7 +104,7 @@ function RegisterForm() {
       <p className="auth-lead">Verifikasi email dalam 1 jam untuk mengamankan kursimu.
         {options.data.plans?.free && (' Kredit Gratis satu kali mencakup ' +
           options.data.plans.free.minutes_per_month + ' menit transkripsi dan ' +
-          options.data.plans.free.asks_per_day + ' permintaan AI.')}</p>
+          options.data.plans.free.asks_per_day + ' permintaan AI Recaps. Kunci sendiri (BYOK) memakai jatah penyedia.')}</p>
       {error ? (
         <div className="mt-4">
           <Alert kind="error">{error}</Alert>

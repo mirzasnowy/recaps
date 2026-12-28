@@ -184,7 +184,7 @@ def assist(payload: TextRequest, request: Request, user: User = Depends(get_curr
         raise ApiError(503, "ai_offline", "AI Recaps belum aktif. Pilih lokal atau kunci sendiri.")
     if sum(len(item.text) for item in payload.excerpts) > 60000:
         raise ApiError(413, "file_too_large", "Pilih kutipan yang lebih pendek.")
-    _check_ask_quota(db, user, request)
+    _check_ask_quota(db, user, request, byok=provider is not None)
     try:
         if provider and payload.question and payload.excerpts:
             blocks = [
