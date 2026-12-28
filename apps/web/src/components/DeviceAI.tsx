@@ -6,6 +6,7 @@ import { AudioLines, MessagesSquare } from 'lucide-react';
 import { useOptions } from './Access';
 import {
   checkConnection,
+  listDeviceModels,
   defaults,
   providers,
   type Task,
@@ -95,6 +96,7 @@ function ProfileEditor({
 }) {
   const [message, setMessage] = React.useState('');
   const [testing, setTesting] = React.useState(false);
+  const [models, setModels] = React.useState<string[]>([]);
   const options = useOptions();
   const title = task === 'audio' ? 'Transkripsi rekaman' : 'Ringkasan dan tanya jawab';
   const services = (Object.keys(providers) as Provider[]).filter(
@@ -105,7 +107,25 @@ function ProfileEditor({
   const custom = p.provider === 'custom' || p.provider === 'ollama';
   function edit(changes: Partial<Profile>) {
     setMessage('');
+    if ('provider' in changes || 'base' in changes || 'key' in changes) setModels([]);
     update(task, { ...p, ...changes });
+  }
+  async function loadModels() {
+    setTesting(true);
+    setMessage('');
+    try {
+      const available = await listDeviceModels(p);
+      setModels(available);
+      const suggestion = defaults(p.provider, 'text').model;
+      const selected = available.includes(p.model) ? p.model :
+        available.includes(suggestion) ? suggestion : '';
+      update(task, { ...p, model: selected });
+      if (!available.length) setMessage('Penyedia belum mengembalikan model teks.');
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setTesting(false);
+    }
   }
   return (
     <fieldset id={task === 'text' ? 'llm' : 'audio'} className="provider-editor" disabled={testing}>
@@ -170,15 +190,6 @@ function ProfileEditor({
               </label>
             )}
             <label>
-              Model
-              <input
-                className={inputCls}
-                value={p.model}
-                onChange={(e) => edit({ model: e.target.value })}
-                autoComplete="off"
-              />
-            </label>
-            <label>
               Kunci API {p.provider === 'custom' ? 'server lain' : providers[p.provider][0]}
               <input
                 type="password"
@@ -187,13 +198,31 @@ function ProfileEditor({
                 spellCheck={false}
                 value={p.key}
                 onChange={(e) => edit({ key: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void loadModels();
+                  }
+                }}
               />
+            </label>
+            <label>
+              Model
+              <select className={inputCls} value={p.model} onChange={(e) => edit({ model: e.target.value })}>
+                <option value="">Muat daftar model dari penyedia</option>
+                {(models.length ? models : p.model ? [p.model] : []).map((id) => (
+                  <option key={id} value={id}>{id}</option>
+                ))}
+              </select>
             </label>
             <p className="hint">
               Kunci aktif selama ruang kerja terbuka di tab ini dan terhapus saat halaman dimuat ulang. Biaya
               mengikuti tarif penyedia.
             </p>
             <div className="row">
+              <button type="button" className={btnSecondary} onClick={() => void loadModels()}>
+                Muat daftar model
+              </button>
               <button
                 type="button"
                 className={btnSecondary}

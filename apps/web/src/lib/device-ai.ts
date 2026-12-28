@@ -52,14 +52,14 @@ export function destination(p: Profile) {
   return host;
 }
 
-function validateProfile(p: Profile) {
+function validateProfile(p: Profile, requireModel = true) {
   if (!p.key.trim() && !['custom', 'ollama'].includes(p.provider))
     throw new Error('Masukkan kunci API dari penyedia pilihanmu.');
-  if (!p.model.trim()) throw new Error('Isi nama model yang akan dipakai.');
+  if (requireModel && !p.model.trim()) throw new Error('Isi nama model yang akan dipakai.');
 }
 async function direct(p: Profile, path: string, body?: FormData | object) {
   const base = endpoint(p);
-  validateProfile(p);
+  validateProfile(p, body !== undefined);
   const headers: Record<string, string> = {};
   if (p.provider === 'anthropic') {
     headers['anthropic-version'] = '2023-06-01';
@@ -94,12 +94,39 @@ async function direct(p: Profile, path: string, body?: FormData | object) {
     throw new Error('Server tidak mengembalikan data yang sesuai.');
   });
 }
+export async function listDeviceModels(p: Profile): Promise<string[]> {
+  const models = new Set<string>();
+  let cursor = '';
+  for (let index = 0; index < 6; index += 1) {
+    // Claude uses cursor pagination. Ollama documents the compatible /v1/models route.
+    const params = new URLSearchParams();
+    if (p.provider === 'anthropic') {
+      params.set('limit', '100');
+      if (cursor) params.set('after_id', cursor);
+    }
+    const path = p.provider === 'openrouter' ? '/models/user' : '/models';
+    const result = await direct(p, path + (params.size ? '?' + params.toString() : ''));
+    if (!Array.isArray(result.data)) throw new Error('Penyedia tidak mengembalikan daftar model.');
+    for (const entry of result.data) {
+      const id = entry?.id;
+      const outputs = entry?.architecture?.output_modalities;
+      if (typeof id !== 'string' || entry.active === false || !/^[\w./:@~-]{1,128}$/.test(id)
+        || /(^|[-_/])(whisper|audio|tts|embedding|embed|image|realtime|guard|moderation|transcribe)([-_/.]|$)/i.test(id)
+        || (Array.isArray(outputs) && outputs.length > 0 && !outputs.includes('text'))) continue;
+      models.add(id);
+    }
+    if (p.provider !== 'anthropic' || !result.has_more) return Array.from(models).sort();
+    if (typeof result.last_id !== 'string' || !result.last_id || result.last_id === cursor)
+      throw new Error('Penyedia tidak mengembalikan halaman model berikutnya.');
+    cursor = result.last_id;
+  }
+  throw new Error('Daftar model terlalu panjang. Coba lagi nanti.');
+}
 export async function checkConnection(p: Profile) {
-  const data = await direct(p, '/models');
-  if (!Array.isArray(data.data)) throw new Error('Server ini tidak menyediakan daftar model yang sesuai.');
-  return data.data.some((v: { id: string }) => v.id === p.model.trim())
+  const models = await listDeviceModels(p);
+  return models.includes(p.model.trim())
     ? 'Terhubung. Model ditemukan.'
-    : 'Terhubung. Periksa lagi nama model, karena belum tercantum di daftar.';
+    : 'Model yang dipilih sudah tidak tersedia. Muat ulang daftar model.';
 }
 export async function processText(p: Profile, context: string, question = ''): Promise<string> {
   if (!context.trim()) throw new Error('Tambahkan transkrip dulu.');

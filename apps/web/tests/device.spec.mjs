@@ -29,6 +29,9 @@ test('guest can work without the API, confirm one provider and keep keys out of 
       'access-control-allow-methods': 'OPTIONS,POST,GET',
     };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (req.url().endsWith('/models')) {
+      return route.fulfill({ headers, json: { data: [{ id: 'test-model' }, { id: 'whisper-1' }] } });
+    }
     calls.push(req);
     return route.fulfill({
       headers,
@@ -53,7 +56,7 @@ test('guest can work without the API, confirm one provider and keep keys out of 
   await page.getByRole('button', { name: /Ringkasan & tanya jawab/ }).click();
   const form = page.locator('#llm');
   await expect(form.getByRole('heading')).toHaveText('Ringkasan dan tanya jawab');
-  await expect(form.locator('optgroup option')).toHaveText([
+  await expect(form.getByRole('combobox', { name: 'Ringkasan dan tanya jawab' }).locator('optgroup option')).toHaveText([
     'OpenAI',
     'Groq',
     'Google Gemini',
@@ -62,10 +65,14 @@ test('guest can work without the API, confirm one provider and keep keys out of 
     'Ollama',
     'Server lain (OpenAI-compatible)',
   ]);
-  await form.locator('select').selectOption('custom');
+  await form.getByRole('combobox', { name: 'Ringkasan dan tanya jawab' }).selectOption('custom');
   await form.getByLabel('Alamat dasar API').fill('https://my-provider.example/v1');
-  await form.getByLabel('Model', { exact: true }).fill('test-model');
   await form.getByLabel(/Kunci API/).fill('test-only-value');
+  await form.getByRole('button', { name: 'Muat daftar model' }).click();
+  await expect(form.getByLabel('Model', { exact: true }).locator('option')).toHaveText([
+    'Muat daftar model dari penyedia', 'test-model',
+  ]);
+  await form.getByLabel('Model', { exact: true }).selectOption('test-model');
   await page.getByRole('link', { name: 'Kembali ke Mode Privat' }).click();
   await page.getByRole('button', { name: 'Buat ringkasan', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('my-provider.example');

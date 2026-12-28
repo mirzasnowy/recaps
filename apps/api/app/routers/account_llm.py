@@ -90,7 +90,7 @@ def save(payload: SaveConnection, user: User = Depends(get_current_user),
          db: Session = Depends(get_db)):
     check_connection_rate(user, "save")
     model = payload.model.strip()
-    if payload.provider not in providers() or not re.fullmatch(r"[\w./:@-]{1,128}", model):
+    if payload.provider not in providers() or not re.fullmatch(r"[\w./:@~-]{1,128}", model):
         raise ApiError(422, "invalid_ai_model", "Pilih penyedia dan masukkan nama model.")
     row = db.get(GroqCredential, user.id)
     same = row is not None and row.provider == payload.provider and row.storage == payload.storage
