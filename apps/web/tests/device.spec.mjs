@@ -135,7 +135,7 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
     db.close();
   });
   await page.reload();
-  await expect(page.getByRole('alert')).toContainText('Transkripsi tadi terputus');
+  await expect(page.locator('main').getByRole('alert')).toContainText('Transkripsi tadi terputus');
   await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
   await expect(page.getByRole('button', { name: 'Siapkan Whisper dan transkripsi' })).toBeEnabled();
 });
