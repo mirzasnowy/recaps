@@ -1,13 +1,11 @@
 // One job per worker. The caller terminates it after use to release the WASM heap.
 
-async function detectLanguage(recognizer, samples, LogitsProcessorList, shortlist) {
+async function detectLanguage(model, features, encoded, LogitsProcessorList, shortlist) {
   // Transformers.js 3.8.1 chooses English when language is omitted. Score the
   // pinned Whisper model's language tokens after only its start token instead.
-  const model = recognizer.model;
   const config = model.generation_config;
   const candidates = Object.entries(config.lang_to_id)
     .filter(([label]) => !shortlist || shortlist.has(label));
-  const { input_features } = await recognizer.processor(samples);
   const processors = new LogitsProcessorList();
   let detected;
   processors.push((_, logits) => {
@@ -26,7 +24,8 @@ async function detectLanguage(recognizer, samples, LogitsProcessorList, shortlis
     return logits;
   });
   await model.generate({
-    inputs: input_features,
+    inputs: features,
+    ...encoded,
     decoder_input_ids: [config.decoder_start_token_id],
     logits_processor: processors,
     max_new_tokens: 1,
@@ -39,6 +38,86 @@ async function detectLanguage(recognizer, samples, LogitsProcessorList, shortlis
 
 
 const rate = 16000;
+
+function resampleMono(samples, sourceRate) {
+  const ratio = sourceRate / rate;
+  const output = new Float32Array(Math.floor(samples.length / ratio));
+  // Low-pass during downsampling so frequencies above the new Nyquist limit
+  // do not fold back into Whisper's speech band.
+  const cutoff = Math.min(1, 1 / ratio);
+  const radius = 12;
+  const kernels = Array.from({ length: 32 }, (_, phase) => {
+    const weights = Array.from({ length: 2 * radius }, (_, i) => {
+      const distance = i - radius + 1 - phase / 32;
+      const angle = Math.PI * distance * cutoff;
+      const sinc = angle ? Math.sin(angle) / angle : 1;
+      return sinc * (0.5 + 0.5 * Math.cos(Math.PI * distance / radius));
+    });
+    const sum = weights.reduce((total, weight) => total + weight, 0);
+    return weights.map((weight) => weight / sum);
+  });
+  for (let i = 0; i < output.length; i++) {
+    const position = i * ratio;
+    const source = Math.floor(position);
+    const weights = kernels[Math.floor((position - source) * kernels.length)];
+    let sample = 0;
+    for (let j = 0; j < weights.length; j++) {
+      sample += (samples[source + j - radius + 1] ?? 0) * weights[j];
+    }
+    output[i] = sample;
+  }
+  return output;
+}
+
+async function decodeMp3(cache, runtime, bytes) {
+  const response = await cache.match(runtime + 'mpg123-decoder.min.js');
+  if (!response) throw new Error('missing mp3 decoder');
+  const url = URL.createObjectURL(new Blob([await response.blob()], { type: 'text/javascript' }));
+  let decoder;
+  try {
+    await import(url);
+    decoder = new self['mpg123-decoder'].MPEGDecoder();
+    await decoder.ready;
+    const input = new Uint8Array(bytes);
+    const parts = [];
+    let length = 0;
+    let sampleRate = 0;
+    for (let pos = 0; pos < input.length; pos += 65536) {
+      const result = decoder.decode(input.subarray(pos, pos + 65536));
+      if (!result.samplesDecoded) continue;
+      if (sampleRate && sampleRate !== result.sampleRate) throw new Error('sample rate changed');
+      sampleRate = result.sampleRate;
+      length += result.samplesDecoded;
+      if (length > 30 * 60 * sampleRate) throw new Error('mp3 too long');
+      const [first, second] = result.channelData;
+      if (second) for (let i = 0; i < first.length; i++) first[i] = (first[i] + second[i]) / 2;
+      parts.push(first);
+    }
+    if (!length || !sampleRate) throw new Error('empty mp3');
+    const mono = new Float32Array(length);
+    let written = 0;
+    for (const part of parts) {
+      mono.set(part, written);
+      written += part.length;
+    }
+    if (sampleRate === rate) return mono;
+    return resampleMono(mono, sampleRate);
+  } finally {
+    decoder?.free();
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function decodeWindow(recognizer, model, features, encoded, options, duration) {
+  const tokens = await model.generate({ inputs: features, ...encoded, ...options });
+  // Follow the pinned Transformers.js Whisper pipeline's timestamp decoding.
+  const timePrecision = recognizer.processor.feature_extractor.config.chunk_length / model.config.max_source_positions;
+  const [text, extra] = recognizer.tokenizer._decode_asr(
+    [{ tokens: tokens.tolist()[0], stride: [duration, 0, 0] }],
+    { time_precision: timePrecision, return_timestamps: options.return_timestamps, force_full_sequences: false },
+  );
+  return { text, ...extra };
+}
 
 // Automatic language detection runs independently after each nearby pause.
 function automaticWindowEnd(samples, from) {
@@ -66,13 +145,20 @@ function automaticWindowEnd(samples, from) {
 }
 
 self.onmessage = async ({ data }) => {
-  const { cacheName, model, revision, runtime, samples, language } = data;
+  const { cacheName, model, revision, runtime, language, startSample = 0 } = data;
   const mixed = language === 'id-en';
   const fixedLanguage = mixed ? '' : language;
   const shortlist = mixed ? new Set(['<|id|>', '<|en|>']) : undefined;
   let phase = 'runtime';
   try {
     const cache = await caches.open(cacheName);
+    phase = 'audio';
+    const samples = data.mp3 ? await decodeMp3(cache, runtime, data.mp3) : data.samples;
+    if (!samples?.some((sample) => Math.abs(sample) > 0.001)) {
+      self.postMessage({ error: 'silence' });
+      return;
+    }
+    phase = 'runtime';
     const read = async (file) => {
       const response = await cache.match(runtime + file);
       if (!response) throw new Error('missing runtime');
@@ -108,62 +194,65 @@ self.onmessage = async ({ data }) => {
       local_files_only: true,
     });
     phase = 'inference';
-    const segments = [];
     let retriesLeft = 3;
-    for (let from = 0; from < samples.length;) {
-      const until = fixedLanguage ? Math.min(from + rate * 120, samples.length)
+    const whisper = recognizer.model;
+    const cursor = Number.isInteger(startSample) ? Math.max(0, Math.min(samples.length, startSample)) : 0;
+    for (let from = cursor; from < samples.length;) {
+      const until = fixedLanguage ? Math.min(from + rate * 30, samples.length)
         : automaticWindowEnd(samples, from);
-      const startSample = from;
       const part = samples.subarray(from, until);
+      self.postMessage({ progress: Math.round((from / samples.length) * 100) });
+      const segments = [];
+      if (part.some((sample) => Math.abs(sample) > 0.001)) {
+        const duration = part.length / rate;
+        const { input_features: features } = await recognizer.processor(part);
+        // Whisper's encoder dominates the temporary memory. Share one encoder
+        // result between language detection, timestamps and the no-timestamps retry.
+        const { encoder_outputs } = await whisper._prepare_encoder_decoder_kwargs_for_generation({
+          model_inputs: { input_features: features }, generation_config: whisper.generation_config,
+        });
+        const encoded = { encoder_outputs };
+        const selected = fixedLanguage ||
+          await detectLanguage(whisper, features, encoded, LogitsProcessorList, shortlist);
+        const tag = ['en', 'english'].includes(selected) ? 'en'
+          : ['id', 'indonesian'].includes(selected) ? 'id' : null;
+        const options = {
+          language: selected,
+          task: 'transcribe',
+          no_repeat_ngram_size: 3,
+          max_new_tokens: Math.ceil(duration * 8) + 10,
+          return_timestamps: true,
+        };
+        const result = await decodeWindow(recognizer, whisper, features, encoded, options, duration);
+        const entries = [];
+        for (const chunk of result.chunks ?? []) {
+          const text = chunk.text?.trim();
+          const start = Math.min(duration, Math.max(0, chunk.timestamp?.[0] ?? 0));
+          const end = Math.min(duration, Math.max(start, chunk.timestamp?.[1] ?? duration));
+          if (text && Number.isFinite(start) && Number.isFinite(end) && start < end) {
+            entries.push({ text, start, end });
+          }
+        }
+        if (!entries.length) {
+          let text = result.text?.trim();
+          if (!text && retriesLeft > 0) {
+            retriesLeft--;
+            const retry = await decodeWindow(recognizer, whisper, features, encoded,
+              { ...options, return_timestamps: false }, duration);
+            text = retry.text?.trim();
+          }
+          if (text) entries.push({ text, start: 0, end: duration });
+        }
+        for (const { text, start, end } of entries) {
+          const startMs = Math.round(from / 16 + start * 1000);
+          const endMs = Math.round(from / 16 + end * 1000);
+          if (endMs > startMs) segments.push({ text, start_ms: startMs, end_ms: endMs, language: tag });
+        }
+      }
+      self.postMessage({ checkpoint: { segments, processedSamples: until } });
       from = until;
-      self.postMessage({ progress: Math.round((startSample / samples.length) * 100) });
-      if (!part.some((sample) => Math.abs(sample) > 0.001)) continue;
-      const selected = fixedLanguage ||
-        await detectLanguage(recognizer, part, LogitsProcessorList, shortlist);
-      const options = {
-        language: selected,
-        task: 'transcribe',
-        // Limit repeated hallucinations on short clips and silence.
-        no_repeat_ngram_size: 3,
-        ...(!fixedLanguage && { max_new_tokens: Math.ceil(part.length / rate * 8) + 10 }),
-        chunk_length_s: 25,
-        stride_length_s: 4,
-        return_timestamps: true,
-      };
-      const result = await recognizer(part, options);
-      const duration = part.length / rate;
-      const entries = [];
-      for (const chunk of result.chunks ?? []) {
-        const text = chunk.text?.trim();
-        const start = Math.min(duration, Math.max(0, chunk.timestamp?.[0] ?? 0));
-        const end = Math.min(duration, Math.max(start, chunk.timestamp?.[1] ?? duration));
-        if (text && Number.isFinite(start) && Number.isFinite(end) && start < end) {
-          entries.push({ text, start, end });
-        }
-      }
-      if (!entries.length) {
-        let text = result.text?.trim();
-        if (!text && retriesLeft > 0 && duration <= 30) {
-          retriesLeft--;
-          const retry = await recognizer(part, { ...options, return_timestamps: false });
-          text = retry.text?.trim();
-        }
-        // The decoder can produce text with no usable timestamps. Keep the real
-        // bounds of the source window in that case.
-        if (text) entries.push({ text, start: 0, end: duration });
-      }
-      const checkpoint = [];
-      for (const { text, start, end } of entries) {
-        const startMs = Math.round(startSample / 16 + start * 1000);
-        const endMs = Math.round(startSample / 16 + end * 1000);
-        if (endMs > startMs) checkpoint.push({ text, start_ms: startMs, end_ms: endMs });
-      }
-      if (checkpoint.length) {
-        segments.push(...checkpoint);
-        self.postMessage({ checkpoint });
-      }
     }
-    self.postMessage({ segments });
+    self.postMessage({ processedSamples: samples.length });
   } catch {
     self.postMessage({ error: phase });
   }

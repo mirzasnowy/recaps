@@ -163,6 +163,10 @@ export function ServiceWorkerRegister() {
         controlled = true;
         return;
       }
+      if (document.documentElement.dataset.privateTranscribing) {
+        setWaiting(null);
+        return;
+      }
       if (reloading) return;
       reloading = true;
       window.location.reload();

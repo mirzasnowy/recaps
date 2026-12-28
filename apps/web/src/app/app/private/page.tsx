@@ -10,6 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { canUseWhisper, downloadWhisper, recognizeHere, installed } from '@/lib/browser-whisper';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
+import { SegmentLanguage } from '@/components/MeetingSurface';
 import { accountAiRequest, useTextConnection } from '@/lib/account-ai';
 import { destination, processText, providers, transcribe } from '@/lib/device-ai';
 import { apiFetch, currentUser, downloadBlob } from '@/lib/api';
@@ -472,6 +473,10 @@ export default function PrivatePage() {
   function prepare(task: 'ask' | 'summary' | 'audio') {
     if (!current) return;
     setError(null);
+    if (task === 'ask' && current.localTranscription && current.localTranscription.state !== 'done') {
+      setError('Transkrip masih sebagian. Lanjutkan transkripsi sebelum menanyakan isi seluruh rapat.');
+      return;
+    }
     const profile = ai.profiles[task === 'audio' ? 'audio' : 'text'];
     if (task === 'ask') {
       setLocalAnswer(null);
@@ -628,17 +633,23 @@ export default function PrivatePage() {
     if (!audioBlob || !current || job.current) return;
     const controller = new AbortController();
     job.current = controller;
+    document.documentElement.dataset.privateTranscribing = 'true';
     setError(null);
     setNotice(null);
     setLocalProgress('Memeriksa model…');
     const sessionId = current.id;
-    const run: LocalTranscription = { id: crypto.randomUUID(), language, state: 'running' };
+    const previous = current.localTranscription;
+    const resume = previous?.language === language && previous.state !== 'done'
+      ? previous.processedSamples ?? 0 : 0;
+    let run: LocalTranscription = { id: crypto.randomUUID(), language, state: 'running', processedSamples: resume };
     const keep = (session: PrivateSession) => session.segments;
     let startedRun = false;
+    let recognized = false;
     try {
       const marked = await privateStore.updateTranscription(sessionId, run, keep, true);
       if (!marked) throw new Error('Catatan ini sudah dihapus dari perangkat.');
       startedRun = true;
+      recognized = resume > 0 && marked.segments.length > 0;
       rememberOpenSession(sessionId);
       if (!canUseWhisper()) {
         throw new Error('Browser ini belum mendukung Whisper lokal. Coba Chrome atau Edge terbaru, atau tempel teks. Rekaman tetap tersimpan.');
@@ -655,24 +666,30 @@ export default function PrivatePage() {
         setWhisperReady(true);
       }
       function mergeSegments(session: PrivateSession, batch: PrivateSegment[]) {
+        if (!batch.length) return session.segments;
         const key = (item: PrivateSegment) => JSON.stringify([item.start_ms, item.end_ms, item.text]);
-        const known = new Set(session.segments.map(key));
-        const fresh = batch.filter((item) => !known.has(key(item)));
-        return fresh.length
-          ? [...session.segments, ...fresh].sort((a, b) => a.start_ms - b.start_ms)
-          : session.segments;
+        const merged = new Map(session.segments.map((item) => [key(item), item]));
+        for (const item of batch) merged.set(key(item), item);
+        return [...merged.values()].sort((a, b) => a.start_ms - b.start_ms);
       }
-      const additions = await recognizeHere(audioBlob, language, controller.signal, setLocalProgress, async (batch) => {
-        const saved = await privateStore.updateTranscription(sessionId, run,
-          (session) => mergeSegments(session, batch));
-        if (!saved) throw new Error('Sesi transkripsi ini sudah ditutup atau diganti.');
-        segmentsRef.current = saved.segments;
-        setCurrent(saved);
-      });
+      const processedSamples = await recognizeHere(audioBlob, language, controller.signal, setLocalProgress,
+        resume, async (batch, cursor) => {
+          const checkpoint = { ...run, processedSamples: cursor };
+          const saved = await privateStore.updateTranscription(sessionId, checkpoint,
+            (session) => mergeSegments(session, batch));
+          if (!saved) throw new Error('Sesi transkripsi ini sudah ditutup atau diganti.');
+          run = checkpoint;
+          recognized ||= batch.length > 0;
+          segmentsRef.current = saved.segments;
+          setCurrent(saved);
+        });
       controller.signal.throwIfAborted();
-      const saved = await privateStore.updateTranscription(sessionId, { ...run, state: 'done' },
-        (session) => mergeSegments(session, additions));
-      if (!saved?.segments.length) throw new Error('Tidak ada segmen yang dapat disimpan.');
+      if (!recognized) {
+        run = { ...run, processedSamples: 0 };
+        throw new Error('Whisper tidak menemukan ucapan. Periksa rekaman atau pilih bahasa lain.');
+      }
+      const saved = await privateStore.updateTranscription(sessionId, { ...run, state: 'done', processedSamples }, keep);
+      if (!saved) throw new Error('Sesi transkripsi ini sudah ditutup atau diganti.');
       segmentsRef.current = saved.segments;
       setCurrent(saved);
       setSummary(null);
@@ -696,6 +713,7 @@ export default function PrivatePage() {
       }
     } finally {
       job.current = null;
+      delete document.documentElement.dataset.privateTranscribing;
       setLocalProgress('');
     }
   }
@@ -965,6 +983,7 @@ export default function PrivatePage() {
                       >
                         [{formatMs(s.start_ms)}]
                       </button>
+                      <SegmentLanguage language={s.language} />
                       <SegmentEditor
                         text={s.text}
                         onSave={(text) =>

@@ -14,3 +14,4 @@ for (const path of [
   copyFileSync(join(pkg, 'dist', path), join(out, path));
 }
 copyFileSync(join(pkg, 'LICENSE'), join(out, 'LICENSE.txt'));
+copyFileSync('node_modules/mpg123-decoder/dist/mpg123-decoder.min.js', join(out, 'mpg123-decoder.min.js'));

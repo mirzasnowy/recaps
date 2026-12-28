@@ -6,7 +6,8 @@ const runtime = '/whisper-core/3.8.1/';
 const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
 const cacheName = 'whisper-local-v1-' + revision;
 const files = [
-  '/whisper-worker.mjs?v=8',
+  '/whisper-worker.mjs?v=9',
+  runtime + 'mpg123-decoder.min.js',
   ...['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(
     (name) => runtime + name,
   ),
@@ -77,11 +78,37 @@ export async function downloadWhisper(signal: AbortSignal, progress: (percent: n
   progress(100);
 }
 
-async function decodeMono(blob: Blob): Promise<Float32Array> {
-  const decoder = new OfflineAudioContext(1, 1, 16000);
+async function readRecording(blob: Blob): Promise<ArrayBuffer> {
+  try {
+    return await blob.arrayBuffer();
+  } catch {
+    // WebKit can fail to read a restored File through Blob.arrayBuffer().
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(new Error('Rekaman tidak bisa dibaca dari penyimpanan perangkat. Pilih kembali file aslinya.'));
+      reader.readAsArrayBuffer(blob);
+    });
+  }
+}
+
+function isMp3(buffer: ArrayBuffer) {
+  const [a, b, c] = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 3));
+  return (a === 0x49 && b === 0x44 && c === 0x33) || (a === 0xff && (b & 0xe0) === 0xe0);
+}
+
+async function decodeRecording(
+  blob: Blob,
+): Promise<{ mp3: ArrayBuffer } | { samples: Float32Array<ArrayBuffer> }> {
+  const bytes = await readRecording(blob);
+  if (!bytes.byteLength) throw new Error('Rekaman ini tidak berisi audio.');
+  // Safari sometimes rejects an MP3 that another browser can decode. Try the
+  // local MP3 decoder first for short clips, with no browser audio dependency.
+  if (bytes.byteLength <= 12_000_000 && isMp3(bytes)) return { mp3: bytes };
+
   let decoded: AudioBuffer;
   try {
-    decoded = await decoder.decodeAudioData(await blob.arrayBuffer());
+    decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes);
   } catch {
     throw new Error('Browser tidak bisa membaca audio ini. Coba file WAV atau MP3 yang lebih pendek.');
   }
@@ -96,11 +123,7 @@ async function decodeMono(blob: Blob): Promise<Float32Array> {
   }
   if (decoded.numberOfChannels > 1)
     for (let i = 0; i < samples.length; i++) samples[i] /= decoded.numberOfChannels;
-  // Detect digital silence without allocating a second audio buffer.
-  if (!samples.some((sample) => Math.abs(sample) > 0.001)) {
-    throw new Error('Tidak ada suara yang terbaca. Periksa volume rekaman atau gunakan file lain. Rekaman masih tersimpan.');
-  }
-  return samples;
+  return { samples };
 }
 
 export async function recognizeHere(
@@ -108,15 +131,16 @@ export async function recognizeHere(
   language: string,
   signal: AbortSignal,
   status: (text: string) => void,
-  checkpoint?: (segments: PrivateSegment[]) => Promise<void>,
-): Promise<PrivateSegment[]> {
+  startSample: number,
+  checkpoint: (segments: PrivateSegment[], processedSamples: number) => Promise<void>,
+): Promise<number> {
   if (!(await installed())) throw new Error('Unduh Whisper di Atur AI dulu. Rekaman tetap di perangkat ini.');
   const cache = await caches.open(cacheName);
   const script = await cache.match(files[0]);
   if (!script) throw new Error('Buka Atur AI dan unduh ulang Whisper.');
   signal.throwIfAborted();
   status('Menyiapkan audio…');
-  const samples = await decodeMono(blob);
+  const audio = await decodeRecording(blob);
   const url = URL.createObjectURL(new Blob([await script.arrayBuffer()], { type: 'text/javascript' }));
   let worker: Worker | undefined;
   let timer: number | undefined;
@@ -125,7 +149,7 @@ export async function recognizeHere(
     signal.throwIfAborted();
     worker = new Worker(url, { type: 'module', name: 'Whisper' });
     const job = worker;
-    return await new Promise<PrivateSegment[]>((resolve, reject) => {
+    return await new Promise<number>((resolve, reject) => {
       let saved = Promise.resolve();
       const valid = (input: unknown): PrivateSegment[] => Array.isArray(input)
         ? input.filter((segment: PrivateSegment) =>
@@ -150,14 +174,20 @@ export async function recognizeHere(
       job.onmessage = ({ data }) => {
         watchdog();
         if (data.checkpoint) {
-          if (checkpoint) {
-            const batch = valid(data.checkpoint);
-            if (batch.length) {
-              saved = saved.then(() => checkpoint(batch));
-              void saved.catch(reject);
-            }
-          }
+          const { segments, processedSamples } = data.checkpoint;
+          saved = saved.then(() => checkpoint(valid(segments), processedSamples));
+          void saved.catch(reject);
           return;
+        }
+        if (data.error === 'audio') {
+          return reject(new Error(
+            'MP3 tidak bisa dibaca di perangkat ini. Pastikan rekaman bisa diputar, atau coba salinan WAV. Rekaman tetap tersimpan.',
+          ));
+        }
+        if (data.error === 'silence') {
+          return reject(new Error(
+            'Tidak ada suara yang terbaca. Periksa volume rekaman atau gunakan file lain. Rekaman masih tersimpan.',
+          ));
         }
         if (data.error === 'inference') {
           return reject(new Error(
@@ -167,16 +197,14 @@ export async function recognizeHere(
         if (data.error) return failed();
         if (data.progress != null)
           return status('Membuat transkrip di perangkat…' + (data.progress ? ' ' + data.progress + '%' : ''));
-        const segments = valid(data.segments);
-        if (!segments.length)
-          return reject(new Error(
-            'Whisper tidak menemukan ucapan. Putar rekaman untuk memeriksa suara, lalu coba Deteksi otomatis atau file lain. Rekaman masih tersimpan.',
-          ));
-        void saved.then(() => resolve(segments), reject);
+        if (Number.isInteger(data.processedSamples)) {
+          void saved.then(() => resolve(data.processedSamples), reject);
+        }
       };
+      const buffer = 'mp3' in audio ? audio.mp3 : audio.samples.buffer;
       job.postMessage(
-        { samples, language, model, revision, runtime: new URL(runtime, location.origin).href, cacheName },
-        [samples.buffer],
+        { ...audio, language, startSample, model, revision, runtime: new URL(runtime, location.origin).href, cacheName },
+        [buffer],
       );
     });
   } finally {

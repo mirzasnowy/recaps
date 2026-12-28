@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test, expect } from '@playwright/test';
@@ -210,7 +211,9 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
     const mixed = process.env.RECAPS_BROWSER_LAB && join(dirname(process.env.RECAPS_SAMPLE_WAV), 'mixed.wav');
     if (mixed && existsSync(mixed)) {
-      await page.locator('#private-file').setInputFiles(mixed);
+      const mp3 = join(dirname(mixed), 'private-mixed.mp3');
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mixed, '-ar', '24000', '-ac', '1', '-b:a', '128k', mp3]);
+      await page.locator('#private-file').setInputFiles(mp3);
       await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
       await page.getByLabel('Bahasa rekaman').selectOption('id-en');
       await run.click();
@@ -219,11 +222,15 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
       const transcript = page.getByRole('list', { name: 'Segmen transkrip' });
       await expect(transcript).toContainText(/proposal|friday|budget|million|server|twenty/i);
       await expect(transcript).toContainText(/budi|laporan|jumat|desember/i);
+      await expect(transcript.getByText('Bahasa Indonesia').first()).toBeVisible();
+      await expect(transcript.getByText('Bahasa Inggris').first()).toBeVisible();
       await expect(page).toHaveURL(/\/app\/private\?open=/);
       await context.setOffline(false);
       await page.reload();
       await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
       await expect(transcript).toContainText(/budi|laporan|jumat|desember/i);
+      await expect(transcript.getByText('Bahasa Indonesia').first()).toBeVisible();
+      await expect(transcript.getByText('Bahasa Inggris').first()).toBeVisible();
       await context.setOffline(true);
     }
     const silence = Buffer.alloc(44 + 32000);
