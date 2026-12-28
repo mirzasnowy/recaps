@@ -134,14 +134,14 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.locator('#text-provider').selectOption('groq');
     await expect(page.locator('#text-model')).toBeDisabled();
     await expect(page.locator('#text-storage')).toHaveValue('browser');
+    await expect(button('Simpan')).toBeDisabled();
     await page.locator('#text-key').fill(key);
-    await page.locator('#text-key').press('Enter');
     await expect(page.locator('#text-model option')).toHaveText([
       'Pilih model', 'openai/gpt-oss-20b', 'other-text-model',
     ]);
     await page.locator('#text-model').selectOption('openai/gpt-oss-20b');
-    await page.locator('#text-key').press('Enter');
-    await button('Tes koneksi').click();
+    await button('Simpan').click();
+    await expect(page.getByText(/Model menjawab melalui kunci browser/)).toBeVisible();
     const connected = page.getByText(/Groq terhubung.*4321/);
     await expect(connected).toBeVisible();
     await page.reload();
@@ -151,7 +151,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.goto('/app/settings?tab=ai#llm');
     await expect(connected).toBeVisible();
     await expect(page.locator('#text-key')).toHaveValue('');
-    await button('Tes koneksi').click();
+    await expect(button('Simpan')).toBeDisabled();
     await expect(connected).toBeVisible();
     const stored = await page.evaluate(async (uid) => new Promise((resolve, reject) => {
       const req = indexedDB.open('recaps-account-ai');
@@ -169,6 +169,28 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     expect(await page.evaluate((k) => JSON.stringify([sessionStorage, localStorage]).includes(k), key)).toBeFalsy();
   });
   let meeting;
+  await test.step('invalid uploads and export before processing', async () => {
+    await page.goto('/app/new');
+    const picker = page.locator('input[type=file]');
+    await picker.setInputFiles({ name: 'document.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await expect(page.getByText(/Format file ini belum didukung/)).toBeVisible();
+    await picker.setInputFiles({ name: 'empty.wav', mimeType: 'audio/wav', buffer: Buffer.alloc(0) });
+    await expect(page.getByText(/File ini kosong/)).toBeVisible();
+    fixture('oversize');
+    await picker.setInputFiles(lab + '/oversize.wav');
+    await expect(page.getByText(/File terlalu besar/)).toBeVisible();
+    const created = await page.request.post(api + '/meetings', {
+      headers: { Origin: origin },
+      data: { title: 'Belum selesai', source: 'upload', language: 'auto' },
+    });
+    expect(created.status()).toBe(201);
+    const id = (await created.json()).id;
+    await page.goto('/app/m/' + id);
+    await page.getByRole('tab', { name: 'Transkrip' }).click();
+    for (const format of ['TXT', 'MD', 'PDF', 'JSON']) await expect(button(format)).toBeDisabled();
+    const removed = await page.request.delete(api + '/meetings/' + id, { headers: { Origin: origin } });
+    expect(removed.ok()).toBeTruthy();
+  });
   await test.step('short, long and mixed audio upload with deterministic ASR', async () => {
     for (const kind of ['short', 'long', 'mixed']) {
       await page.goto('/app/new');
@@ -179,6 +201,21 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
       meeting = page.url().split('/m/')[1].split('?')[0];
       await page.getByRole('tab', { name: 'Transkrip' }).click();
       await expect(page.locator('#transkrip')).toContainText('Budi akan menyiapkan');
+    }
+    await page.goto('/app/new');
+    await page.locator('input[type=file]').setInputFiles(lab + '/mixed.wav');
+    await expect(page.getByText(/nama, ukuran, dan waktu modifikasi yang sama/)).toBeVisible();
+    await expect(button('Unggah dan proses')).toBeDisabled();
+    await page.getByLabel(/Buat rapat baru dari file/).check();
+    await expect(button('Unggah dan proses')).toBeEnabled();
+    await page.goto('/app/m/' + meeting);
+    await page.getByRole('tab', { name: 'Transkrip' }).click();
+    for (const format of ['TXT', 'MD', 'PDF', 'JSON']) {
+      const file = page.waitForEvent('download');
+      await button(format).click();
+      const downloaded = readFileSync(await (await file).path(), 'utf8');
+      if (format === 'PDF') expect(downloaded.slice(0, 5)).toBe('%PDF-');
+      else expect(downloaded).toContain('Budi akan menyiapkan');
     }
     await page.getByRole('tab', { name: 'Tanya' }).click();
     await ask('Berapa anggaran dan siapa yang menyiapkan dokumen?', 'Penanggung jawabnya Budi.');
@@ -205,10 +242,9 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.goto('/app/settings?tab=ai#llm');
     await page.locator('#text-storage').selectOption('server');
     await page.locator('#text-key').fill(key);
-    await button('Muat daftar model').click();
-    await expect(page.locator('#text-model option')).toHaveCount(3);
-    await button('Simpan perubahan').click();
-    await expect(page.getByText(/Groq tersimpan.*4321/)).toBeVisible();
+    await expect(page.locator('#text-model')).toBeEnabled();
+    await button('Simpan').click();
+    await expect(page.getByText(/Model menjawab melalui kunci server/)).toBeVisible();
     const serverOnly = await browser.newContext({ storageState: await context.storageState() });
     const otherPage = await serverOnly.newPage();
     await otherPage.goto(origin + '/app/m/' + meeting);
@@ -233,6 +269,21 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(otherPage.locator('.answers')).toContainText('Jawaban ekstraktif dari sumber.');
     await serverOnly.close();
   });
+  await test.step('signed-in private Q&A uses the same connection after consent', async () => {
+    await page.goto('/app/private');
+    await page.getByText('Mulai dengan teks', { exact: true }).click();
+    await page.locator('#manual-segment').fill('Klien setuju pada anggaran 50 juta rupiah.');
+    await button('Tambah segmen').click();
+    await page.locator('#private-question').fill('Berapa anggaran?');
+    await button('Tanya').click();
+    await expect(page.getByRole('dialog')).toContainText('Groq');
+    await button('Kirim dan proses').click();
+    await expect(page.getByText('Anggaran lima puluh juta.', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText(/\[T1\].*50 juta rupiah/)).toBeVisible();
+    await page.getByRole('button', { name: 'Hapus semua data lokal', exact: true }).click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Hapus semua data lokal' }).click();
+    await expect(page.getByText('Semua data privat di perangkat ini sudah dihapus.')).toBeVisible();
+  });
   await test.step('reference added, cited and deleted', async () => {
     await page.goto('/app/kb');
     await button('Catatan').click();
@@ -241,6 +292,17 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await button('Simpan catatan').click();
     const remove = page.getByRole('button', { name: /Hapus dokumen Arsip/ });
     await expect(remove).toBeVisible();
+    const duplicate = await page.request.post(api + '/documents/note', {
+      headers: { Origin: origin },
+      data: { title: 'Arsip', text: 'Kode arsip Melati untuk dokumen yang disimpan.' },
+    });
+    expect(duplicate.status()).toBe(201);
+    const extra = (await duplicate.json()).id;
+    await page.reload();
+    await expect(remove).toHaveCount(2);
+    expect((await page.request.delete(api + '/documents/' + extra, { headers: { Origin: origin } })).ok()).toBeTruthy();
+    await page.reload();
+    await expect(remove).toHaveCount(1);
     await ask('Apa kode arsip?', 'Kode arsipnya Melati.');
     await page.locator('.evidence summary').first().click();
     await expect(page.locator('.evidence blockquote').first()).toContainText('Kode arsip Melati');

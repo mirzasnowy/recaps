@@ -31,6 +31,10 @@ def main():
     _, base, model = PROVIDERS["groq"]
 
     if len(sys.argv) > 1:
+        if sys.argv[1] == "oversize":
+            with (lab / "oversize.wav").open("wb") as fixture:
+                fixture.truncate(500 * 1024 * 1024 + 1)
+            return
         with SessionLocal() as db, db.begin():
             user = db.scalar(select(User).where(User.email == "browser@example.invalid"))
             if sys.argv[1] == "expire":
