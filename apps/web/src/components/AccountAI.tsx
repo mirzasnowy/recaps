@@ -32,6 +32,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const [catalogError, setCatalogError] = useState('');
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogReady, setCatalogReady] = useState(false);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [testing, setTesting] = useState(false);
   const [testNotice, setTestNotice] = useState('');
   const [testError, setTestError] = useState('');
@@ -69,7 +70,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       setCatalogError('');
       setCatalogReady(false);
       deadline = window.setTimeout(() => abort.abort(), 15000);
-      const request = usingSavedKey ? await accountAiRequest(userId) : {};
+      const request = usingSavedKey ? await accountAiRequest(userId, current) : {};
       if (!active) return;
       apiFetch<{ models: string[] }>(aiSettings + '/models', {
         method: 'POST', body: { provider, ...(validKey ? { key: value } : {}) },
@@ -95,7 +96,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       clearTimeout(deadline);
       abort.abort();
     };
-  }, [preferred, provider, validKey, value, usingSavedKey, userId, ending, location, savedModel]);
+  }, [preferred, provider, validKey, value, usingSavedKey, userId, current, catalogAttempt]);
 
   function resetCatalog() {
     setModels([]);
@@ -221,7 +222,13 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       <Field id="text-model" label="Model ringkasan dan tanya jawab">
         <select id="text-model" className={inputCls} value={model} disabled={busy || !options.length}
           onChange={(e) => setModel(e.target.value)}>
-          <option value="">{options.length ? 'Pilih model' : usingSavedKey ? 'Memuat model dari penyedia' : 'Masukkan kunci untuk memuat model'}</option>
+          <option value="">
+            {options.length ? 'Pilih model' : catalogError ? 'Daftar model gagal dimuat' :
+              catalogReady ? 'Daftar model teks kosong' :
+              usingSavedKey || validKey ? 'Memuat model dari penyedia' :
+              current?.provider === provider && location === 'browser' && localKey === null
+                ? 'Membuka kunci tersimpan' : 'Masukkan kunci untuk memuat model'}
+          </option>
           {options.map((id) => <option key={id} value={id}>{id}</option>)}
         </select>
       </Field>
@@ -230,7 +237,15 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         <p className="hint">Tes koneksi memastikan izin menjalankan model untuk kunci ini.</p>}
       {catalogReady && !models.length &&
         <Alert kind="warn">Penyedia belum mengembalikan model teks.</Alert>}
-      {catalogError && <Alert kind="error">{catalogError}</Alert>}
+      {catalogError && (
+        <Alert kind="error">
+          {catalogError}{' '}
+          <button type="button" className="underline" onClick={() => {
+            setCatalogError('');
+            setCatalogAttempt((value) => value + 1);
+          }}>Muat ulang daftar model</button>
+        </Alert>
+      )}
       <Field id="text-storage" label="Simpan kunci terenkripsi di">
         <select id="text-storage" className={inputCls} disabled={busy} value={storage} onChange={(e) => {
           setStorage(e.target.value === 'server' ? 'server' : 'browser');

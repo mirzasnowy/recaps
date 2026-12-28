@@ -134,7 +134,7 @@ def list_text_models(
             if not isinstance(model, str) or not re.fullmatch(r"[\w./:@~-]{1,128}", model):
                 continue
             if re.search(
-                r"(?:^|[-_/])(?:whisper|audio|transcribe|tts|embedding|embed|image|realtime|"
+                r"(?:^|[-_/])(?:whisper|audio|transcribe|tts|orpheus|embedding|embed|image|realtime|"
                 r"moderation|guard|safeguard|dall-e|veo|imagen|native-audio|robotics|rerank)"
                 r"(?:$|[-_/.])", model, flags=re.I,
             ):

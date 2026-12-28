@@ -89,9 +89,14 @@ def models(payload: ModelsRequest, request: Request, user: User = Depends(get_cu
     key = payload.key.get_secret_value().strip() if payload.key else ""
     try:
         if not key:
-            saved = for_account(db, user.id, browser_key(request))
+            saved = request_connection(db, user, request)
             if saved and saved.row.provider == payload.provider:
                 key = saved._key()
+            if not key:
+                raise ApiError(
+                    409, "ai_key_missing",
+                    "Kunci koneksi ini tidak bisa dibuka. Periksa penyimpanan kunci.",
+                )
         if not re.fullmatch(r"[!-~]{4,512}", key):
             raise ApiError(422, "invalid_ai_key", "Masukkan kunci untuk memuat daftar model.")
         return {"models": list_text_models(payload.provider, key, user_id=user.id)}

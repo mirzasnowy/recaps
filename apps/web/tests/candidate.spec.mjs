@@ -171,13 +171,31 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(button('Simpan')).toBeDisabled();
     await page.locator('#text-key').fill(key);
     await expect(page.locator('#text-model option')).toHaveText([
-      'Pilih model', 'openai/gpt-oss-20b', 'other-text-model',
+      'Pilih model', 'allam-2-7b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b',
     ]);
     await page.locator('#text-model').selectOption('openai/gpt-oss-20b');
     await button('Simpan').click();
     await expect(page.getByText(/kunci browser.+Penyedia melaporkan model openai\/gpt-oss-20b/)).toBeVisible();
     const connected = page.getByText(/Groq terhubung.*4321/);
     await expect(connected).toBeVisible();
+    // Legacy encrypted browser records did not store provider/model metadata.
+    await page.evaluate(async (uid) => new Promise((resolve, reject) => {
+      const request = indexedDB.open('recaps-account-ai');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const transaction = db.transaction('connections', 'readwrite');
+        const store = transaction.objectStore('connections');
+        const read = store.get(uid);
+        read.onsuccess = () => {
+          const record = read.result;
+          delete record.connection;
+          store.put(record, uid);
+        };
+        transaction.oncomplete = () => { db.close(); resolve(); };
+        transaction.onerror = () => { db.close(); reject(transaction.error); };
+      };
+    }), (await (await page.request.get(api + '/me')).json()).user.id);
     await page.reload();
     await expect(connected).toBeVisible();
     await logout();
@@ -186,12 +204,15 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(connected).toBeVisible();
     await expect(page.locator('#text-key')).toHaveValue('');
     await expect(page.locator('#text-model option')).toHaveText([
-      'Pilih model', 'openai/gpt-oss-20b', 'other-text-model',
+      'Pilih model', 'allam-2-7b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b',
     ]);
-    await page.locator('#text-model').selectOption('other-text-model');
+    await page.locator('#text-model').selectOption('qwen/qwen3.8-27b');
     await expect(button('Simpan')).toBeEnabled();
+    await button('Simpan').click();
+    await expect(connected).toContainText('qwen/qwen3.8-27b');
     await page.locator('#text-model').selectOption('openai/gpt-oss-20b');
-    await expect(button('Simpan')).toBeDisabled();
+    await button('Simpan').click();
+    await expect(connected).toContainText('openai/gpt-oss-20b');
     await button('Tes koneksi').click();
     await expect(page.getByText(/Tes koneksi berhasil.*kunci browser/)).toBeVisible();
     await page.goto('/app');

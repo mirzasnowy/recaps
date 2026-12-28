@@ -94,7 +94,10 @@ def main():
         if str(request.url) == base + "/models":
             assert request.headers["Authorization"].startswith("Bearer gsk_")
             return httpx.Response(200, json={"data": [
-                {"id": model}, {"id": "other-text-model"}, {"id": "whisper-large-v3"},
+                {"id": model}, {"id": "openai/gpt-oss-120b"},
+                {"id": "qwen/qwen3.8-27b"}, {"id": "allam-2-7b"},
+                {"id": "whisper-large-v3"}, {"id": "canopylabs/orpheus-v1-english"},
+                {"id": "meta-llama/llama-guard-4-12b"},
             ]})
         assert str(request.url) == base + "/chat/completions"
         failure = lab / "provider-failure"
@@ -102,8 +105,10 @@ def main():
             failure.unlink()
             return httpx.Response(503)
         data = json.loads(request.content)
-        assert data["model"] == model
         prompt = data["messages"][-1]["content"]
+        assert data["model"] == model or (
+            data["model"] == "qwen/qwen3.8-27b" and prompt == "Reply with OK."
+        )
         if prompt == "Reply with OK.":
             result = "OK"
         elif len(data["messages"]) == 3:
@@ -129,7 +134,7 @@ def main():
                                             answer=answer, quote=quote))
             result = json.dumps(dict(answers=answers))
         return httpx.Response(200, json={
-            "model": model, "choices": [{"message": {"content": result}}],
+            "model": data["model"], "choices": [{"message": {"content": result}}],
             "usage": {"prompt_tokens": 42, "completion_tokens": 15},
         })
 
