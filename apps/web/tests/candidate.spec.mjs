@@ -22,6 +22,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
   page.setDefaultTimeout(12000);
   const button = (name) => page.getByRole('button', { name, exact: true });
   const options = async () => (await (await page.request.get(api + '/auth/options')).json());
+  const usage = async (p = page) => await (await p.request.get(api + '/usage')).json();
   const password = randomUUID();
   const changed = randomUUID();
   async function credentials(value) {
@@ -75,6 +76,11 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     const config = await options();
     expect(config.billing_live).toBe(false);
     expect(config.plans.free).toMatchObject({ minutes_per_month: 300, max_meeting_minutes: 90, asks_per_day: 50 });
+    await page.goto('/pricing');
+    await expect(page.getByText('300 menit sekali setelah verifikasi')).toBeVisible();
+    await expect(page.getByText('50 permintaan AI Recaps sekali')).toBeVisible();
+    await expect(page.getByText('1.500 menit transkripsi per bulan')).toBeVisible();
+    await expect(page.getByText(/Kedua paket mendukung kunci sendiri/)).toBeVisible();
     await signup();
     for (const path of ['/register', '/login', '/onboarding', '/app']) {
       await page.goto(path);
@@ -244,8 +250,13 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     const question = 'Berapa anggaran dan siapa yang menyiapkan dokumen?';
     const result = page.locator('.answers article').last();
     await goToAsk();
+    const beforeByok = await usage();
     await ask(question, 'Penanggung jawabnya Budi.');
     await expect(result).toContainText('kunci browser');
+    const afterByok = await usage();
+    expect(afterByok.asks_today).toBe(beforeByok.asks_today);
+    expect(afterByok.minutes_used).toBe(beforeByok.minutes_used);
+    expect(afterByok.input_tokens_used).toBeGreaterThan(beforeByok.input_tokens_used);
     await page.goto('/app/settings?tab=ai#llm');
     await page.locator('#text-storage').selectOption('server');
     await page.locator('#text-key').fill(key);
@@ -269,11 +280,20 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await goToAsk();
     await ask(question, 'Penanggung jawabnya Budi.');
     await expect(result).toContainText('kunci browser');
+    const beforeRecaps = await usage(otherPage);
     await otherPage.reload();
     await otherPage.getByRole('tab', { name: 'Tanya' }).click();
     await otherQuestion.fill(question);
     await otherQuestion.press('Enter');
     await expect(otherPage.locator('.answers')).toContainText('Jawaban ekstraktif dari sumber.');
+    const afterRecaps = await usage(otherPage);
+    expect(afterRecaps.asks_today).toBe(beforeRecaps.asks_today + 1);
+    expect(afterRecaps.minutes_used).toBe(beforeRecaps.minutes_used);
+    await otherPage.goto(origin + '/app/usage');
+    await expect(otherPage.getByRole('heading', { name: 'Pemakaian & paket' })).toBeVisible();
+    await otherPage.reload();
+    await expect(otherPage.getByText(new RegExp('AI Recaps(?: hari ini)?: ' + afterRecaps.asks_today + ' dari 50')))
+      .toBeVisible();
     await serverOnly.close();
   });
   await test.step('signed-in private Q&A uses the same connection after consent', async () => {
@@ -366,6 +386,21 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
       expect(archive.usage_events.some((e) => e.kind === kind && e.amount > 0 && !e.cost_usd)).toBeTruthy();
     fixture('quota');
     await page.goto('/app/m/' + meeting);
+    await page.getByRole('tab', { name: 'Tanya' }).click();
+    await ask('Berapa anggaran?', 'Anggaran lima puluh juta.');
+    expect((await usage()).asks_today).toBe(50);
+    const uid = (await (await page.request.get(api + '/me')).json()).user.id;
+    await page.evaluate((id) => new Promise((resolve, reject) => {
+      const request = indexedDB.open('recaps-account-ai');
+      request.onerror = reject;
+      request.onsuccess = () => {
+        const tx = request.result.transaction('connections', 'readwrite');
+        tx.objectStore('connections').delete(id);
+        tx.onerror = reject;
+        tx.oncomplete = () => { request.result.close(); resolve(); };
+      };
+    }), uid);
+    await page.reload();
     await page.getByRole('tab', { name: 'Tanya' }).click();
     await ask('Berapa anggaran?', /Kuota|habis/);
     await button('Hapus rapat').click();

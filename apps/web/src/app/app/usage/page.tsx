@@ -51,8 +51,8 @@ export default function UsagePage() {
   return (
     <div className="stack room usage-room">
       <RoomHeading room="usage" title="Pemakaian &amp; paket" description={u?.introductory
-        ? 'Kredit Gratis diberikan sekali. Ringkasan dan tanya jawab cloud tetap mengikuti kuota akun saat memakai penyedia sendiri. Mode Privat tetap tersedia.'
-        : 'Menit diperbarui setiap tanggal 1 dan permintaan AI setiap hari pada 00.00 UTC.'} />
+        ? 'Kredit transkripsi dan AI Recaps paket Gratis diberikan sekali setelah verifikasi.'
+        : 'Menit diperbarui setiap tanggal 1. Jatah AI Recaps diperbarui setiap hari pada 00.00 UTC.'} />
       {u ? <QuotaBanner usage={u} /> : null}
       {usage.isPending ? <Skeleton rows={4} /> : null}
       {usage.isError ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} /> : null}
@@ -69,8 +69,16 @@ export default function UsagePage() {
           />
           <ProgressBar
             pct={u.asks_limit ? (u.asks_today / u.asks_limit) * 100 : 0}
-            label={`Permintaan AI${u.introductory ? "" : " hari ini"}: ${u.asks_today} dari ${u.asks_limit}`}
+            label={`AI Recaps${u.introductory ? "" : " hari ini"}: ${u.asks_today} dari ${u.asks_limit}`}
           />
+          <p className="hint">
+            Kunci sendiri (BYOK) memakai jatah penyedia pilihanmu. Recaps membatasi laju permintaan
+            dan tetap menghitung menit transkripsi, penyimpanan, dan sesi live.
+          </p>
+          <p className="hint">
+            Token AI bulan ini {new Intl.NumberFormat('id-ID').format(u.input_tokens_used ?? 0)} masuk
+            dan {new Intl.NumberFormat('id-ID').format(u.output_tokens_used ?? 0)} keluar.
+          </p>
           <ProgressBar
             pct={u.docs_limit ? (u.docs_count / u.docs_limit) * 100 : 0}
             label={`Dokumen referensi: ${u.docs_count} dari ${u.docs_limit}`}

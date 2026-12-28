@@ -229,14 +229,17 @@ def list_consents(user: User = Depends(get_current_user), db: Session = Depends(
 def get_usage(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     plan = plan_for(user.plan)
     month_start = quota.month_start_utc()
-    cost = float(
-        db.execute(
-            select(func.coalesce(func.sum(UsageEvent.cost_usd), 0)).where(
-                UsageEvent.user_id == user.id,
-                UsageEvent.created_at >= month_start,
-            )
-        ).scalar_one()
-    )
+    cost, input_tokens_used, output_tokens_used = db.execute(
+        select(
+            func.coalesce(func.sum(UsageEvent.cost_usd), 0),
+            func.coalesce(func.sum(UsageEvent.amount).filter(
+                UsageEvent.kind == "llm_in_tokens"
+            ), 0),
+            func.coalesce(func.sum(UsageEvent.amount).filter(
+                UsageEvent.kind == "llm_out_tokens"
+            ), 0),
+        ).where(UsageEvent.user_id == user.id, UsageEvent.created_at >= month_start)
+    ).one()
     asks_today = quota.requests_used(db, user)
     doc_count, doc_bytes = db.execute(
         select(func.count(Document.id), func.coalesce(func.sum(Document.bytes), 0)).where(
@@ -254,6 +257,8 @@ def get_usage(user: User = Depends(get_current_user), db: Session = Depends(get_
         "asks_today": int(asks_today),
         "asks_per_day": plan["asks_per_day"],
         "asks_limit": plan["asks_per_day"],
+        "input_tokens_used": int(input_tokens_used),
+        "output_tokens_used": int(output_tokens_used),
         "documents": int(doc_count),
         "docs_count": int(doc_count),
         "documents_limit": plan["max_docs"],
@@ -262,7 +267,7 @@ def get_usage(user: User = Depends(get_current_user), db: Session = Depends(get_
         "kb_bytes_limit": plan["max_kb_bytes"],
         "live_sessions_active": live_active_count(str(user.id)),
         "live_sessions_limit": plan["live_sessions"],
-        "cost_usd_month": round(cost, 6),
+        "cost_usd_month": round(float(cost), 6),
     }
 
 
