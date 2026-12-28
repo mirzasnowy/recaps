@@ -152,10 +152,15 @@ self.onmessage = async ({ data }) => {
         // bounds of the source window in that case.
         if (text) entries.push({ text, start: 0, end: duration });
       }
+      const checkpoint = [];
       for (const { text, start, end } of entries) {
         const startMs = Math.round(startSample / 16 + start * 1000);
         const endMs = Math.round(startSample / 16 + end * 1000);
-        if (endMs > startMs) segments.push({ text, start_ms: startMs, end_ms: endMs });
+        if (endMs > startMs) checkpoint.push({ text, start_ms: startMs, end_ms: endMs });
+      }
+      if (checkpoint.length) {
+        segments.push(...checkpoint);
+        self.postMessage({ checkpoint });
       }
     }
     self.postMessage({ segments });

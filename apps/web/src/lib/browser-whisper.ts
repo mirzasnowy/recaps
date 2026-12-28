@@ -6,7 +6,7 @@ const runtime = '/whisper-core/3.8.1/';
 const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
 const cacheName = 'whisper-local-v1-' + revision;
 const files = [
-  '/whisper-worker.mjs?v=7',
+  '/whisper-worker.mjs?v=8',
   ...['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(
     (name) => runtime + name,
   ),
@@ -77,18 +77,7 @@ export async function downloadWhisper(signal: AbortSignal, progress: (percent: n
   progress(100);
 }
 
-export async function recognizeHere(
-  blob: Blob,
-  language: string,
-  signal: AbortSignal,
-  status: (text: string) => void,
-): Promise<PrivateSegment[]> {
-  if (!(await installed())) throw new Error('Unduh Whisper di Atur AI dulu. Rekaman tetap di perangkat ini.');
-  const cache = await caches.open(cacheName);
-  const script = await cache.match(files[0]);
-  if (!script) throw new Error('Buka Atur AI dan unduh ulang Whisper.');
-  signal.throwIfAborted();
-  status('Menyiapkan audio…');
+async function decodeMono(blob: Blob): Promise<Float32Array> {
   const decoder = new OfflineAudioContext(1, 1, 16000);
   let decoded: AudioBuffer;
   try {
@@ -111,6 +100,23 @@ export async function recognizeHere(
   if (!samples.some((sample) => Math.abs(sample) > 0.001)) {
     throw new Error('Tidak ada suara yang terbaca. Periksa volume rekaman atau gunakan file lain. Rekaman masih tersimpan.');
   }
+  return samples;
+}
+
+export async function recognizeHere(
+  blob: Blob,
+  language: string,
+  signal: AbortSignal,
+  status: (text: string) => void,
+  checkpoint?: (segments: PrivateSegment[]) => Promise<void>,
+): Promise<PrivateSegment[]> {
+  if (!(await installed())) throw new Error('Unduh Whisper di Atur AI dulu. Rekaman tetap di perangkat ini.');
+  const cache = await caches.open(cacheName);
+  const script = await cache.match(files[0]);
+  if (!script) throw new Error('Buka Atur AI dan unduh ulang Whisper.');
+  signal.throwIfAborted();
+  status('Menyiapkan audio…');
+  const samples = await decodeMono(blob);
   const url = URL.createObjectURL(new Blob([await script.arrayBuffer()], { type: 'text/javascript' }));
   let worker: Worker | undefined;
   let timer: number | undefined;
@@ -120,6 +126,13 @@ export async function recognizeHere(
     worker = new Worker(url, { type: 'module', name: 'Whisper' });
     const job = worker;
     return await new Promise<PrivateSegment[]>((resolve, reject) => {
+      let saved = Promise.resolve();
+      const valid = (input: unknown): PrivateSegment[] => Array.isArray(input)
+        ? input.filter((segment: PrivateSegment) =>
+          typeof segment?.text === 'string' && !!segment.text.trim() &&
+          Number.isFinite(segment.start_ms) && Number.isFinite(segment.end_ms) &&
+          segment.start_ms >= 0 && segment.end_ms > segment.start_ms)
+        : [];
       const failed = () =>
         reject(
           new Error(
@@ -136,6 +149,16 @@ export async function recognizeHere(
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       job.onmessage = ({ data }) => {
         watchdog();
+        if (data.checkpoint) {
+          if (checkpoint) {
+            const batch = valid(data.checkpoint);
+            if (batch.length) {
+              saved = saved.then(() => checkpoint(batch));
+              void saved.catch(reject);
+            }
+          }
+          return;
+        }
         if (data.error === 'inference') {
           return reject(new Error(
             'Whisper gagal mengenali audio. Pilih bahasa yang sesuai, coba klip yang lebih pendek, atau tambahkan teks manual. Rekaman masih tersimpan.',
@@ -144,17 +167,12 @@ export async function recognizeHere(
         if (data.error) return failed();
         if (data.progress != null)
           return status('Membuat transkrip di perangkat…' + (data.progress ? ' ' + data.progress + '%' : ''));
-        const segments: PrivateSegment[] = Array.isArray(data.segments)
-          ? data.segments.filter((segment: PrivateSegment) =>
-            typeof segment?.text === 'string' && !!segment.text.trim() &&
-            Number.isFinite(segment.start_ms) && Number.isFinite(segment.end_ms) &&
-            segment.start_ms >= 0 && segment.end_ms > segment.start_ms)
-          : [];
+        const segments = valid(data.segments);
         if (!segments.length)
           return reject(new Error(
             'Whisper tidak menemukan ucapan. Putar rekaman untuk memeriksa suara, lalu coba Deteksi otomatis atau file lain. Rekaman masih tersimpan.',
           ));
-        resolve(segments);
+        void saved.then(() => resolve(segments), reject);
       };
       job.postMessage(
         { samples, language, model, revision, runtime: new URL(runtime, location.origin).href, cacheName },

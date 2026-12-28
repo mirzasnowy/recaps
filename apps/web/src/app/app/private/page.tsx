@@ -24,6 +24,7 @@ import {
   summarizeLocal,
   type LocalAnswer,
   type LocalSummary,
+  type LocalTranscription,
   type PrivateSegment,
   type PrivateSession,
 } from '@/lib/private';
@@ -191,6 +192,14 @@ export default function PrivatePage() {
     setError(null);
     setNotice(null);
     setCurrent(s);
+    setLanguage(s.localTranscription?.language ?? '');
+    if (s.localTranscription?.state === 'running') {
+      setError('Transkripsi tadi terputus. Bahasa dan rekaman tersimpan. Jalankan lagi untuk melanjutkan.');
+    } else if (s.localTranscription?.state === 'failed') {
+      setError(s.localTranscription.message || 'Transkripsi gagal. Rekaman masih tersimpan.');
+    } else if (s.localTranscription?.state === 'cancelled') {
+      setNotice(s.localTranscription.message || 'Transkripsi dibatalkan. Rekaman tetap tersimpan.');
+    }
     setQuestion('');
     setManualText('');
     setPending(null);
@@ -214,7 +223,7 @@ export default function PrivatePage() {
       started.current = '';
       return;
     }
-    if (started.current === route || recorderRef.current?.state === 'recording') return;
+    if (started.current === route || recorderRef.current?.state === 'recording' || job.current) return;
     started.current = route;
     const selected = sessions.find((s) => s.id === params.get('open'));
     if (selected) {
@@ -425,6 +434,8 @@ export default function PrivatePage() {
       setSaving(false);
     }
     setAudioBlob(file);
+    setLanguage('');
+    rememberOpenSession(session.id);
     setSummary(null);
     setLocalAnswer(null);
     setCloudAnswer('');
@@ -611,6 +622,12 @@ export default function PrivatePage() {
     return () => job.current?.abort();
   }, []);
 
+  function rememberOpenSession(id: string) {
+    const route = '?open=' + encodeURIComponent(id);
+    started.current = route;
+    window.history.replaceState(window.history.state, '', '/app/private' + route);
+  }
+
   async function transcribeLocally() {
     if (!audioBlob || !current || job.current) return;
     const controller = new AbortController();
@@ -618,7 +635,15 @@ export default function PrivatePage() {
     setError(null);
     setNotice(null);
     setLocalProgress('Memeriksa model…');
+    const sessionId = current.id;
+    const run: LocalTranscription = { id: crypto.randomUUID(), language, state: 'running' };
+    const keep = (session: PrivateSession) => session.segments;
+    let startedRun = false;
     try {
+      const marked = await privateStore.updateTranscription(sessionId, run, keep, true);
+      if (!marked) throw new Error('Catatan ini sudah dihapus dari perangkat.');
+      startedRun = true;
+      rememberOpenSession(sessionId);
       if (!canUseWhisper()) {
         throw new Error('Browser ini belum mendukung Whisper lokal. Coba Chrome atau Edge terbaru, atau tempel teks. Rekaman tetap tersimpan.');
       }
@@ -633,17 +658,45 @@ export default function PrivatePage() {
         }
         setWhisperReady(true);
       }
-      const additions = await recognizeHere(audioBlob, language, controller.signal, setLocalProgress);
-      if (controller.signal.aborted) return;
-      await saveSegments([...current.segments, ...additions].sort((a, b) => a.start_ms - b.start_ms));
-      setNotice('Transkrip tersimpan di perangkat ini. ' + additions.length + ' segmen baru.');
+      function mergeSegments(session: PrivateSession, batch: PrivateSegment[]) {
+        const key = (item: PrivateSegment) => JSON.stringify([item.start_ms, item.end_ms, item.text]);
+        const known = new Set(session.segments.map(key));
+        const fresh = batch.filter((item) => !known.has(key(item)));
+        return fresh.length
+          ? [...session.segments, ...fresh].sort((a, b) => a.start_ms - b.start_ms)
+          : session.segments;
+      }
+      const additions = await recognizeHere(audioBlob, language, controller.signal, setLocalProgress, async (batch) => {
+        const saved = await privateStore.updateTranscription(sessionId, run,
+          (session) => mergeSegments(session, batch));
+        if (!saved) throw new Error('Sesi transkripsi ini sudah ditutup atau diganti.');
+        segmentsRef.current = saved.segments;
+        setCurrent(saved);
+      });
+      controller.signal.throwIfAborted();
+      const saved = await privateStore.updateTranscription(sessionId, { ...run, state: 'done' },
+        (session) => mergeSegments(session, additions));
+      if (!saved?.segments.length) throw new Error('Tidak ada segmen yang dapat disimpan.');
+      segmentsRef.current = saved.segments;
+      setCurrent(saved);
+      setSummary(null);
+      setCloudAnswer('');
+      setLocalAnswer(null);
+      void qc.invalidateQueries({ queryKey: ['device-library'] });
+      setNotice('Transkrip tersimpan di perangkat ini. ' + saved.segments.length + ' segmen tersimpan.');
+      await refresh();
     } catch (err) {
-      if (controller.signal.aborted) setNotice('Transkripsi dibatalkan. Rekaman tetap tersimpan.');
+      const cancelled = controller.signal.aborted;
+      const message = cancelled ? 'Transkripsi dibatalkan. Rekaman tetap tersimpan.' : messageForError(err);
+      if (startedRun) {
+        await privateStore.updateTranscription(sessionId,
+          { ...run, state: cancelled ? 'cancelled' : 'failed', message }, keep)
+          .then((saved) => { if (saved) setCurrent(saved); }).catch(() => {});
+      }
+      if (cancelled) setNotice(message);
       else {
-        setError(messageForError(err));
-        installed()
-          .then(setWhisperReady)
-          .catch(() => setWhisperReady(false));
+        setError(message);
+        installed().then(setWhisperReady).catch(() => setWhisperReady(false));
       }
     } finally {
       job.current = null;
