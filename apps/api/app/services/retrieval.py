@@ -26,6 +26,7 @@ class Retrieved:
     document_id: uuid.UUID | None = None
     filename: str | None = None
     page: int | None = None
+    speaker: str | None = None
 
 
 def _is_postgres(db: Session) -> bool:

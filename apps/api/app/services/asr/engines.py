@@ -14,9 +14,12 @@ from app.services.asr.base import AsrEngine, AsrError, AsrSegment
 log = get_logger("recaps.asr")
 
 
-def transcribe_upload(path: str, language: str | None, engine: AsrEngine) -> list[AsrSegment]:
+def transcribe_upload(path: str, language: str | None, engine: AsrEngine, *,
+                       speakers: str = "") -> list[AsrSegment]:
     if language == "mixed" and isinstance(engine, FasterWhisperEngine):
-        return engine.transcribe_mixed_upload(path)
+        return engine.transcribe_mixed_upload(path, speakers)
+    if speakers and isinstance(engine, FasterWhisperEngine):
+        return engine.transcribe(path, language, speakers=speakers)
     return engine.transcribe(path, language)
 
 
@@ -98,19 +101,20 @@ def _mixed_language_windows(model, audio, start: int, end: int):
 class FasterWhisperEngine:
     name = "faster_whisper"
 
-    def transcribe_mixed_upload(self, wav_path: str) -> list[AsrSegment]:
+    def transcribe_mixed_upload(self, wav_path: str, speakers: str = "") -> list[AsrSegment]:
         # Run language detection per speech region, including for clips under 30 seconds.
         try:
             model = _get_fw_model()
             audio = _read_samples(wav_path)
             segments = []
+            aligned = []
             for region in _mixed_regions(audio):
                 start, end = region["start"], region["end"]
                 for left, right, language in _mixed_language_windows(model, audio, start, end):
                     rows, _ = model.transcribe(
                         audio[left:right], language=language, task="transcribe",
                         vad_filter=False, condition_on_previous_text=False,
-                        beam_size=5, no_repeat_ngram_size=3,
+                        beam_size=5, no_repeat_ngram_size=3, word_timestamps=bool(speakers),
                     )
                     for row in rows:
                         text = row.text.strip()
@@ -118,15 +122,24 @@ class FasterWhisperEngine:
                         until = min(right // 16, int(left / 16 + row.end * 1000))
                         if text and 0 <= offset < until:
                             segments.append(AsrSegment(offset, until, text, language=language))
+                            if speakers:
+                                aligned.append((row, left // 16))
+            if aligned:
+                from app.services.asr.diarization import label_upload
+
+                return label_upload(audio, segments, aligned, speakers)
             return segments
         except Exception as exc:
             raise AsrError(str(exc)) from exc
 
-    def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
+    def transcribe(self, wav_path: str, language: str | None, *,
+                   speakers: str = "") -> list[AsrSegment]:
         try:
             mixed = language == "mixed"
+            audio = _read_samples(wav_path)
             segs, _info = _get_fw_model().transcribe(
-                _read_samples(wav_path),
+                audio,
+                word_timestamps=bool(speakers),
                 language=None if mixed else language,
                 multilingual=mixed,
                 condition_on_previous_text=not mixed,
@@ -134,14 +147,21 @@ class FasterWhisperEngine:
                 beam_size=5,
             )
             detected = getattr(_info, "language", None)
-            return [
+            rows = list(segs)
+            segments = [
                 AsrSegment(
                     int(s.start * 1000), int(s.end * 1000), s.text.strip(),
                     language=detected if not mixed and detected in {"id", "en"} else None,
                 )
-                for s in segs
+                for s in rows
                 if s.text.strip()
             ]
+            if speakers and segments:
+                from app.services.asr.diarization import label_upload
+
+                aligned = [(row, 0) for row in rows if row.text.strip()]
+                return label_upload(audio, segments, aligned, speakers)
+            return segments
         except Exception as exc:
             raise AsrError(str(exc)) from exc
 

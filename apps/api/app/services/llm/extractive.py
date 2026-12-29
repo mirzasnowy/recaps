@@ -50,10 +50,16 @@ _ACTION_HINTS = (
 )
 _DUE_RE = re.compile(
     r"(tanggal\s+\d{1,2}(?:\s+\w+)?|hari\s+(?:senin|selasa|rabu|kamis|jumat|sabtu|minggu)"
+    r"|\b(?:senin|selasa|rabu|kamis|jumat|sabtu|minggu|monday|tuesday|wednesday|thursday|"
+    r"friday|saturday|sunday)\b"
     r"|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)",
     re.IGNORECASE,
 )
-_OWNER_RE = re.compile(r"^([A-Z][a-z]+)\s+(?:akan|harus|perlu|will)\b")
+_OWNER_RE = re.compile(r"^([A-Z][a-z]+),?\s+(?:akan|harus|perlu|will|tolong|please)\b", re.ASCII)
+_TASK_VERBS = re.compile(
+    r"^(?:([A-Z][a-z]+),? )?(?i:kirim|uji|cek|siapkan|buat|periksa|send|test|prepare)\b"
+)
+_FIRST_PERSON = re.compile(r"^(?:saya|aku|i)\s+(?:akan|will|perlu|harus)\b", re.I)
 
 
 def split_sentences(text: str) -> list[str]:
@@ -160,18 +166,28 @@ def extract_action_items(text: str) -> list[dict]:
             r"cancelled|canceled|rejected|will not|do not|won't)\b", low
         ):
             continue
-        if not any(hint in low for hint in _ACTION_HINTS):
+        label, sep, task = sentence.partition(": ")
+        speaker = label if sep and re.fullmatch(r"Speaker [0-9]+", label) else None
+        task = task.strip() if speaker else sentence.strip()
+        if re.match(r"(?:keputusan\b|kita sepakat\b|tim sepakat\b|we decided\b)", task, re.I):
             continue
-        task = sentence.strip()
+        imperative = _TASK_VERBS.match(task)
+        if not imperative and not any(hint in task.lower() for hint in _ACTION_HINTS):
+            continue
         if task in seen:
             continue
         seen.add(task)
-        owner_match = _OWNER_RE.match(task)
+        owner_match = _OWNER_RE.match(task) or imperative
+        owner = owner_match.group(1) if owner_match else None
+        if _FIRST_PERSON.match(task):
+            owner = speaker
+        elif owner and owner.casefold() in {"tolong", "please", "kita", "tim", "saya", "aku"}:
+            owner = None
         due_match = _DUE_RE.search(task)
         items.append(
             {
                 "task": task,
-                "owner": owner_match.group(1) if owner_match else None,
+                "owner": owner,
                 "due": due_match.group(1) if due_match else None,
                 "ref_start_ms": None,
             }
