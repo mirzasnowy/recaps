@@ -189,7 +189,10 @@ def process_meeting(meeting_id: str) -> None:
         engine = get_asr_engine()
         asr_started = time.perf_counter()
         models = get_settings().diarization_model_dir if 2 <= duration <= 1800 else ""
-        segments = transcribe_upload(wav, language_for(language), engine, speakers=models)
+        if models:
+            segments = transcribe_upload(wav, language_for(language), engine, speakers=models)
+        else:
+            segments = transcribe_upload(wav, language_for(language), engine)
         if duration > 0:
             asr_rtf.labels(engine=engine.name, mode="batch").observe(
                 (time.perf_counter() - asr_started) / duration

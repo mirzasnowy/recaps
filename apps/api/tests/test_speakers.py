@@ -130,10 +130,13 @@ def test_mixed_upload_uses_one_recording_clock_and_keeps_language(monkeypatch):
     monkeypatch.setattr(diarization, "detect", detect)
     monkeypatch.setattr(engines, "_get_fw_model", lambda: SimpleNamespace(transcribe=transcribe))
     monkeypatch.setattr(engines, "_read_samples", lambda _: pcm)
-    monkeypatch.setattr(engines, "_mixed_regions", lambda _: [{"start": 0, "end": len(pcm)}])
-    monkeypatch.setattr(engines, "_mixed_language_windows", lambda *_: [
-        (0, 32000, "id"), (32000, 64000, "en"), (64000, 96000, "en"),
+    monkeypatch.setattr(engines, "_mixed_regions", lambda _: [
+        {"start": 0, "end": 64000}, {"start": 64000, "end": len(pcm)},
     ])
+    def language_windows(_, audio, start, end):
+        yield start, end, "id" if start == 0 else "en"
+
+    monkeypatch.setattr(engines, "_mixed_language_windows", language_windows)
     result = engines.transcribe_upload("example.wav", "mixed", engine, speakers="model")
     assert calls == [96000]
     assert [(s.start_ms, s.language, s.speaker, s.text) for s in result] == [
@@ -149,3 +152,12 @@ def test_alignment_loss_does_not_drop_words_or_force_a_speaker(monkeypatch):
     row = SimpleNamespace(words=[SimpleNamespace(start=0, end=0.5, word="Only")])
     original = [AsrSegment(0, 2000, "Only part of this was aligned.", language="en")]
     assert diarization.label_upload([], original, [(row, 0)], "models") == original
+
+
+def test_single_unknown_guest_is_not_forced_into_the_nearest_voice():
+    import numpy as np
+
+    turns = [Turn(0, 50000, 1), Turn(50000, 90000, 2), Turn(91000, 92800, 3)]
+    vectors = {1: np.array([1., 0., 0.]), 2: np.array([0., 1., 0.]),
+               3: np.array([0.4, 0., 0.916515])}
+    assert diarization._consolidate(turns, vectors) == turns

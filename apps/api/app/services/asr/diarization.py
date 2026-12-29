@@ -17,7 +17,8 @@ class Turn:
     speaker: int
 
 
-def detect(samples, directory: Path, threshold: float = 0.76) -> list[Turn]:
+def detect(samples, directory: Path, threshold: float = 0.76, *,
+           refine_labels: bool = True) -> list[Turn]:
     import sherpa_onnx as so
 
     config = so.OfflineSpeakerDiarizationConfig(
@@ -42,6 +43,8 @@ def detect(samples, directory: Path, threshold: float = 0.76) -> list[Turn]:
     result = engine.process(samples).sort_by_start_time()
     turns = [Turn(round(t.start * 1000), round(t.end * 1000), t.speaker) for t in result]
     del result, engine
+    if not refine_labels:
+        return turns
     try:
         return refine(samples, directory, turns)
     except Exception:
@@ -159,6 +162,27 @@ def _short_turns(samples, turns, extractor):
         if confidence >= 0.48:
             target.extend(group)
             groups.remove(group)
+    # Two fragments separated by a hesitation can look like two people when
+    # each contains only a few syllables. Require adjacent, acoustically close
+    # groups and a weak fragment. Never merge two well-supported voices.
+    for group in sorted(groups, key=lambda g: sum(windows[i][1] - windows[i][0] for i in g)):
+        if max(windows[i][1] - windows[i][0] for i in group) >= 2500:
+            continue
+        candidates = []
+        for other in groups:
+            if other is group:
+                continue
+            adjacent = any(
+                abs(i - j) == 1 and windows[max(i, j)][0] - windows[min(i, j)][1] <= 400
+                for i in group for j in other
+            )
+            if adjacent:
+                candidates.append((float(scores[np.ix_(group, other)].mean()), other))
+        if candidates:
+            affinity, target = max(candidates)
+            if affinity >= 0.48:
+                target.extend(group)
+                groups.remove(group)
     labels = {k: idx for idx, group in enumerate(groups) for k in group}
     if not len({t.speaker for t in turns}) <= len(groups) <= 12:
         return turns
@@ -218,10 +242,12 @@ def attribute(segments: list[AsrSegment], turns: list[Turn]) -> None:
         seg.speaker = names.setdefault(winner, f"Speaker {len(names) + 1}")
 
 
-def label_upload(samples, original: list[AsrSegment], aligned, directory: str) -> list[AsrSegment]:
+def label_upload(samples, original: list[AsrSegment], aligned, directory: str, *,
+                 turns=None) -> list[AsrSegment]:
     """Assign one recording-wide identity space, even across mixed ASR windows."""
     try:
-        turns = detect(samples, Path(directory))
+        if turns is None:
+            turns = detect(samples, Path(directory))
         if not turns or len({t.speaker for t in turns}) > 12:
             log.warning("speakers_inconclusive")
             return original

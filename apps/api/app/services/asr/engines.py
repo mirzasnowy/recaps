@@ -98,6 +98,22 @@ def _mixed_language_windows(model, audio, start: int, end: int):
     yield start, end, language
 
 
+def _speaker_regions(regions, turns):
+    # Re-check language when speakers change in a shared VAD region. Do not
+    # clip overlapping speech or split off fragments too short for detection.
+    boundaries = [
+        (a.end + b.start) * 8 for a, b in zip(turns, turns[1:], strict=False)
+        if a.speaker != b.speaker and 0 <= b.start - a.end <= 600
+    ]
+    for region in regions:
+        start, end = region["start"], region["end"]
+        for point in boundaries:
+            if start + 24000 <= point <= end - 24000:
+                yield start, point
+                start = point
+        yield start, end
+
+
 class FasterWhisperEngine:
     name = "faster_whisper"
 
@@ -108,8 +124,15 @@ class FasterWhisperEngine:
             audio = _read_samples(wav_path)
             segments = []
             aligned = []
-            for region in _mixed_regions(audio):
-                start, end = region["start"], region["end"]
+            turns = []
+            if speakers:
+                from app.services.asr.diarization import detect
+
+                try:
+                    turns = detect(audio, Path(speakers))
+                except Exception:
+                    log.warning("speakers_unavailable")
+            for start, end in _speaker_regions(_mixed_regions(audio), turns):
                 for left, right, language in _mixed_language_windows(model, audio, start, end):
                     rows, _ = model.transcribe(
                         audio[left:right], language=language, task="transcribe",
@@ -124,10 +147,10 @@ class FasterWhisperEngine:
                             segments.append(AsrSegment(offset, until, text, language=language))
                             if speakers:
                                 aligned.append((row, left // 16))
-            if aligned:
+            if aligned and turns:
                 from app.services.asr.diarization import label_upload
 
-                return label_upload(audio, segments, aligned, speakers)
+                return label_upload(audio, segments, aligned, speakers, turns=turns)
             return segments
         except Exception as exc:
             raise AsrError(str(exc)) from exc
