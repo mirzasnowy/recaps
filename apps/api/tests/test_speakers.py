@@ -1,5 +1,5 @@
 import uuid
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 from app.db import SessionLocal
 from app.jobs.common import replace_segments_and_chunks
@@ -163,3 +163,16 @@ def test_single_unknown_guest_is_not_forced_into_the_nearest_voice():
     vectors = {1: Vector([1., 0., 0.]), 2: Vector([0., 1., 0.]),
                3: Vector([0.4, 0., 0.916515])}
     assert diarization._consolidate(turns, vectors) == turns
+
+
+def test_short_segment_clusters_without_recurrence_are_rejected(monkeypatch):
+    import sys
+
+    np = ModuleType("numpy")
+    monkeypatch.setitem(sys.modules, "numpy", np)
+    original = [Turn(0, 28000, 1), Turn(28100, 46000, 2)]
+    # Reject label inflation before even looking at the similarity scores.
+    assert not diarization._supported_resegmentation([], [[i] for i in range(9)], None, original)
+    windows = [(i * 2000, i * 2000 + 1300) for i in range(5)]
+    # One isolated burst would create an extra person.
+    assert not diarization._supported_resegmentation(windows, [[4], [0, 1], [2, 3]], None, original)

@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: speaker-eval-${{ github.event.pull_request.number }}
+  group: speaker-eval-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -48,7 +48,11 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          apps/api/.venv/bin/python -B eval/asr/speaker_bench.py "$GROUP" "speaker-$GROUP.jsonl" --asr
+          prior_sha=2dcc83380c598b303d9a618c3c23abf6301b4546
+          git fetch --no-tags --depth=1 origin "$prior_sha"
+          git show "$prior_sha:apps/api/app/services/asr/diarization.py" > "$RUNNER_TEMP/prior_diarization.py"
+          apps/api/.venv/bin/python -B eval/asr/speaker_bench.py "$GROUP" "speaker-$GROUP.jsonl" \
+            --asr --prior "$RUNNER_TEMP/prior_diarization.py"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

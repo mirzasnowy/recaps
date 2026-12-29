@@ -2,9 +2,11 @@
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import wave
@@ -27,9 +29,7 @@ AMI_IDS = (
 ID_IDS = (1, 2, 3, 4, 5, 7, 8, 9)
 DATAHIVE = "https://huggingface.co/datasets/datahiveai/indonesian-conversations-sample/resolve/6f3f30374c487b558436a9ba72597f102a1b277a/preview"
 AMI_ED = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus"
-AMI_MIRROR = (
-    "https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc"
-)
+AMI_MIRROR = "https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc"
 AMI_LABELS = "https://raw.githubusercontent.com/BUTSpeechFIT/AMI-diarization-setup/2509d8933721023fab4def2618aabd5c28eb82e9/only_words/rttms/test"
 GROUPS = ("en", "id", "mix", "synth")
 
@@ -283,12 +283,24 @@ def main():
     parser.add_argument("group", choices=GROUPS)
     parser.add_argument("results", type=Path)
     parser.add_argument("--models", type=Path)
+    parser.add_argument(
+        "--prior", type=Path, help="Previous refinement for paired comparison"
+    )
     parser.add_argument("--asr", action="store_true")
     parser.add_argument("--limit", type=int, help="Local diagnostic runs only")
     args = parser.parse_args()
     check_scorer()
 
-    from app.services.asr.diarization import detect, refine
+    from app.services.asr import diarization
+
+    prior = None
+    if args.prior:
+        spec = importlib.util.spec_from_file_location(
+            "recaps_prior_diarization", args.prior
+        )
+        prior = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = prior
+        spec.loader.exec_module(prior)
 
     identity = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     asr_engine = None
@@ -311,9 +323,10 @@ def main():
             if len(ref_labels) < 2:
                 raise ValueError(f"{name} has fewer than two reference speakers")
             before = time.monotonic()
-            raw = detect(pcm.astype(np.float32) / 32768, models, refine_labels=False)
+            samples = pcm.astype(np.float32) / 32768
+            raw = diarization.detect(samples, models, refine_labels=False)
             raw_s = time.monotonic() - before
-            current = refine(pcm.astype(np.float32) / 32768, models, raw)
+            current = diarization.refine(samples, models, raw)
             total_s = time.monotonic() - before
             stop = len(pcm) // 16
             receipt = {
@@ -328,6 +341,13 @@ def main():
                 "base": {**score(ref, raw, stop), "time_s": raw_s},
                 "current": {**score(ref, current, stop), "time_s": total_s},
             }
+            if prior:
+                now = time.monotonic()
+                previous = prior.refine(samples, models, raw)
+                receipt["prior"] = {
+                    **score(ref, previous, stop),
+                    "time_s": raw_s + time.monotonic() - now,
+                }
             if asr_engine and i in (0, 2, 4):
                 path = root / "probe.wav"
                 with wave.open(str(path), "wb") as file:
@@ -347,6 +367,30 @@ def main():
                     "languages": sorted({w.language for w in words if w.language}),
                     "time_s": time.monotonic() - started,
                 }
+                if prior:
+                    started = time.monotonic()
+                    current_refine = diarization.refine
+                    diarization.refine = prior.refine
+                    try:
+                        previous_words = transcribe_upload(
+                            str(path), lang, asr_engine, speakers=str(models)
+                        )
+                    finally:
+                        diarization.refine = current_refine
+                    previous_turns = [
+                        Turn(w.start_ms, w.end_ms, w.speaker)
+                        for w in previous_words
+                        if w.speaker
+                    ]
+                    receipt["prior_asr"] = {
+                        **score(ref, previous_turns, stop),
+                        "segments": len(previous_words),
+                        "labeled": len(previous_turns),
+                        "languages": sorted(
+                            {w.language for w in previous_words if w.language}
+                        ),
+                        "time_s": time.monotonic() - started,
+                    }
             print(json.dumps(receipt), file=result, flush=True)
             print(f"{name} DER {receipt['current']['der']:.1%}", flush=True)
             tested += 1

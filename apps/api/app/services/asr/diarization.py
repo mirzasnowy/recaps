@@ -184,9 +184,39 @@ def _short_turns(samples, turns, extractor):
                 target.extend(group)
                 groups.remove(group)
     labels = {k: idx for idx, group in enumerate(groups) for k in group}
-    if not len({t.speaker for t in turns}) <= len(groups) <= 12:
+    if not _supported_resegmentation(windows, groups, scores, turns):
         return turns
     return [Turn(a, b, labels[i]) for i, (a, b) in enumerate(windows)]
+
+
+def _supported_resegmentation(windows, groups, scores, original: list[Turn]) -> bool:
+    """Only replace neural turns when a recurring extra voice is well supported."""
+    import numpy as np
+
+    initial_count = len({turn.speaker for turn in original})
+    if len(groups) != initial_count + 1 or len(groups) > 12:
+        return False
+    if sum(right - left for left, right in windows) > 1.15 * sum(
+        turn.end - turn.start for turn in original
+    ):
+        return False
+
+    for group in groups:
+        duration = sum(windows[idx][1] - windows[idx][0] for idx in group)
+        if len(group) < 2 or duration < 2200:
+            # A brief isolated syllable does not establish a new voice. The
+            # original neural segmentation can still report such a guest.
+            return False
+        within = scores[np.ix_(group, group)]
+        cohesion = float((within.sum() - np.trace(within)) / (len(group) * (len(group) - 1)))
+        nearest = max(
+            float(scores[np.ix_(group, other)].mean())
+            for other in groups
+            if other is not group
+        )
+        if cohesion < 0.61 or cohesion - nearest < 0.16:
+            return False
+    return True
 
 
 def refine(samples, directory: Path, turns: list[Turn]) -> list[Turn]:
@@ -201,7 +231,9 @@ def refine(samples, directory: Path, turns: list[Turn]) -> list[Turn]:
         model=str(directory / "embedding.onnx"), num_threads=1,
     ))
     if len(samples) <= 90 * 16000:
-        return _short_turns(samples, turns, extractor)
+        revised = _short_turns(samples, turns, extractor)
+        if revised is not turns:
+            return revised
     vectors = {}
     for label in sorted(labels):
         group = sorted((t for t in turns if t.speaker == label),
