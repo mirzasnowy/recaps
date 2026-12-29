@@ -68,7 +68,7 @@ function Workspace({ children }: { children: React.ReactNode }) {
   const current = navigation.find((n) => n.href === path);
   React.useEffect(() => {
     menu.current?.close();
-    document.title = (current?.name || 'Detail rapat') + ' · Recaps';
+    document.title = (current?.name || 'Detail rapat') + ' | Recaps';
     if (unauthorized && !local)
       router.replace('/login?next=' + encodeURIComponent(path + window.location.search));
   }, [unauthorized, local, path, current, router]);

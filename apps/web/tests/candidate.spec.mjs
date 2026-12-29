@@ -216,9 +216,9 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await button('Tes koneksi').click();
     await expect(page.getByText(/Tes koneksi berhasil.*kunci browser/)).toBeVisible();
     await page.goto('/app');
-    await expect(page.getByText('AI (BYOK) · Groq · openai/gpt-oss-20b')).toBeVisible();
+    await expect(page.getByText('Groq openai/gpt-oss-20b')).toBeVisible();
     await page.goto('/app/private');
-    await expect(page.getByText('Model teks · Groq · openai/gpt-oss-20b', { exact: true })).toBeVisible();
+    await expect(page.getByText('Groq openai/gpt-oss-20b', { exact: true })).toBeVisible();
     await page.goto('/status');
     await expect(page.getByText('Groq · openai/gpt-oss-20b', { exact: true })).toBeVisible();
     await expect(page.getByText('Tes terakhir berhasil', { exact: true })).toBeVisible();
@@ -378,7 +378,7 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await button('Tambah segmen').click();
     await page.locator('#manual-segment').fill('Keputusan kedua, Budi akan menyiapkan dokumen.');
     await button('Tambah segmen').click();
-    await expect(page.getByText('Model teks · Groq · openai/gpt-oss-20b')).toBeVisible();
+    await expect(page.getByText('Groq openai/gpt-oss-20b')).toBeVisible();
     await page.locator('#private-question').fill('Apa keputusan pertama dan keputusan kedua dalam rapat ini? Sertakan sitasi timestamp.');
     await button('Tanya').click();
     await expect(page.getByRole('dialog')).toContainText('Groq');

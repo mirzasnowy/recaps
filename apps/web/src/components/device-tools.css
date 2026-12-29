@@ -348,18 +348,27 @@
     color: var(--ink);
   }
   .device-room .room-heading {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 4px;
   }
   .device-room .room-heading > div {
-    grid-column: 1/-1;
-    grid-row: 3;
-    justify-self: start;
-    margin-top: 10px;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .device-room .local-grid[data-has-file='true'] > [aria-label='Transkrip privat'] {
+    grid-row: 1;
+  }
+  .device-room #note-heading, .device-room .hint, .dashboard-intro .hint {
+    overflow-wrap: anywhere;
   }
   .device-room .room-heading > div .button {
-    font-size: 14px;
-    min-height: 40px;
-    padding: 8px 14px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 10px;
+  }
+  .device-room .room-heading .button span {
+    display: none;
   }
   .device-room .first-use {
     min-height: 170px;

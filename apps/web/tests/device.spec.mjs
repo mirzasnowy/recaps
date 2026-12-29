@@ -111,8 +111,13 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
   await page.locator('#private-file').setInputFiles({
     name: 'sample.wav', mimeType: 'audio/wav', buffer: Buffer.from('WAV fixture'),
   });
-  await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Rekaman tersimpan.', { exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Bahasa rekaman' })).toBeVisible();
+  const audio = await page.locator('#private-audio').boundingBox();
+  const picker = await page.locator('#start-file').boundingBox();
+  expect(audio.y).toBeLessThan(picker.y);
+  expect(await page.locator('.device-room').innerText()).not.toMatch(/[•·—]/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(page.getByRole('button', { name: 'Unduh model Whisper (66 MB)' })).toBeEnabled();
   await expect(page).toHaveURL(/\/app\/private\?open=/);
   await page.evaluate(async () => {
@@ -214,13 +219,13 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
       const mp3 = join(dirname(mixed), 'private-mixed.mp3');
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mixed, '-ar', '24000', '-ac', '1', '-b:a', '128k', mp3]);
       await page.locator('#private-file').setInputFiles(mp3);
-      await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Rekaman tersimpan.', { exact: true })).toBeVisible();
       await page.getByLabel('Bahasa rekaman').selectOption('id-en');
       await run.click();
       await expect(page.getByRole('list', { name: 'Segmen transkrip' })).toBeVisible({ timeout: 90000 });
       await context.setOffline(false);
       await page.reload();
-      await expect(page.getByText('Transkrip tersimpan di perangkat ini.', { exact: false })).toBeVisible({ timeout: 90000 });
+      await expect(page.getByText('Transkrip tersimpan.', { exact: false })).toBeVisible({ timeout: 90000 });
       await expect(page.getByText('Belum ada segmen', { exact: false })).toHaveCount(0);
       const transcript = page.getByRole('list', { name: 'Segmen transkrip' });
       await expect(transcript).toContainText(/proposal|friday|budget|million|server|twenty/i);
@@ -245,10 +250,10 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await page.locator('#private-file').setInputFiles({
       name: 'silence.wav', mimeType: 'audio/wav', buffer: silence,
     });
-    await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Rekaman tersimpan.', { exact: true })).toBeVisible();
     await run.click();
     await expect(page.getByText(/Tidak ada suara yang terbaca/)).toBeVisible();
-    await expect(page.getByText(/Transkrip tersimpan di perangkat ini/)).toHaveCount(0);
+    await expect(page.getByText(/Transkrip tersimpan/)).toHaveCount(0);
     // Use the same fixture as a browser microphone, then process the completed WebM offline.
     await page.getByRole('button', { name: 'Rekam', exact: true }).click();
     await page.locator('#private-title').fill('Rekam offline');

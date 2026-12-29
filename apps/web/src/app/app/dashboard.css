@@ -22,7 +22,7 @@
   .meeting-action {padding:14px 10px;flex-direction:row;justify-content:flex-start;text-align:left;gap:6px;border-radius:17px;}
   .meeting-action .room-illustration {width:28%;height:auto;flex:none;}
   .meeting-action strong {font-size:16px;}
-  .meeting-action small {font-size:13px;margin-top:1px;}
+  .meeting-action small {display:none;}
   .action-arrow {position:static;margin-left:auto;flex:none;}
   .storage-choice button {font-size:13px;padding:8px 10px;}
   .dashboard-tools {gap:4px;}
