@@ -116,9 +116,18 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
   const audio = await page.locator('#private-audio').boundingBox();
   const picker = await page.locator('#start-file').boundingBox();
   expect(audio.y).toBeLessThan(picker.y);
-  expect(await page.locator('.device-room').innerText()).not.toMatch(/[•·—]/);
+  expect(await page.locator('.device-room').innerText()).not.toMatch(/[â€¢Â·â€”]/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(page.getByRole('button', { name: 'Unduh model Whisper (56 MB)' })).toBeEnabled();
+  const size = page.getByLabel('Model transkripsi');
+  await expect(size).toHaveValue('tiny');
+  const requests = [];
+  page.on('request', r => {
+    if (r.url().includes('/whisper-base/')) requests.push(r.url());
+  });
+  await size.selectOption('base');
+  await expect(page.getByRole('button', { name: /Unduh Whisper Base/ })).toBeEnabled();
+  expect(requests).toEqual([]);
   await expect(page).toHaveURL(/\/app\/private\?open=/);
   await page.evaluate(async () => {
     const id = new URLSearchParams(location.search).get('open');
@@ -142,6 +151,7 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
   });
   await page.reload();
   await expect(page.getByText('Transkripsi terputus. Rekaman tersimpan.')).toBeVisible();
+  await expect(size).toHaveValue('tiny'); // A prior checkpoint without a size belongs to Tiny.
   await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
   await expect(page.getByRole('button', { name: 'Unduh model Whisper (56 MB)' })).toBeEnabled();
 });
@@ -229,6 +239,11 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
     await expect(page.getByText(/Transkrip tersimpan/)).toBeVisible();
+    const originalNote = page.url();
+    await page.getByRole('button', { name: 'Transkripsi di salinan baru' }).click();
+    await expect(page.getByText(/Transkrip tersimpan/)).toBeVisible({ timeout: 90000 });
+    expect(page.url()).not.toEqual(originalNote);
+    await expect(page.getByRole('list', { name: 'Segmen transkrip' })).toContainText(/proposal.*Friday/i);
     const mixed = process.env.RECAPS_BROWSER_LAB && join(dirname(process.env.RECAPS_SAMPLE_WAV), 'mixed.wav');
     if (mixed && existsSync(mixed)) {
       const mp3 = join(dirname(mixed), 'private-mixed.mp3');

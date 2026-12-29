@@ -154,7 +154,13 @@ function ProfileEditor({
           </select>
         </label>
         {p.provider === 'whisper' ? (
-          <WhisperDownload />
+          <>
+            <WhisperDownload />
+            <details>
+              <summary>Whisper Base</summary>
+              <WhisperDownload size="base" />
+            </details>
+          </>
         ) : p.provider === 'local' ? (
           <p className="hint">
             {task === 'audio'

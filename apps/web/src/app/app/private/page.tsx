@@ -7,7 +7,7 @@ import React from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { canUseWhisper, recognizeHere, installed } from '@/lib/browser-whisper';
+import { canUseWhisper, recognizeHere, installed, type WhisperSize } from '@/lib/browser-whisper';
 import { WhisperDownload } from '@/components/WhisperDownload';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
@@ -118,6 +118,7 @@ export default function PrivatePage() {
   );
   const [localProgress, setLocalProgress] = React.useState('');
   const [language, setLanguage] = React.useState('');
+  const [whisperSize, setWhisperSize] = React.useState<WhisperSize>('tiny');
   const [whisperReady, setWhisperReady] = React.useState<boolean | null>(null);
   const job = React.useRef<AbortController | null>(null);
   const [saving, setSaving] = React.useState(false);
@@ -203,6 +204,7 @@ export default function PrivatePage() {
     setError(null);
     setNotice(null);
     setCurrent(s);
+    if (s.localTranscription) setWhisperSize(s.localTranscription.model ?? 'tiny');
     setLanguage(s.localTranscription?.language ?? '');
     if (s.localTranscription?.state === 'running') {
       setNotice('Transkripsi terputus. Rekaman tersimpan.');
@@ -604,11 +606,15 @@ export default function PrivatePage() {
   }
 
   React.useEffect(() => {
-    installed()
-      .then(setWhisperReady)
-      .catch(() => setWhisperReady(false));
-    return () => job.current?.abort();
-  }, []);
+    let active = true;
+    setWhisperReady(null);
+    installed(whisperSize)
+      .then((ok) => { if (active) setWhisperReady(ok); })
+      .catch(() => { if (active) setWhisperReady(false); });
+    return () => { active = false; };
+  }, [whisperSize]);
+
+  React.useEffect(() => () => job.current?.abort(), []);
 
   function rememberOpenSession(id: string) {
     const route = '?open=' + encodeURIComponent(id);
@@ -617,7 +623,7 @@ export default function PrivatePage() {
   }
 
   const transcribeLocally = React.useCallback(async (
-    session: PrivateSession, recording: Blob, selectedLanguage: string, recovering = false,
+    session: PrivateSession, recording: Blob, selectedLanguage: string, size: WhisperSize, recovering = false,
   ) => {
     if (job.current) return;
     const controller = new AbortController();
@@ -626,22 +632,42 @@ export default function PrivatePage() {
     setError(null);
     setNotice(null);
     setLocalProgress('Memeriksa model…');
-    const sessionId = session.id;
-    const previous = session.localTranscription;
-    const resume = previous?.language === selectedLanguage && previous.state !== 'done'
+    let sessionId = session.id;
+    let previous = session.localTranscription;
+    const resume = previous?.language === selectedLanguage && previous.state !== 'done' &&
+      (previous.model ?? 'tiny') === size
       ? previous.processedSamples ?? 0 : 0;
     let run: LocalTranscription = {
-      id: crypto.randomUUID(), language: selectedLanguage, state: 'running', processedSamples: resume,
+      id: crypto.randomUUID(), language: selectedLanguage, model: size, state: 'running', processedSamples: resume,
     };
     const keep = (session: PrivateSession) => session.segments;
     let startedRun = false;
     let recognized = false;
     try {
-      if (!canUseWhisper() || !(await installed())) {
+      if (!canUseWhisper() || !(await installed(size))) {
         setWhisperReady(false);
         return;
       }
       controller.signal.throwIfAborted();
+      // A fresh pass must not mix two decoders' text or erase edits in the previous note.
+      if (!resume && session.segments.length) {
+        const copy: PrivateSession = {
+          id: crypto.randomUUID(), title: session.title + (size === 'base' ? ' (Base)' : ' (Tiny)'),
+          created_at: new Date().toISOString(), segments: [], audio: recording, audio_type: session.audio_type,
+        };
+        await privateStore.save(copy);
+        sessionId = copy.id;
+        rememberOpenSession(sessionId);
+        previous = undefined;
+        setCurrent(copy);
+        setTitle(copy.title);
+        setSummary(null);
+        setCloudAnswer('');
+        setLocalAnswer(null);
+        segmentsRef.current = [];
+        await refresh();
+        controller.signal.throwIfAborted();
+      }
       const marked = await privateStore.updateTranscription(sessionId, run, keep, true, previous?.id);
       if (!marked) throw new Error('Sesi berubah. Buka kembali dari riwayat.');
       startedRun = true;
@@ -671,7 +697,7 @@ export default function PrivatePage() {
           recognized ||= batch.length > 0;
           segmentsRef.current = saved.segments;
           setCurrent(saved);
-        });
+        }, size);
       controller.signal.throwIfAborted();
       if (!recognized) {
         run = { ...run, processedSamples: 0 };
@@ -698,7 +724,7 @@ export default function PrivatePage() {
       if (cancelled) setNotice(message);
       else {
         setError(message);
-        installed().then(setWhisperReady).catch(() => setWhisperReady(false));
+        installed(size).then(setWhisperReady).catch(() => setWhisperReady(false));
       }
     } finally {
       takeRecovery(run);
@@ -723,7 +749,7 @@ export default function PrivatePage() {
       setMethod(selected.audio ? 'file' : 'text');
       const interrupted = selected.localTranscription;
       if (selected.audio && interrupted?.state === 'running' && takeRecovery(interrupted)) {
-        void transcribeLocally(selected, selected.audio, interrupted.language, true);
+        void transcribeLocally(selected, selected.audio, interrupted.language, interrupted.model ?? 'tiny', true);
       }
     } else if (params.has('open'))
       setError(
@@ -951,18 +977,31 @@ export default function PrivatePage() {
                           <option value="english">Inggris</option>
                         </select>
                       </label>
+                      <label>
+                        Model transkripsi
+                        <select className={inputCls} value={whisperSize}
+                          onChange={(event) => {
+                            setWhisperReady(null);
+                            setWhisperSize(event.target.value === 'base' ? 'base' : 'tiny');
+                          }}>
+                          <option value="tiny">Tiny (ringan)</option>
+                          <option value="base">Base (lebih akurat, lebih berat)</option>
+                        </select>
+                      </label>
                       {localProgress ? null : whisperReady === null ? <p role="status">Memeriksa model…</p> :
                         whisperReady ? (
                           <button type="button" className={btnPrimary}
-                            onClick={() => transcribeLocally(current, audioBlob, language)}
+                            onClick={() => transcribeLocally(current, audioBlob, language, whisperSize)}
                             disabled={!!localProgress}>
                             <AudioLines />
                             {current.localTranscription?.processedSamples &&
                               current.localTranscription.state !== 'done' &&
-                              current.localTranscription.language === language
-                              ? 'Lanjutkan transkripsi' : 'Transkripsi di perangkat'}
+                              current.localTranscription.language === language &&
+                              (current.localTranscription.model ?? 'tiny') === whisperSize
+                              ? 'Lanjutkan transkripsi' : current.segments.length
+                                ? 'Transkripsi di salinan baru' : 'Transkripsi di perangkat'}
                           </button>
-                        ) : <WhisperDownload onReady={() => setWhisperReady(true)} />}
+                        ) : <WhisperDownload key={whisperSize} size={whisperSize} onReady={() => setWhisperReady(true)} />}
                     </div>
                   ) : !ai.profiles.audio.key ? (
                     <Link className={btnSecondary + ' mt-3'} href={settings + '#audio'}>Atur transkripsi</Link>

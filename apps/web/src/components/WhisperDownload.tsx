@@ -1,10 +1,12 @@
 'use client';
 import React from 'react';
 import { Download } from 'lucide-react';
-import { canUseWhisper, downloadWhisper, hasWhisperWeights, installed, removeWhisper } from '@/lib/browser-whisper';
+import { canUseWhisper, downloadWhisper, hasWhisperWeights, installed, removeWhisper, type WhisperSize } from '@/lib/browser-whisper';
 import { btnSecondary } from './ui';
 
-export function WhisperDownload({ onReady }: { onReady?: () => void }) {
+export function WhisperDownload({
+  onReady, size = 'tiny',
+}: { onReady?: () => void; size?: WhisperSize }) {
   const [state, setState] = React.useState<'check' | 'idle' | 'loading' | 'ready' | 'unsupported' | 'error'>(
     'check',
   );
@@ -15,9 +17,9 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
     let here = true;
     if (!canUseWhisper()) setState('unsupported');
     else
-      installed()
+      installed(size)
         .then(async (ok) => {
-          const update = !ok && await hasWhisperWeights();
+          const update = !ok && await hasWhisperWeights(size);
           if (here) setUpdating(update);
           if (here) setState(ok ? 'ready' : 'idle');
         })
@@ -26,14 +28,15 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
       here = false;
       active.current?.abort();
     };
-  }, []);
+  }, [size]);
   async function install() {
     const job = new AbortController();
     active.current = job;
     setPercent(0);
     setState('loading');
     try {
-      await downloadWhisper(job.signal, setPercent);
+      await downloadWhisper(job.signal, setPercent, size);
+      if (job.signal.aborted) return;
       setState('ready');
       onReady?.();
     } catch {
@@ -44,7 +47,7 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
   }
   return (
     <div className="stack model-install">
-      {!onReady && <p className="hint">Audio tetap lokal. Untuk rapat panjang, disarankan memakai laptop.</p>}
+      {!onReady && size === 'tiny' && <p className="hint">Audio tetap lokal. Untuk rapat panjang, disarankan memakai laptop.</p>}
       {state === 'unsupported' ? (
         <p role="alert">
           Browser ini tidak mendukung Whisper lokal. Coba browser terbaru di laptop atau tambahkan teks
@@ -54,13 +57,13 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
         <p role="status">Memeriksa model…</p>
       ) : state === 'ready' ? (
         <div className="spread">
-          <strong role="status">Siap digunakan offline</strong>
+          <strong role="status">{size === 'base' ? 'Base siap offline' : 'Siap digunakan offline'}</strong>
           <button
             type="button"
             className="text-action"
             onClick={async () => {
               try {
-                await removeWhisper();
+                await removeWhisper(size);
                 setUpdating(false);
                 setState('idle');
               } catch {
@@ -68,7 +71,7 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
               }
             }}
           >
-            Hapus model
+            {size === 'base' ? 'Hapus Whisper Base' : 'Hapus model'}
           </button>
         </div>
       ) : state === 'loading' ? (
@@ -89,7 +92,8 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
           <div className="row">
             <button type="button" className={btnSecondary} onClick={install}>
               <Download />
-              {updating ? 'Perbarui Whisper (12 MB)' : 'Unduh model Whisper (56 MB)'}
+              {updating ? 'Perbarui Whisper (12 MB)' : size === 'base'
+                ? 'Unduh Whisper Base (93 MB)' : 'Unduh model Whisper (56 MB)'}
             </button>
             {!onReady && <small className="hint">Model dari Hugging Face.</small>}
           </div>

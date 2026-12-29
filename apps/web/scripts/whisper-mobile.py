@@ -1,6 +1,6 @@
 """Regenerate phone metadata with Python 3.12, onnx 1.17.0, protobuf 5.29.6.
-Run this file with the local whisper-tiny onnx directory as the only argument.
-Revision ff4177021cc41f7db950912b73ea4fdf7d01d8e7. No model weights are distributed.
+Pass the local ONNX directory and optionally --base. Revisions are pinned in
+browser-whisper.ts. No model weights are distributed.
 """
 import base64
 import hashlib
@@ -12,12 +12,16 @@ import onnx
 from onnx import helper as h
 
 
+base = sys.argv[2:] == ['--base']
+width = 512 if base else 384
+
+
 def encoder(graph):
-    # Keep 15 s of positions. Audio windows end by 10 s, leaving silence for EOS.
+    # Keep 15 s of positions. Phone audio windows end by 13 s, leaving silence for EOS.
     positions = next(w for w in graph.initializer if w.name == 'embed_positions.weight')
-    assert list(positions.dims) == [1500, 384] and positions.data_type == onnx.TensorProto.FLOAT
+    assert list(positions.dims) == [1500, width] and positions.data_type == onnx.TensorProto.FLOAT
     positions.dims[0] = 750
-    positions.raw_data = positions.raw_data[:750 * 384 * 4]
+    positions.raw_data = positions.raw_data[:750 * width * 4]
     for value in [*graph.value_info, *graph.output]:
         for dim in value.type.tensor_type.shape.dim:
             if dim.dim_value == 1500:
@@ -26,7 +30,7 @@ def encoder(graph):
 
 def decoder(graph):
     # Share the vocabulary transpose. Project with uint8 weights instead of
-    # expanding the 51865 by 384 matrix to float32 in both decoder branches.
+    # expanding the entire vocabulary matrix to float32 in both decoder branches.
     w = 'model.decoder.embed_tokens.weight_merged_0'
     wt = 'model.decoder.embed_tokens.weight_transposed_quantized'
     graph.node.insert(0, h.make_node('Transpose', [w + '_quantized'], [wt], perm=[1, 0]))
@@ -92,10 +96,13 @@ def compile_graph(name, expected, transform):
 graphs = {
     'encoder_model_quantized.onnx': compile_graph(
         'encoder_model_quantized.onnx',
+        '5862993336bf33acd23736071aae2b32261d3b1b2f37780194460d4ef974dd46' if base else
         '2af4a414ca47aa30f61246017e5fe82b0a8d229281d1255ba666a2a7f6b84d19', encoder),
     'decoder_model_merged_quantized.onnx': compile_graph(
         'decoder_model_merged_quantized.onnx',
+        'fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b' if base else
         '25e807a962b6349356d0ea5d0dfe530b7e5bf0e2a484aeca0359d03143faddd3', decoder),
 }
-output = Path(__file__).resolve().parents[1] / 'src/lib/whisper-mobile.json'
+filename = 'whisper-base-mobile.json' if base else 'whisper-mobile.json'
+output = Path(__file__).resolve().parents[1] / 'src/lib' / filename
 output.write_text(json.dumps(graphs, separators=(',', ':')) + '\n', encoding='utf8', newline='\n')

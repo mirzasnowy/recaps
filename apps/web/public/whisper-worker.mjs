@@ -118,19 +118,33 @@ async function decodeMp3(cache, runtime, bytes) {
 }
 
 async function decodeWindow(recognizer, model, features, encoded, options, duration) {
-  const tokens = await model.generate({ inputs: features, ...encoded, ...options });
+  // Whisper accepts previous text before its start token. Keep the English
+  // meeting context out of the audio transcript and timestamp decoder.
+  const { context, ...generation } = options;
+  const prefix = context ? [model.generation_config.prev_sot_token_id, ...context] : [];
+  if (prefix.length) {
+    const config = model.generation_config;
+    generation.decoder_input_ids = [
+      ...prefix, config.decoder_start_token_id, config.lang_to_id['<|en|>'], config.task_to_id.transcribe,
+    ];
+    if (!options.return_timestamps) generation.decoder_input_ids.push(config.no_timestamps_token_id);
+  }
+  const tokens = await model.generate({ inputs: features, ...encoded, ...generation });
   // Follow the pinned Transformers.js Whisper pipeline's timestamp decoding.
   const timePrecision = recognizer.processor.feature_extractor.config.chunk_length / model.config.max_source_positions;
   const [text, extra] = recognizer.tokenizer._decode_asr(
-    [{ tokens: tokens.tolist()[0], stride: [duration, 0, 0] }],
+    [{ tokens: tokens.tolist()[0].slice(prefix.length), stride: [duration, 0, 0] }],
     { time_precision: timePrecision, return_timestamps: options.return_timestamps, force_full_sequences: false },
   );
   return { text, ...extra };
 }
 
 // Automatic language detection runs independently after each nearby pause.
-function automaticWindowEnd(samples, from) {
-  const max = Math.min(from + 10 * rate, samples.length);
+function automaticWindowEnd(samples, from, accurate) {
+  // Base needs longer phrases. Don't leave a short isolated tail for the
+  // detector to guess a new language from, or cut a phrase on a brief breath.
+  const remaining = samples.length - from;
+  const max = accurate && remaining <= 13 * rate ? samples.length : Math.min(from + 10 * rate, samples.length);
   const block = rate / 50;
   const minimum = from + 3 * rate;
   if (max - from <= 5 * rate) return max;
@@ -144,8 +158,8 @@ function automaticWindowEnd(samples, from) {
       silenceStart ??= i;
       continue;
     }
-    if (silenceStart !== null && i - silenceStart >= 0.22 * rate &&
-        i >= minimum && samples.length - i >= rate) {
+    if (silenceStart !== null && i - silenceStart >= (accurate ? 0.46 : 0.22) * rate &&
+        i >= minimum && samples.length - i >= (accurate ? 2 : 1) * rate) {
       return Math.max(minimum, Math.round((i + silenceStart) / 2));
     }
     silenceStart = null;
@@ -224,10 +238,13 @@ self.onmessage = async ({ data }) => {
       recognizer.processor.feature_extractor.config.n_samples = 15 * rate;
     }
     const whisper = recognizer.model;
+    const accurate = model === 'onnx-community/whisper-base';
+    const meetingContext = accurate
+      ? recognizer.tokenizer.encode(' Meeting notes.', { add_special_tokens: false }) : undefined;
     const cursor = Number.isInteger(startSample) ? Math.max(0, Math.min(samples.length, startSample)) : 0;
     for (let from = cursor; from < samples.length;) {
       const until = fixedLanguage && !mobile ? Math.min(from + rate * 30, samples.length)
-        : automaticWindowEnd(samples, from);
+        : automaticWindowEnd(samples, from, accurate);
       const part = samples.subarray(from, until);
       const started = performance.now();
       self.postMessage({ phase: 'listening', processed: from, totalSamples: samples.length });
@@ -248,6 +265,7 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ phase: 'writing', processed: from, totalSamples: samples.length });
         const options = {
           language: selected,
+          context: tag === 'en' ? meetingContext : undefined,
           task: 'transcribe',
           no_repeat_ngram_size: 3,
           max_new_tokens: Math.ceil(duration * 8) + 10,
@@ -276,6 +294,7 @@ self.onmessage = async ({ data }) => {
         for (const { text, start, end } of entries) {
           const startMs = Math.round(from / 16 + start * 1000);
           const endMs = Math.round(from / 16 + end * 1000);
+          if (/^\[BLANK_AUDIO\]$/i.test(text)) continue;
           if (endMs > startMs) segments.push({ text, start_ms: startMs, end_ms: endMs, language: tag });
         }
       }
