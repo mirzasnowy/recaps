@@ -4,7 +4,28 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#beban-whisper-di-hp). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#akurasi-whisper-base-di-mode-privat). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Akurasi Whisper Base di Mode Privat
+
+Staging memakai `32bd20ca460a0bf3ef926e15cde1a384a78c7659` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `32bd20ca460a0bf3ef926e15cde1a384a78c7659`. Lihat [hasil retest dan bukti terbaru](#akurasi-whisper-base-di-mode-privat). Whisper Base tersedia sebagai pilihan lokal. Tiny tetap bawaan. Akurasi umum dan beban di HP masih perlu diuji. Rilis dan tag menunggu retest Luna.
+
+Pada 29 Des 2026, [PR #95](https://github.com/mirzasnowy/recaps/pull/95) dari `d61fca9` lulus [6 dari 6](https://github.com/mirzasnowy/recaps/actions/runs/52524434223) dan masuk ke kandidat. [CI #52](https://github.com/mirzasnowy/recaps/actions/runs/52525804890/job/162506504604) lulus 9 dari 9. #52 tetap draft. #64 tetap terpisah. Setelah koneksi SSH terputus saat aktivasi, pembacaan ulang membuktikan marker, image empat layanan, skema 0012 dan readiness sesuai kandidat. Aturan SSH sementara sudah dipulihkan. HTTPS publik memverifikasi pilihan Base di bundel halaman Privat, revisi bobot, worker v12, decoder MP3 dan runtime CPU. Billing mati.
+
+Pilih Model transkripsi lalu Base di Mode Privat. Unduhan pertama sekitar 93 MB. Audio diproses lokal. Tiny tetap pilihan ringan. Model dipisah di cache dan disimpan bersama posisi proses. Transkripsi ulang catatan berisi segmen membuat salinan agar hasil sebelumnya tidak tercampur. Base mempertahankan konteks sepanjang jeda pendek dan memakai petunjuk umum bahasa Inggris yang dibuang dari keluaran. Tidak ada penggantian kata khusus rekaman.
+
+Uji lokal Chromium sentuh memakai mesin nyata dengan model tersimpan dan satu utas. Pada MP3 pengembangan 36,6 detik dengan acuan manual, Tiny menghasilkan 11 edit dari 69 kata. Base menghasilkan 0 dari 69 pada Otomatis dan Campuran, tujuh segmen, dua bahasa dan dua kutipan keputusan. Hasil ini dipakai saat pengembangan. Pada Otomatis, durasi Base 49 detik, waktu CPU teramati 13,4 detik dan puncak jumlah working set proses uji 1095 MiB. Pengukuran Tiny sebelumnya 23 detik, CPU 7 detik dan 722 MiB. Angka dari laptop tidak mengukur suhu atau batas memori iPhone.
+
+| Data | Jumlah | Tiny otomatis | Base otomatis |
+| --- | ---: | ---: | ---: |
+| FLEURS tambahan dengan ID kalimat terpisah, 7 Indonesia dan 7 Inggris | 14 | 177/289 (61,25%) | 109/289 (37,72%) |
+| FLEURS untuk perbandingan pemotongan audio | 15 | 170/277 (61,37%) | 79/277 (28,52%) |
+| Gabungan bilingual dari rekaman yang sama | 7 | 165/249 (66,27%) | 73/249 (29,32%) |
+| Rapat sintetis eSpeak NG di luar empat contoh pengembangan | 12 | 198/221 (89,59%) | 143/221 (64,71%) |
+
+WER dihitung dari jumlah edit dibagi kata acuan. Huruf kecil, tanda baca dipisah, angka dan ejaan kata tidak disetarakan. Data gabungan memakai ulang audio sehingga tidak boleh dijumlahkan sebagai rekaman independen. Mode Campuran Base pada tujuh gabungan mencapai 69/249 (27,71%). Uji tambahan 14 rekaman memberi 80/141 kesalahan Indonesia dan 29/148 Inggris pada Base otomatis. Tuturan Indonesia, angka dan ucapan sintetis masih sering salah. Naskah TTS adalah acuan masukan. Pelafalan hasil sintesis belum dinilai penutur independen. Lihat paket lokal di `.taste-skill/luna-muse-audio/rapat-uji-16.zip` dan skor per klip. Rekaman pribadi tetap di luar Git.
+
+Uji instalasi tambahan pada browser lokal tertahan pengaman RAM. Belum ada bukti menyeluruh pengunduhan Base langsung dari penyedia di HP. Luna perlu menguji unduh dan ganti model, Otomatis dan Campuran, suhu, batal dan lanjut, buka ulang, salinan dan edit lama, akurasi keputusan dan nama, dua sitasi, katalog Groq tersimpan serta alur penuh. Tahan promosi dan tag sampai Luna menyatakan lulus.
 
 ### Beban Whisper di HP
 
