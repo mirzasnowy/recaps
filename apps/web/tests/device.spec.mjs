@@ -197,6 +197,33 @@ test('Whisper downloads only on request and handles unavailable files without sw
 });
 
 if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
+  test.describe('mobile Base', () => {
+    test.use({ hasTouch: true });
+    test('download Whisper, transcribe an MP3 with Base offline on a touch viewport', async ({ page, context }) => {
+      test.setTimeout(270000);
+      const audio = join(dirname(process.env.RECAPS_SAMPLE_WAV), 'base-test.mp3');
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', process.env.RECAPS_SAMPLE_WAV,
+        '-ar', '24000', '-ac', '1', '-b:a', '128k', audio]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/app/private?start=file');
+      await page.locator('#private-file').setInputFiles(audio);
+      await expect(page.getByText('Rekaman tersimpan.', { exact: true })).toBeVisible();
+      await page.getByLabel('Model transkripsi').selectOption('base');
+      await page.getByRole('button', { name: /Unduh Whisper Base/ }).click();
+      const run = page.getByRole('button', { name: 'Transkripsi di perangkat' });
+      await expect(run).toBeEnabled({ timeout: 150000 });
+      const posts = [];
+      page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
+      await context.setOffline(true);
+      await run.click();
+      const outcome = page.getByText(/Transkrip tersimpan|gagal|tidak cukup|rusak|terhenti|tidak terbaca/i).first();
+      await expect(outcome).toContainText(/Transkrip tersimpan/, { timeout: 95000 });
+      await expect(page.getByRole('list', { name: 'Segmen transkrip' })).toContainText(/proposal.*friday/i);
+      await expect(page.getByLabel('Model transkripsi')).toHaveValue('base');
+      expect(posts).toEqual([]);
+    });
+  });
+
   test('download Whisper, transcribe offline and remove the local model', async ({ page, context }) => {
     test.setTimeout(300000);
     await page.setViewportSize({ width: 390, height: 844 });
