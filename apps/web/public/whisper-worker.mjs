@@ -203,9 +203,18 @@ self.onmessage = async ({ data }) => {
     env.useCustomCache = true;
     env.customCache = mobile ? {
       async match(key) {
-        const graph = data.graphs[String(key)];
+        const url = typeof key === 'string' ? key : key.url ?? String(key);
+        const graph = data.graphs[url];
         if (!graph) return cache.match(key);
-        return new Response(graph, { headers: { 'content-length': String(graph.size) } });
+        // Transformers.js 3.8.1 reads cached weights using arrayBuffer() with
+        // no progress callback. Hand it the verified buffer once, directly.
+        return {
+          status: 200,
+          async arrayBuffer() {
+            delete data.graphs[url];
+            return graph;
+          },
+        };
       },
       put: (...args) => cache.put(...args),
     } : cache;
@@ -307,7 +316,11 @@ self.onmessage = async ({ data }) => {
       from = until;
     }
     self.postMessage({ processedSamples: samples.length });
-  } catch {
+  } catch (error) {
+    // Never send raw runtime errors, paths, transcript or model data to the UI.
+    const memory = /out of memory|memory allocation|allocat.*fail|cannot enlarge memory|memory access out of bounds/i;
+    if (memory.test(String(error))) phase = 'memory';
+    else if (phase === 'model' && error instanceof SyntaxError) phase = 'config';
     self.postMessage({ error: phase });
   }
 };

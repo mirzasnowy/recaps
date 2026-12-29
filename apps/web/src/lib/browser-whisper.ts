@@ -13,7 +13,7 @@ function assets(size: WhisperSize) {
   const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
   const cacheName = 'whisper-local-v1-' + revision;
   const files = [
-    '/whisper-worker.mjs?v=12',
+    '/whisper-worker.mjs?v=13',
     runtime + 'mpg123-decoder.min.js',
     ...['transformers.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'].map(
       (name) => runtime + name,
@@ -177,23 +177,43 @@ async function digest(bytes: ArrayBuffer) {
 // Verify both ends. The original files in Cache Storage are never overwritten.
 async function phoneModels(cache: Cache, signal: AbortSignal, size: WhisperSize) {
   const { root } = assets(size);
-  const models: Record<string, Blob> = {};
+  const models: Record<string, ArrayBuffer> = {};
   for (const [name, plan] of Object.entries(size === 'base' ? baseGraphs : mobileGraphs)) {
     signal.throwIfAborted();
     const url = root + 'onnx/' + name;
-    const source = await (await cache.match(url))?.blob();
-    if (!source || await digest(await source.arrayBuffer()) !== plan.input) {
+
+    const source = await (await cache.match(url))?.arrayBuffer();
+    if (!source || await digest(source) !== plan.input) {
       throw new Error('Model lokal rusak. Hapus dan unduh ulang Whisper di Atur AI.');
     }
-    let offset = 0;
-    const pieces: BlobPart[] = [];
+    signal.throwIfAborted();
+    // The phone graphs are smaller. Compact removals first, then expand inserts
+    // backwards so no unread ranges get overwritten. No second full model Blob.
+    const bytes = new Uint8Array(source);
+    const inserts: [number, Uint8Array][] = [];
+    let read = 0;
+    let write = 0;
     for (const [at, remove, insert] of plan.edits as [number, number, string][]) {
-      pieces.push(source.slice(offset, at), Uint8Array.from(atob(insert), (ch) => ch.charCodeAt(0)));
-      offset = at + remove;
+      bytes.copyWithin(write, read, at);
+      write += at - read;
+      inserts.push([write, Uint8Array.from(atob(insert), (ch) => ch.charCodeAt(0))]);
+      read = at + remove;
     }
-    pieces.push(source.slice(offset));
-    const graph = new Blob(pieces);
-    if (await digest(await graph.arrayBuffer()) !== plan.output) {
+    bytes.copyWithin(write, read);
+    read = write + bytes.length - read;
+    const length = read + inserts.reduce((total, [, part]) => total + part.length, 0);
+    if (length > bytes.length) throw new Error('Model HP tidak cocok. Perbarui Whisper.');
+    write = length;
+    for (const [at, part] of inserts.reverse()) {
+      write -= read - at;
+      bytes.copyWithin(write, at, read);
+      write -= part.length;
+      bytes.set(part, write);
+      read = at;
+    }
+    const graph = typeof source.transferToFixedLength === 'function'
+      ? source.transferToFixedLength(length) : source.slice(0, length);
+    if (await digest(graph) !== plan.output) {
       throw new Error('Model HP tidak cocok. Perbarui Whisper.');
     }
     models[url] = graph;
@@ -251,7 +271,9 @@ export async function recognizeHere(
             case 'audio': return fail('MP3 tidak terbaca. Coba salinan WAV.');
             case 'silence': return fail('Tidak ada suara yang terbaca. Periksa rekaman.');
             case 'runtime': return fail('Mesin Whisper gagal dimuat. Perbarui Whisper di Atur AI.');
-            case 'model': return fail('Model Whisper gagal dimuat. Periksa unduhan di Atur AI.');
+            case 'memory': return fail(size === 'base' ? 'Memori tidak cukup untuk Base. Pilih Tiny.' : 'Memori tidak cukup. Tutup tab lain.');
+            case 'config': return fail('Berkas model rusak. Unduh ulang di Atur AI.');
+            case 'model': return fail(size === 'base' ? 'Base gagal dimulai. Coba Tiny untuk rekaman ini.' : 'Tiny gagal dimulai. Perbarui di Atur AI.');
             default: return fail('Whisper gagal mengenali audio. Coba lanjutkan.');
           }
         }
@@ -294,7 +316,7 @@ export async function recognizeHere(
       worker.postMessage({
         ...audio, language, startSample, model, revision, graphs,
         runtime: new URL(runtime, location.origin).href, cacheName,
-      }, [buffer]);
+      }, [buffer, ...Object.values(graphs ?? {})]);
     });
   } finally {
     window.clearTimeout(timer);
