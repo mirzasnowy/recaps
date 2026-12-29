@@ -4,7 +4,27 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-iphone-22aff6b-dan-perbaikan). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#pemulihan-transkripsi-privat-di-hp). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Pemulihan transkripsi Privat di HP
+
+Staging memakai `18e69b13f93ab496b79fb560b82b526357bba827` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `18e69b13f93ab496b79fb560b82b526357bba827`. Lihat [hasil retest dan bukti terbaru](#pemulihan-transkripsi-privat-di-hp). Rilis dan tag menunggu retest Luna.
+
+Pada 29 Des 2026, setelah rilis staging 3a48dd1, pengguna melaporkan halaman termuat ulang di tengah transkripsi di Muse dan browser HP lain. Satu segmen awal tersimpan. Belum ada diagnostik perangkat yang memastikan penyebab reload.
+
+- [PR #92](https://github.com/mirzasnowy/recaps/pull/92) menyimpan posisi tiap potongan. Pada layar kecil atau perangkat sentuh, aplikasi menghentikan worker sebelum memulai potongan berikutnya. Tab yang sama mencoba melanjutkan sekali setelah dimuat ulang. Setelah gangguan berikutnya, gunakan tombol lanjut. Pembaruan PWA tidak memuat ulang Mode Privat secara otomatis. Jika Whisper belum tersedia, unduh model dari dekat audio. Transkripsi lokal tidak memerlukan kunci LLM.
+- [PR #93](https://github.com/mirzasnowy/recaps/pull/93) menempatkan audio dan kontrol transkripsi di atas formulir file baru pada HP. Beranda dan Privat memakai teks singkat. Label yang tidak dikenali pada mode otomatis ditandai belum pasti.
+
+Uji lokal Chromium sentuh memakai MP3 yang diberikan pengguna. Setelah diputus pada 3,41 detik, proses berlanjut hingga 36,60 detik. Mode Campuran memberi delapan segmen berlabel Indonesia atau Inggris dan dua kutipan keputusan. Deteksi otomatis memberi delapan segmen dengan satu bahasa belum pasti. Kesalahan pengenalan kata masih mungkin. File dan isi rapat tidak masuk Git atau Mem0.
+
+Satu perbandingan terpisah tanpa interupsi pada Chromium laptop menghasilkan delapan segmen yang sama. Jumlah working set seluruh proses browser pada puncak sampel sekitar 911 MiB pada 3a48dd1 dan 900 MiB pada versi baru. Durasi proses masing-masing 44 dan 60 detik. Pengukuran berselang 400 ms ini tidak memastikan perbedaan signifikan atau penggunaan memori iPhone. Pergantian worker menambah waktu proses.
+
+[CI kandidat 18e69b1](https://github.com/mirzasnowy/recaps/actions/runs/52457388211/job/162277802244) lulus 9 dari 9. Kedua PR kecil lulus masing-masing 6 dari 6 sebelum squash ke kandidat. CI browser memakai audio sintetis dan memaksa reload di jalur MP3. Aktivasi pertama terkendala koneksi. Pemeriksaan E5 menemukan 3a48dd1 tetap sehat. Aktivasi berikutnya memverifikasi image 18e69b1, skema 0012, heartbeat worker, readiness privat dan publik serta autentikasi SMTP. Aturan SSH sementara dipulihkan. HTTPS publik memverifikasi worker v10 dan decoder MP3 sesuai sumber, sisa 18 dari 20 kursi, billing mati.
+
+Uji antarmuka staging memakai Chromium sentuh 390 Ã— 844, aset aplikasi dari HTTPS E5, model dari salinan lokal, service worker dinonaktifkan untuk isolasi jaringan. Tombol unduh model tampil sebelum transkripsi dan tidak ada luapan horizontal. Reload dipaksa setelah segmen pertama. Aplikasi melanjutkan otomatis di tab sama. Setelah reload kedua, sesi dan bahasa Campuran tetap sama, status selesai, posisi akhir serta akhir segmen terakhir 36.600 ms. Tersimpan empat segmen Indonesia dan empat Inggris dengan waktu mulai 0:00, 0:03, 0:06, 0:14, 0:21, 0:24, 0:29, 0:34. Q&A lokal menemukan dua keputusan. Tidak ada permintaan tulis jaringan. Uji ini tidak mencakup penghentian proses oleh OS, pembaruan PWA nyata, atau Groq asli.
+
+Retest Luna masih wajib di iPhone dan browser HP yang bermasalah. Gunakan file sama dalam mode Campuran. Pastikan selesai tanpa reload spontan, buka ulang sesi, cek bahasa dan waktu, tanyakan dua keputusan. Pastikan katalog Groq dari koneksi tersimpan muncul tanpa menempel ulang kunci. Tahan #52, main dan tag. #64 terpisah.
+
 
 ### Retest iPhone 22aff6b dan perbaikan
 
