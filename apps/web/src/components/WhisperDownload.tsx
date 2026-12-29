@@ -1,13 +1,14 @@
 'use client';
 import React from 'react';
 import { Download } from 'lucide-react';
-import { canUseWhisper, downloadWhisper, installed, removeWhisper } from '@/lib/browser-whisper';
+import { canUseWhisper, downloadWhisper, hasWhisperWeights, installed, removeWhisper } from '@/lib/browser-whisper';
 import { btnSecondary } from './ui';
 
 export function WhisperDownload({ onReady }: { onReady?: () => void }) {
   const [state, setState] = React.useState<'check' | 'idle' | 'loading' | 'ready' | 'unsupported' | 'error'>(
     'check',
   );
+  const [updating, setUpdating] = React.useState(false);
   const [percent, setPercent] = React.useState(0);
   const active = React.useRef<AbortController | null>(null);
   React.useEffect(() => {
@@ -15,7 +16,9 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
     if (!canUseWhisper()) setState('unsupported');
     else
       installed()
-        .then((ok) => {
+        .then(async (ok) => {
+          const update = !ok && await hasWhisperWeights();
+          if (here) setUpdating(update);
           if (here) setState(ok ? 'ready' : 'idle');
         })
         .catch(() => setState('unsupported'));
@@ -58,6 +61,7 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
             onClick={async () => {
               try {
                 await removeWhisper();
+                setUpdating(false);
                 setState('idle');
               } catch {
                 setState('error');
@@ -85,7 +89,7 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
           <div className="row">
             <button type="button" className={btnSecondary} onClick={install}>
               <Download />
-              Unduh model Whisper (66 MB)
+              {updating ? 'Perbarui Whisper (12 MB)' : 'Unduh model Whisper (56 MB)'}
             </button>
             {!onReady && <small className="hint">Model dari Hugging Face.</small>}
           </div>

@@ -951,7 +951,7 @@ export default function PrivatePage() {
                           <option value="english">Inggris</option>
                         </select>
                       </label>
-                      {whisperReady === null ? <p role="status">Memeriksa model…</p> :
+                      {localProgress ? null : whisperReady === null ? <p role="status">Memeriksa model…</p> :
                         whisperReady ? (
                           <button type="button" className={btnPrimary}
                             onClick={() => transcribeLocally(current, audioBlob, language)}
