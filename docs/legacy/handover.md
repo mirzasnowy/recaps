@@ -4,11 +4,23 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#kunci-ai-dan-pemuatan-base-di-mode-privat). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [rilis Git dan evaluasi pembicara](#rilis-git-dan-evaluasi-pembicara). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Rilis Git dan evaluasi pembicara
+
+Pemilik menyetujui merge [PR #52](https://github.com/mirzasnowy/recaps/pull/52) dan tag. Persetujuan ini menggantikan penundaan merge sebelumnya. Belum ada bukti retest baru Luna untuk Base, panas perangkat, kunci browser, ringkasan dan tanya jawab Groq nyata.
+
+Staging tetap memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028` dengan 9 pemeriksaan lulus sebelum merge. Hasil squash di main [`0091fbe0387797a43e0cff470aad8d1e097402fd`](https://github.com/mirzasnowy/recaps/commit/0091fbe0387797a43e0cff470aad8d1e097402fd) dan kandidat memiliki tree Git identik `78ecc9ff95487fdff95dc997d49e3f51bef659fb`. Kedua [pemeriksaan](https://github.com/mirzasnowy/recaps/actions/runs/52577244278) [main](https://github.com/mirzasnowy/recaps/actions/runs/52577244276) selesai sukses. Tag beranotasi [`release-0091fbe`](https://github.com/mirzasnowy/recaps/tree/release-0091fbe) diverifikasi langsung di remote. Peninjauan otomatis menolak dorongan tag `v0.1.0-beta.1` karena alur publikasi image dan GitHub Release. Tag berbasis SHA tidak memicu publikasi tersebut. Tidak ada deploy, undangan atau perubahan billing dari rilis Git ini. Branch sumber di GitHub terhapus otomatis. Worktree kandidat dipertahankan.
+
+[PR #98](https://github.com/mirzasnowy/recaps/pull/98) pada `2dcc83380c598b303d9a618c3c23abf6301b4546` adalah draf terpisah berbasis main. [CI](https://github.com/mirzasnowy/recaps/pull/98/checks) 9 dari 9 dan 29 tes API lokal lulus. [PR #64](https://github.com/mirzasnowy/recaps/pull/64) tetap terpisah dengan target otomatis main. Jangan gabungkan dua implementasi yang tumpang tindih. Label per rapat dan penggantian nama hanya untuk unggahan Faster Whisper yang dikonfigurasi. Model tidak diaktifkan di staging, live atau Mode Privat.
+
+[Laporan dan perintah reproduksi](https://github.com/mirzasnowy/recaps/blob/2dcc83380c598b303d9a618c3c23abf6301b4546/eval/asr/speakers.md) mencakup 13 kasus, 2731,86 detik di lab terisolasi satu CPU dan memori 2300 MiB. Akses sementara dipulihkan. Jumlah pembicara tepat meningkat dari 4 ke 12 kasus. DER gabungan turun dari 25,34% ke 20,66%, sementara ucapan yang terlewat naik dari 9,97% ke 10,68%. Enam sampel sintetis Indonesia, Inggris dan campuran memakai tiga atau empat varian berbeda dengan acuan waktu. AMI menyediakan anotasi rapat manusia. Acuan dialog Indonesia dihitung dari kanal. Kasus bilingual manusia dibuat dari klip terpisah. Data digunakan dalam pengembangan dan sebagian dipakai ulang.
+
+Kasus lima suara masih menghasilkan enam label. Setelah Whisper, dialog Indonesia memiliki label pada 29 dari 36 segmen dan DER 77,30% terhadap perkiraan kanal. Satu sampel campuran sintetis seluruhnya ditandai Inggris. Prioritaskan cakupan waktu ASR, suara singkat dan tumpang tindih. Uji buta rapat manusia bilingual alami dengan anotasi independen sebelum aktivasi. Checklist tetap 32 dari 51 dan gerbang ekspansi pilot tetap berlaku.
 
 ### Kunci AI dan pemuatan Base di Mode Privat
 
-Staging memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028`. Lihat [hasil retest dan bukti terbaru](#kunci-ai-dan-pemuatan-base-di-mode-privat). Pemulihan kunci dan pemuatan Base menunggu uji iPhone. Tiny tetap bawaan. Rilis dan tag menunggu retest Luna.
+Staging memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028`. Lihat [hasil retest dan bukti terbaru](#kunci-ai-dan-pemuatan-base-di-mode-privat). Pemulihan kunci dan pemuatan Base menunggu uji iPhone. Tiny tetap bawaan. Penundaan merge pada saat pengujian ini sudah digantikan persetujuan pemilik di atas.
 
 Laporan 29 Des 2026 pada `32bd20c` mencakup kegagalan memuat Base serta kegagalan ringkasan dengan nama model di layar dan kunci tidak tersedia di browser. Nama model dan akhiran kunci berasal dari profil akun. Ketersediaan salinan terenkripsi di iPhone saat kejadian tidak diketahui.
 

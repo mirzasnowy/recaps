@@ -6,7 +6,7 @@
 
 [Cadangan dua target](handover.md#backup-dua-target-kandidat) dipulihkan secara terpisah di Tencent. [Pemulihan objek audio uji](handover.md#pemulihan-kandidat-dari-arsip-privat) juga lulus di E5. Bukti pemulihan ini terikat pada latihan dan kandidat yang disebutkan.
 
-Staging memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028`. Lihat [hasil retest dan bukti terbaru](handover.md#kunci-ai-dan-pemuatan-base-di-mode-privat). Pemulihan kunci dan pemuatan Base menunggu uji iPhone. Tiny tetap bawaan. Rilis dan tag menunggu retest Luna.
+[PR #52](https://github.com/mirzasnowy/recaps/pull/52) sudah masuk ke main melalui squash [`0091fbe`](https://github.com/mirzasnowy/recaps/commit/0091fbe0387797a43e0cff470aad8d1e097402fd) dengan [tag `release-0091fbe`](https://github.com/mirzasnowy/recaps/tree/release-0091fbe). Staging tetap memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028` dengan isi Git yang identik. [Status rilis dan evaluasi pembicara](handover.md#rilis-git-dan-evaluasi-pembicara) mencatat izin pemilik. Retest iPhone belum dikonfirmasi. [PR #98](https://github.com/mirzasnowy/recaps/pull/98) masih draf dan belum aktif.
 
 **Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
