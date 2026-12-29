@@ -155,9 +155,11 @@ def test_alignment_loss_does_not_drop_words_or_force_a_speaker(monkeypatch):
 
 
 def test_single_unknown_guest_is_not_forced_into_the_nearest_voice():
-    import numpy as np
+    class Vector(tuple):
+        def __matmul__(self, other):
+            return sum(a * b for a, b in zip(self, other, strict=True))
 
     turns = [Turn(0, 50000, 1), Turn(50000, 90000, 2), Turn(91000, 92800, 3)]
-    vectors = {1: np.array([1., 0., 0.]), 2: np.array([0., 1., 0.]),
-               3: np.array([0.4, 0., 0.916515])}
+    vectors = {1: Vector([1., 0., 0.]), 2: Vector([0., 1., 0.]),
+               3: Vector([0.4, 0., 0.916515])}
     assert diarization._consolidate(turns, vectors) == turns
