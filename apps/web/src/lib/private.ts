@@ -15,6 +15,7 @@ export interface PrivateSegment {
 export type LocalTranscription = {
   id: string;
   language: string;
+  model?: 'tiny' | 'base';
   state: 'running' | 'done' | 'failed' | 'cancelled';
   message?: string;
   processedSamples?: number;

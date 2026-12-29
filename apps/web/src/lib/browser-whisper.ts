@@ -1,27 +1,35 @@
+import baseGraphs from './whisper-base-mobile.json';
 import mobileGraphs from './whisper-mobile.json';
 import type { PrivateSegment } from './private';
 
-const revision = 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7';
-const model = 'onnx-community/whisper-tiny';
+export type WhisperSize = 'tiny' | 'base';
+
 const runtime = '/whisper-core/3.8.1/';
-const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
-const cacheName = 'whisper-local-v1-' + revision;
-const files = [
-  '/whisper-worker.mjs?v=11',
-  runtime + 'mpg123-decoder.min.js',
-  ...['transformers.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'].map(
-    (name) => runtime + name,
-  ),
-  ...[
-    'config.json',
-    'generation_config.json',
-    'preprocessor_config.json',
-    'tokenizer.json',
-    'tokenizer_config.json',
-    'onnx/encoder_model_quantized.onnx',
-    'onnx/decoder_model_merged_quantized.onnx',
-  ].map((name) => root + name),
-];
+function assets(size: WhisperSize) {
+  const revision = size === 'base'
+    ? '27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c'
+    : 'ff4177021cc41f7db950912b73ea4fdf7d01d8e7';
+  const model = size === 'base' ? 'onnx-community/whisper-base' : 'onnx-community/whisper-tiny';
+  const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
+  const cacheName = 'whisper-local-v1-' + revision;
+  const files = [
+    '/whisper-worker.mjs?v=12',
+    runtime + 'mpg123-decoder.min.js',
+    ...['transformers.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'].map(
+      (name) => runtime + name,
+    ),
+    ...[
+      'config.json',
+      'generation_config.json',
+      'preprocessor_config.json',
+      'tokenizer.json',
+      'tokenizer_config.json',
+      'onnx/encoder_model_quantized.onnx',
+      'onnx/decoder_model_merged_quantized.onnx',
+    ].map((name) => root + name),
+  ];
+  return { revision, model, root, cacheName, files };
+}
 
 export function canUseWhisper() {
   return (
@@ -32,8 +40,9 @@ export function canUseWhisper() {
   );
 }
 
-export async function installed() {
-  if (!canUseWhisper()) return false;
+export async function installed(size: WhisperSize = 'tiny') {
+  const { cacheName, files } = assets(size);
+  if (!canUseWhisper() || !(await caches.has(cacheName))) return false;
   const cache = await caches.open(cacheName);
   const urls = new Set((await cache.keys()).map((key) => key.url));
   const missing = files.filter((file) => !urls.has(new URL(file, location.origin).href));
@@ -53,22 +62,32 @@ export async function installed() {
   }
 }
 
-export async function hasWhisperWeights() {
+export async function hasWhisperWeights(size: WhisperSize = 'tiny') {
+  const { root, cacheName, files } = assets(size);
+  if (!(await caches.has(cacheName))) return false;
   const cache = await caches.open(cacheName);
   const keys = new Set((await cache.keys()).map((key) => key.url));
   return files.filter((file) => file.startsWith(root)).every((file) => keys.has(file));
 }
 
-export async function removeWhisper() {
-  await caches.delete(cacheName);
+export async function removeWhisper(size: WhisperSize = 'tiny') {
+  await caches.delete(assets(size).cacheName);
 }
 
-export async function downloadWhisper(signal: AbortSignal, progress: (percent: number) => void) {
+export async function downloadWhisper(signal: AbortSignal, progress: (percent: number) => void, size: WhisperSize = 'tiny') {
+  const { cacheName, files, root } = assets(size);
+  const expected = size === 'base' ? 93000000 : 56000000;
   const cache = await caches.open(cacheName);
   let received = 0;
   for (const file of files) {
     signal.throwIfAborted();
-    const existing = await cache.match(file);
+    let existing = await cache.match(file);
+    // Reuse identical engine files across models. Each cache stays removable on its own.
+    if (!existing && !file.startsWith(root)) {
+      const sibling = assets(size === 'base' ? 'tiny' : 'base');
+      existing = await caches.match(file, { cacheName: sibling.cacheName });
+      if (existing) await cache.put(file, existing);
+    }
     if (existing) {
       received += Number(existing.headers.get('content-length') || 0);
       continue;
@@ -86,15 +105,15 @@ export async function downloadWhisper(signal: AbortSignal, progress: (percent: n
       const { value, done } = await reader.read();
       if (done) break;
       received += value.byteLength;
-      if (received > 75000000) throw new Error('size');
+      if (received > expected + 19000000) throw new Error('size');
       parts.push(value.slice().buffer);
-      progress(Math.min(99, Math.floor(received / 560000)));
+      progress(Math.min(99, Math.floor(received * 100 / expected)));
     }
     const blob = new Blob(parts);
     if (!blob.size) throw new Error('empty');
     await cache.put(file, new Response(blob, { headers: { 'content-length': String(blob.size) } }));
   }
-  if (!(await installed())) throw new Error('cache');
+  if (!(await installed(size))) throw new Error('cache');
   progress(100);
 }
 
@@ -156,9 +175,10 @@ async function digest(bytes: ArrayBuffer) {
 
 // scripts/whisper-mobile.py derives these small edits from the pinned ONNX graphs.
 // Verify both ends. The original files in Cache Storage are never overwritten.
-async function phoneModels(cache: Cache, signal: AbortSignal) {
+async function phoneModels(cache: Cache, signal: AbortSignal, size: WhisperSize) {
+  const { root } = assets(size);
   const models: Record<string, Blob> = {};
-  for (const [name, plan] of Object.entries(mobileGraphs)) {
+  for (const [name, plan] of Object.entries(size === 'base' ? baseGraphs : mobileGraphs)) {
     signal.throwIfAborted();
     const url = root + 'onnx/' + name;
     const source = await (await cache.match(url))?.blob();
@@ -188,15 +208,17 @@ export async function recognizeHere(
   status: (text: string) => void,
   startSample: number,
   checkpoint: (segments: PrivateSegment[], processedSamples: number) => Promise<void>,
+  size: WhisperSize = 'tiny',
 ): Promise<number> {
-  if (!(await installed())) throw new Error('Siapkan Whisper untuk melanjutkan.');
+  const { cacheName, files, revision, model } = assets(size);
+  if (!(await installed(size))) throw new Error('Siapkan Whisper untuk melanjutkan.');
   const cache = await caches.open(cacheName);
   const script = await cache.match(files[0]);
   if (!script) throw new Error('Perbarui Whisper untuk melanjutkan.');
   signal.throwIfAborted();
   const mobile = navigator.maxTouchPoints > 0 || window.matchMedia('(max-width: 760px)').matches;
   status('Menyiapkan model…');
-  const graphs = mobile ? await phoneModels(cache, signal) : undefined;
+  const graphs = mobile ? await phoneModels(cache, signal, size) : undefined;
   signal.throwIfAborted();
   status('Membaca audio…');
   const audio = await decodeRecording(blob);
