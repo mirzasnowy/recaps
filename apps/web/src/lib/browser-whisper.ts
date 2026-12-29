@@ -6,7 +6,7 @@ const runtime = '/whisper-core/3.8.1/';
 const root = 'https://huggingface.co/' + model + '/resolve/' + revision + '/';
 const cacheName = 'whisper-local-v1-' + revision;
 const files = [
-  '/whisper-worker.mjs?v=9',
+  '/whisper-worker.mjs?v=10',
   runtime + 'mpg123-decoder.min.js',
   ...['transformers.min.js', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm'].map(
     (name) => runtime + name,
@@ -36,7 +36,21 @@ export async function installed() {
   if (!canUseWhisper()) return false;
   const cache = await caches.open(cacheName);
   const urls = new Set((await cache.keys()).map((key) => key.url));
-  return files.every((file) => urls.has(new URL(file, location.origin).href));
+  const missing = files.filter((file) => !urls.has(new URL(file, location.origin).href));
+  if (!missing.length) return true;
+  // An app update can change the worker without changing the installed model.
+  if (missing.length !== 1 || missing[0] !== files[0] || !navigator.onLine) return false;
+  try {
+    const response = await fetch(files[0], {
+      credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok || !response.headers.get('content-type')?.includes('javascript')) return false;
+    await cache.put(files[0], response);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function removeWhisper() {
@@ -97,9 +111,14 @@ function isMp3(buffer: ArrayBuffer) {
   return (a === 0x49 && b === 0x44 && c === 0x33) || (a === 0xff && (b & 0xe0) === 0xe0);
 }
 
-async function decodeRecording(
-  blob: Blob,
-): Promise<{ mp3: ArrayBuffer } | { samples: Float32Array<ArrayBuffer> }> {
+type AudioInput = { mp3: ArrayBuffer } | { samples: Float32Array<ArrayBuffer> };
+type WindowResult = {
+  cursor: number;
+  samples?: Float32Array<ArrayBuffer>;
+  retriesLeft?: number;
+};
+
+async function decodeRecording(blob: Blob): Promise<AudioInput> {
   const bytes = await readRecording(blob);
   if (!bytes.byteLength) throw new Error('Rekaman ini tidak berisi audio.');
   // Safari sometimes rejects an MP3 that another browser can decode. Try the
@@ -140,76 +159,107 @@ export async function recognizeHere(
   if (!script) throw new Error('Buka Atur AI dan unduh ulang Whisper.');
   signal.throwIfAborted();
   status('Menyiapkan audio…');
-  const audio = await decodeRecording(blob);
-  const url = URL.createObjectURL(new Blob([await script.arrayBuffer()], { type: 'text/javascript' }));
-  let worker: Worker | undefined;
-  let timer: number | undefined;
-  status('Memuat Whisper dari perangkat…');
+  let audio = await decodeRecording(blob);
+  const source = await script.blob();
+  const url = URL.createObjectURL(source.slice(0, source.size, 'text/javascript'));
+  const singleWindow = navigator.maxTouchPoints > 0 || window.matchMedia('(max-width: 760px)').matches;
+  let cursor = startSample;
+  let retriesLeft = 3;
   try {
-    signal.throwIfAborted();
-    worker = new Worker(url, { type: 'module', name: 'Whisper' });
-    const job = worker;
-    return await new Promise<number>((resolve, reject) => {
-      let saved = Promise.resolve();
-      const valid = (input: unknown): PrivateSegment[] => Array.isArray(input)
-        ? input.filter((segment: PrivateSegment) =>
-          typeof segment?.text === 'string' && !!segment.text.trim() &&
-          Number.isFinite(segment.start_ms) && Number.isFinite(segment.end_ms) &&
-          segment.start_ms >= 0 && segment.end_ms > segment.start_ms)
-        : [];
-      const failed = () =>
-        reject(
-          new Error(
-            'Whisper belum bisa berjalan. Tutup tab lain atau coba di laptop. Rekaman tetap tersimpan.',
-          ),
-        );
-      const watchdog = () => {
-        window.clearTimeout(timer);
-        timer = window.setTimeout(failed, 5 * 60 * 1000);
-      };
-      watchdog();
-      job.onerror = failed;
-      job.onmessageerror = failed;
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      job.onmessage = ({ data }) => {
-        watchdog();
-        if (data.checkpoint) {
-          const { segments, processedSamples } = data.checkpoint;
-          saved = saved.then(() => checkpoint(valid(segments), processedSamples));
-          void saved.catch(reject);
-          return;
-        }
-        if (data.error === 'audio') {
-          return reject(new Error(
-            'MP3 tidak bisa dibaca di perangkat ini. Pastikan rekaman bisa diputar, atau coba salinan WAV. Rekaman tetap tersimpan.',
-          ));
-        }
-        if (data.error === 'silence') {
-          return reject(new Error(
-            'Tidak ada suara yang terbaca. Periksa volume rekaman atau gunakan file lain. Rekaman masih tersimpan.',
-          ));
-        }
-        if (data.error === 'inference') {
-          return reject(new Error(
-            'Whisper gagal mengenali audio. Pilih bahasa yang sesuai, coba klip yang lebih pendek, atau tambahkan teks manual. Rekaman masih tersimpan.',
-          ));
-        }
-        if (data.error) return failed();
-        if (data.progress != null)
-          return status('Membuat transkrip di perangkat…' + (data.progress ? ' ' + data.progress + '%' : ''));
-        if (Number.isInteger(data.processedSamples)) {
-          void saved.then(() => resolve(data.processedSamples), reject);
-        }
-      };
-      const buffer = 'mp3' in audio ? audio.mp3 : audio.samples.buffer;
-      job.postMessage(
-        { ...audio, language, startSample, model, revision, runtime: new URL(runtime, location.origin).href, cacheName },
-        [buffer],
-      );
-    });
+    status('Memuat Whisper…');
+    while (true) {
+      signal.throwIfAborted();
+      const result = await runWorker(url, audio, cursor, retriesLeft);
+      if (!result.samples) return result.cursor;
+      cursor = result.cursor;
+      audio = { samples: result.samples };
+      retriesLeft = result.retriesLeft ?? 0;
+      // Yield to the browser after terminating the previous worker.
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
+    }
   } finally {
-    window.clearTimeout(timer);
-    worker?.terminate();
     URL.revokeObjectURL(url);
+  }
+
+  async function runWorker(url: string, audio: AudioInput, from: number, retriesLeft: number) {
+    const job = new Worker(url, { type: 'module', name: 'Whisper' });
+    let timer: number | undefined;
+    let onAbort: () => void;
+    try {
+      return await new Promise<WindowResult>((resolve, reject) => {
+        let saved = Promise.resolve();
+        const valid = (input: unknown): PrivateSegment[] => Array.isArray(input)
+          ? input.filter((segment: PrivateSegment) =>
+            typeof segment?.text === 'string' && !!segment.text.trim() &&
+            Number.isFinite(segment.start_ms) && Number.isFinite(segment.end_ms) &&
+            segment.start_ms >= 0 && segment.end_ms > segment.start_ms)
+          : [];
+        const failed = () =>
+          reject(
+            new Error(
+              'Whisper belum bisa berjalan. Tutup tab lain atau coba di laptop. Rekaman tetap tersimpan.',
+            ),
+          );
+        const watchdog = () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(failed, 5 * 60 * 1000);
+        };
+        watchdog();
+        job.onerror = failed;
+        job.onmessageerror = failed;
+        onAbort = () => reject(signal.reason);
+        signal.addEventListener('abort', onAbort, { once: true });
+        job.onmessage = ({ data }) => {
+          watchdog();
+          if (data.checkpoint) {
+            const { segments, processedSamples } = data.checkpoint;
+            if (data.samples) job.terminate();
+            saved = saved.then(() => checkpoint(valid(segments), processedSamples));
+            if (data.samples) {
+              void saved.then(() => resolve({
+                samples: data.samples, cursor: processedSamples, retriesLeft: data.retriesLeft,
+              }), reject);
+            } else {
+              void saved.catch(reject);
+            }
+            return;
+          }
+          if (data.error === 'audio') {
+            return reject(new Error(
+              'MP3 tidak bisa dibaca di perangkat ini. Pastikan rekaman bisa diputar, atau coba salinan WAV. Rekaman tetap tersimpan.',
+            ));
+          }
+          if (data.error === 'silence') {
+            return reject(new Error(
+              'Tidak ada suara yang terbaca. Periksa volume rekaman atau gunakan file lain. Rekaman masih tersimpan.',
+            ));
+          }
+          if (data.error === 'inference') {
+            return reject(new Error(
+              'Whisper gagal mengenali audio. Pilih bahasa yang sesuai, coba klip yang lebih pendek, atau tambahkan teks manual. Rekaman masih tersimpan.',
+            ));
+          }
+          if (data.error) return failed();
+          if (data.progress != null)
+            return status('Transkripsi ' + data.progress + '%');
+          if (Number.isInteger(data.processedSamples)) {
+            void saved.then(() => resolve({ cursor: data.processedSamples }), reject);
+          }
+        };
+        const buffer = 'mp3' in audio ? audio.mp3 : audio.samples.buffer;
+        job.postMessage(
+          {
+            ...audio, language, startSample: from, model, revision,
+            runtime: new URL(runtime, location.origin).href, cacheName,
+            singleWindow, continuation: from > startSample, retriesLeft,
+          },
+          [buffer],
+        );
+      });
+    } finally {
+      window.clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort!);
+      job.terminate();
+    }
   }
 }

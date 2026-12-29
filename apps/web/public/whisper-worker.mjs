@@ -1,4 +1,4 @@
-// One job per worker. The caller terminates it after use to release the WASM heap.
+// Mobile callers recycle this worker between windows to release its WASM heap.
 
 async function detectLanguage(model, features, encoded, LogitsProcessorList, shortlist) {
   // Transformers.js 3.8.1 chooses English when language is omitted. Score the
@@ -154,8 +154,12 @@ self.onmessage = async ({ data }) => {
     const cache = await caches.open(cacheName);
     phase = 'audio';
     const samples = data.mp3 ? await decodeMp3(cache, runtime, data.mp3) : data.samples;
-    if (!samples?.some((sample) => Math.abs(sample) > 0.001)) {
+    if (!samples || (!data.continuation && !samples.some((sample) => Math.abs(sample) > 0.001))) {
       self.postMessage({ error: 'silence' });
+      return;
+    }
+    if (startSample >= samples.length) {
+      self.postMessage({ processedSamples: samples.length });
       return;
     }
     phase = 'runtime';
@@ -191,10 +195,11 @@ self.onmessage = async ({ data }) => {
       revision,
       dtype: 'q8',
       device: 'wasm',
+      session_options: { enableCpuMemArena: false, enableMemPattern: false },
       local_files_only: true,
     });
     phase = 'inference';
-    let retriesLeft = 3;
+    let retriesLeft = data.retriesLeft ?? 3;
     const whisper = recognizer.model;
     const cursor = Number.isInteger(startSample) ? Math.max(0, Math.min(samples.length, startSample)) : 0;
     for (let from = cursor; from < samples.length;) {
@@ -249,7 +254,13 @@ self.onmessage = async ({ data }) => {
           if (endMs > startMs) segments.push({ text, start_ms: startMs, end_ms: endMs, language: tag });
         }
       }
-      self.postMessage({ checkpoint: { segments, processedSamples: until } });
+      const checkpoint = { segments, processedSamples: until };
+      if (data.singleWindow && until < samples.length) {
+        // Transfer ownership instead of cloning or decoding the recording again.
+        self.postMessage({ checkpoint, samples, retriesLeft }, [samples.buffer]);
+        return;
+      }
+      self.postMessage({ checkpoint });
       from = until;
     }
     self.postMessage({ processedSamples: samples.length });
