@@ -227,41 +227,6 @@ export default function PrivatePage() {
     if (hash === '#ai' || hash === '#sync')
       router.replace('/app/settings?tab=' + (hash === '#sync' ? 'cloud' : 'ai'));
   }, [router]);
-  const recoverTranscription = React.useEffectEvent(
-    (session: PrivateSession, audio: Blob, language: string) =>
-      transcribeLocally(session, audio, language, true),
-  );
-  React.useEffect(() => {
-    if (!sessions) return;
-    const route = window.location.search;
-    if (!route) {
-      started.current = '';
-      return;
-    }
-    if (started.current === route || recorderRef.current?.state === 'recording' || job.current) return;
-    started.current = route;
-    const selected = sessions.find((s) => s.id === params.get('open'));
-    if (selected) {
-      openSession(selected);
-      setMethod(selected.audio ? 'file' : 'text');
-      const interrupted = selected.localTranscription;
-      if (selected.audio && interrupted?.state === 'running' && takeRecovery(interrupted)) {
-        void recoverTranscription(selected, selected.audio, interrupted.language);
-      }
-    } else if (params.has('open'))
-      setError(
-        'Catatan ini tidak ditemukan di browser ini. Coba buka di perangkat asal atau periksa salinan di cloud.',
-      );
-    else if (start === 'text') {
-      setMethod('text');
-      openSession({ id: crypto.randomUUID(), title: '', created_at: new Date().toISOString(), segments: [] });
-      requestAnimationFrame(() => document.getElementById('manual-segment')?.focus());
-    } else if (start === 'file' || start === 'record') {
-      setMethod(start);
-      requestAnimationFrame(() => document.getElementById('start-' + start)?.focus());
-    }
-  }, [params, sessions, start]);
-
   async function persist(session: PrivateSession) {
     try {
       await privateStore.save(session);
@@ -651,7 +616,7 @@ export default function PrivatePage() {
     window.history.replaceState(window.history.state, '', '/app/private' + route);
   }
 
-  async function transcribeLocally(
+  const transcribeLocally = React.useCallback(async (
     session: PrivateSession, recording: Blob, selectedLanguage: string, recovering = false,
   ) {
     if (job.current) return;
@@ -741,7 +706,38 @@ export default function PrivatePage() {
       delete document.documentElement.dataset.privateTranscribing;
       setLocalProgress('');
     }
-  }
+  }, [qc, refresh]);
+
+  React.useEffect(() => {
+    if (!sessions) return;
+    const route = window.location.search;
+    if (!route) {
+      started.current = '';
+      return;
+    }
+    if (started.current === route || recorderRef.current?.state === 'recording' || job.current) return;
+    started.current = route;
+    const selected = sessions.find((s) => s.id === params.get('open'));
+    if (selected) {
+      openSession(selected);
+      setMethod(selected.audio ? 'file' : 'text');
+      const interrupted = selected.localTranscription;
+      if (selected.audio && interrupted?.state === 'running' && takeRecovery(interrupted)) {
+        void transcribeLocally(selected, selected.audio, interrupted.language, true);
+      }
+    } else if (params.has('open'))
+      setError(
+        'Catatan ini tidak ditemukan di browser ini. Coba buka di perangkat asal atau periksa salinan di cloud.',
+      );
+    else if (start === 'text') {
+      setMethod('text');
+      openSession({ id: crypto.randomUUID(), title: '', created_at: new Date().toISOString(), segments: [] });
+      requestAnimationFrame(() => document.getElementById('manual-segment')?.focus());
+    } else if (start === 'file' || start === 'record') {
+      setMethod(start);
+      requestAnimationFrame(() => document.getElementById('start-' + start)?.focus());
+    }
+  }, [params, sessions, start, transcribeLocally]);
 
   const segments = current?.segments || [];
   const saved = sessions?.some((session) => session.id === current?.id);
