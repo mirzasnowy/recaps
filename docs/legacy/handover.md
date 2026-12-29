@@ -4,7 +4,23 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-hp-588ce0f-dan-tindak-lanjut). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#retest-iphone-22aff6b-dan-perbaikan). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Retest iPhone 22aff6b dan perbaikan
+
+Staging memakai `3a48dd1f3b56b4a8307887bc43a5c2847140c829` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `3a48dd1f3b56b4a8307887bc43a5c2847140c829`. Lihat [hasil retest dan bukti terbaru](#retest-iphone-22aff6b-dan-perbaikan). Rilis dan tag menunggu retest Luna.
+
+Retest Luna pada 29 Des 2026 pukul 05.34–05.41 WIB belum lulus. Privat iPhone Muse menyimpan satu segmen awal lalu terputus, dan pembacaan MP3 gagal saat diulang. Q&A tidak punya cukup bukti untuk dua keputusan. Katalog Groq tidak muncul dari kunci tersimpan meski Tes koneksi berhasil. Luna mengonfirmasi label model yang sama pada Beranda, Privat dan Status, bahasa Privat serta sesi bertahan setelah reload, tujuh segmen cloud berlabel bahasa, 18 kursi tersedia, serta alur duplikat, file kosong dan non-audio, ekspor, sesi dan verifikasi.
+
+- [PR #90](https://github.com/mirzasnowy/recaps/pull/90) memuat katalog dari kunci tersimpan termasuk data browser lama tanpa metadata model. Pemilihan model tidak memicu pemuatan berulang selama kunci dan penyedia sama. Filter menyingkirkan model audio dan moderasi. CI browser memakai respons uji yang mencakup empat ID model teks yang dilaporkan Luna.
+- [PR #91](https://github.com/mirzasnowy/recaps/pull/91) memulihkan transkripsi Privat di posisi audio terakhir, memuat decoder MP3 lokal, memakai ulang keluaran encoder Whisper, dan menampilkan bahasa di setiap segmen. Q&A menautkan kelanjutan kutipan yang terpotong oleh jeda. Pembaruan PWA tidak memuat ulang tab ketika transkripsi aktif.
+
+Audio yang disediakan Luna hanya diuji pada laptop dan tidak dimasukkan ke Git atau Mem0. Uji Chromium offline menghentikan worker pada 3,41 detik lalu meneruskan sampai 36,60 detik. Delapan segmen berlabel Indonesia atau Inggris. Q&A mengambil dua cuplikan keputusan dengan awal sekitar 0:06 dan 0:14. Masih ada salah pengenalan kata pada keputusan Indonesia. Ini belum merupakan bukti pada iPhone Muse.
+
+Kandidat 3a48dd1 lulus CI 9 dari 9. Readback E5 memverifikasi marker SHA, keempat image aktif, readiness, dan skema 0012. Smoke HTTPS memastikan worker Whisper versi 9 dan decoder MP3 identik dengan artefak yang dipakai. Registrasi 18 dari 20 kursi dan billing mati. CI browser menguji MP3 mono 24 kHz offline dan reload sesi, serta katalog dari kunci lama dengan transport Groq uji. Akun Groq asli dan iPhone Muse menunggu retest Luna. Uji ulang dari antarmuka staging pada Chromium memakai MP3 yang sama. Delapan segmen dan kedua label bertahan sesudah reload, sesi dan bahasa tetap sama, dua jawaban lokal lengkap termasuk kelanjutan kutipan, dan tidak ada permintaan tulis jaringan.
+
+Luna menguji ulang file yang sama di Muse. Verifikasi segmen dan posisi akhir, reload sesi, lalu tanyakan kedua keputusan. Buka Atur AI dengan koneksi Groq lama tanpa paste ulang, periksa daftar model teks, dan coba pilih model lain. #52 tetap draft hingga Luna menyatakan lulus.
+
 
 ### Retest HP 588ce0f dan tindak lanjut
 
