@@ -4,7 +4,28 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#pemulihan-transkripsi-privat-di-hp). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#beban-whisper-di-hp). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Beban Whisper di HP
+
+Staging memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e`. Lihat [hasil retest dan bukti terbaru](#beban-whisper-di-hp). Rilis dan tag menunggu retest Luna.
+
+Pada 29 Des 2026, retest 18e69b1 di HP belum lulus. Mode Privat dengan Deteksi otomatis menghasilkan satu segmen sementara indikator tetap 0%. Pengguna melaporkan panas, error dan reload. Bukti ini menggantikan hasil simulasi sebelumnya untuk keputusan rilis. Penyebab reload pada HP belum dipastikan.
+
+[PR #94](https://github.com/mirzasnowy/recaps/pull/94) memakai satu worker per proses, mesin CPU yang lebih kecil, satu utas, serta jeda antarbagian. HP memakai konteks encoder 15 detik untuk potongan audio hingga 10 detik dan proyeksi integer. Model asli tetap di cache. Aplikasi memeriksa SHA-256 sebelum dan setelah konversi lokal. Antarmuka menampilkan tahap aktif dan memperbarui persentase setelah penyimpanan. Instalasi lama perlu memilih Perbarui Whisper sekali saat online. Tidak diperlukan kunci LLM.
+
+Uji lokal Chromium pada file yang sama dengan Deteksi otomatis membandingkan 18e69b1 dan perbaikan. Pemuatan worker turun dari tujuh menjadi satu, durasi pemrosesan dari 58 ke 23 detik, waktu CPU proses browser yang teramati dari 28 ke 7 detik dan puncak jumlah working set dari 888 ke 722 MiB. Sampel satu kali per versi. Chromium mode Campuran juga selesai dalam 23 detik. WebKit Windows dengan dua inti diizinkan selesai dalam 39 detik pada Deteksi otomatis. Hasil ketiganya mencapai 36,60 detik dengan delapan segmen, kedua bahasa, dua keputusan dan tanpa waktu tumpang tindih. Redaksi hasil pengenalan bisa berubah. Belum ada pengukuran suhu atau bukti perangkat iOS fisik.
+
+[CI kandidat 6d8266f](https://github.com/mirzasnowy/recaps/actions/runs/52496460550/job/162407272557) lulus 9 dari 9. PR #94 lulus 6 dari 6 sebelum squash. CI browser menguji pembaruan mesin tanpa mengunduh ulang bobot, Whisper offline, pembatalan, penyimpanan dan reload. Tes preview WAV dan WebSocket terpisah dilewati karena tidak ada fixture pada langkah itu.
+
+Koneksi SSH terputus setelah aktivasi. Pembacaan ulang E5 membuktikan marker SHA, keempat image aktif, skema 0012 dan readiness sesuai. Aturan akses sementara dipulihkan. HTTPS publik memverifikasi worker v11, decoder MP3 dan runtime CPU 11.133.407 byte. Registrasi tersisa 18 dari 20 kursi, billing mati.
+
+Uji antarmuka HTTPS pada Chromium sentuh 390 Ã— 844 memakai MP3 yang sama, bobot model dari salinan lokal, service worker dimatikan dan permintaan tulis jaringan diblokir. Deteksi otomatis memakai simulasi cache bobot lama. Tombol Perbarui Whisper muncul. Tidak ada permintaan ulang bobot. Indikator pertama 9%, satu worker, proses selesai tanpa reload spontan. Pada instalasi baru mode Campuran, uji pertama melewati batas waktu menunggu tombol batal setelah reload. Uji ulang memakai cache aset statis dan memeriksa status proses secara langsung. Setelah permintaan reload pada segmen pertama, proses berlanjut dan selesai. Kedua uji Chromium menyimpan akhir audio 36.600 ms dan delapan segmen, empat Indonesia dan empat Inggris setelah dibuka ulang. Q&A lokal menemukan dua kutipan keputusan sekitar 0:06 dan 0:14. Tidak ada permintaan tulis. Audio dan isi rapat tidak dipublikasikan.
+
+Uji antarmuka penuh WebKit Windows belum selesai. Kasus terisolasi yang tidak memuat aplikasi menunjukkan profil sementara menolak Blob dan File di IndexedDB, sedangkan profil dengan direktori persisten tidak menyimpan entri Cache Storage. Mesin Whisper diuji langsung di WebKit Windows dengan file yang sama. Hasil tersebut tidak membuktikan perilaku iPhone atau penyebab reload.
+
+Luna perlu menguji file sama dengan Deteksi otomatis dan Campuran di browser HP yang gagal. Cek progres setelah segmen pertama, suhu, akhir audio, kedua bahasa, dua kutipan keputusan dan buka ulang catatan. Periksa juga katalog lama Groq tanpa menempel ulang kunci. #52 tetap draft, #64 terpisah. Tunggu Luna sebelum promosi dan tag.
+
 
 ### Pemulihan transkripsi Privat di HP
 

@@ -4,7 +4,7 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 **Rilis main masih ditahan.** [Butir 24](handover.md#sesi-privat-22-pada-27-desember) lulus lewat TLS privat, UI, PostgreSQL, MinIO dan readiness. [#46](https://github.com/mirzasnowy/recaps/pull/46) mengoreksi temuan ID rapat di log worker dan lulus uji lokal. [Butir 30](handover.md#uji-terpisah-keempat-detektor) lulus pada kandidat `876a7ef` di E5 privat. [Gerbang P0 rilis](release.md#p0-sebelum-publik) masih berlaku.
 
-Staging memakai `18e69b13f93ab496b79fb560b82b526357bba827` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `18e69b13f93ab496b79fb560b82b526357bba827`. Lihat [hasil retest dan bukti terbaru](handover.md#pemulihan-transkripsi-privat-di-hp). Rilis dan tag menunggu retest Luna. DKIM, SPF dan DMARC terlihat. Pemilik mengonfirmasi pasangan alarm Grafana serta dua email akun dari lab OCI. Klik tautan pada staging publik masih perlu diuji.
+Staging memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e`. Lihat [hasil retest dan bukti terbaru](handover.md#beban-whisper-di-hp). Rilis dan tag menunggu retest Luna. DKIM, SPF dan DMARC terlihat. Pemilik mengonfirmasi pasangan alarm Grafana serta dua email akun dari lab OCI. Klik tautan pada staging publik masih perlu diuji.
 
 **Blokir promosi ke main.** Retest Luna pada iPhone dan browser HP lain masih ditunggu untuk transkripsi MP3 Privat sampai lengkap dan katalog model Groq dengan kunci tersimpan. Lihat detail hasil terakhir di handover. Verifikasi gerbang pilot lain, stabilitas, kapasitas, alarm dan origin non-PAYG pascatrial tetap mengikuti panduan rilis.
 
