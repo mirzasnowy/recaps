@@ -8,7 +8,7 @@ Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [
 
 ### Beban Whisper di HP
 
-Staging memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e`. Lihat [hasil retest dan bukti terbaru](#beban-whisper-di-hp). Rilis dan tag menunggu retest Luna.
+Staging memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `6d8266f47f77c4a6e6a03077cb41652c658ebd9e`. Lihat [hasil retest dan bukti terbaru](#beban-whisper-di-hp). Transkripsi Privat selesai di HP pengguna. Akurasi keputusan dan nama masih bermasalah. Rilis dan tag menunggu retest Luna.
 
 Pada 29 Des 2026, retest 18e69b1 di HP belum lulus. Mode Privat dengan Deteksi otomatis menghasilkan satu segmen sementara indikator tetap 0%. Pengguna melaporkan panas, error dan reload. Bukti ini menggantikan hasil simulasi sebelumnya untuk keputusan rilis. Penyebab reload pada HP belum dipastikan.
 
@@ -24,7 +24,9 @@ Uji antarmuka HTTPS pada Chromium sentuh 390 Ã— 844 memakai MP3 yang sama, bo
 
 Uji antarmuka penuh WebKit Windows belum selesai. Kasus terisolasi yang tidak memuat aplikasi menunjukkan profil sementara menolak Blob dan File di IndexedDB, sedangkan profil dengan direktori persisten tidak menyimpan entri Cache Storage. Mesin Whisper diuji langsung di WebKit Windows dengan file yang sama. Hasil tersebut tidak membuktikan perilaku iPhone atau penyebab reload.
 
-Luna perlu menguji file sama dengan Deteksi otomatis dan Campuran di browser HP yang gagal. Cek progres setelah segmen pertama, suhu, akhir audio, kedua bahasa, dua kutipan keputusan dan buka ulang catatan. Periksa juga katalog lama Groq tanpa menempel ulang kunci. #52 tetap draft, #64 terpisah. Tunggu Luna sebelum promosi dan tag.
+Retest pengguna setelah PR #94 menghasilkan delapan segmen sampai penutup. Pengguna melaporkan proses cepat dan HP tidak terasa panas. Suhu tidak diukur. Teks dari HP dibandingkan dengan acuan manual dari rekaman yang sama. Ada 11 edit untuk 69 kata acuan (WER 15,9%). Huruf disamakan ke huruf kecil, kata dipisah pada karakter di luar a sampai z dan label serta waktu diabaikan. Hasil satu klip ini tidak mewakili akurasi umum. Kesalahan mengubah makna keputusan dan nama penanggung jawab. Kekeliruan istilah keputusan juga muncul di hasil lokal 18e69b1, sedangkan nama tersebut sebelumnya benar. Perbedaan perangkat dan pengaturan membatasi perbandingan.
+
+Ukur perbaikan akurasi pada beberapa rekaman sambil menjaga beban CPU dan pemrosesan lokal. Luna masih perlu memeriksa Deteksi otomatis dan Campuran di browser HP, kesesuaian dua keputusan dengan audio, nama, pembukaan ulang catatan dan katalog Groq tanpa menempel ulang kunci. #52 tetap draft, #64 terpisah. Tunggu Luna sebelum promosi dan tag.
 
 
 ### Pemulihan transkripsi Privat di HP
