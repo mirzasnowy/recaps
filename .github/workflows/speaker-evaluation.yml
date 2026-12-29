@@ -1,0 +1,58 @@
+name: Speaker evaluation
+
+on:
+  pull_request:
+    paths:
+      - 'apps/api/app/services/asr/**'
+      - 'eval/asr/speaker_*'
+      - '.github/workflows/speaker-evaluation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speaker-eval-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  evaluation:
+    name: Speaker evaluation (${{ matrix.group }})
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [en, id, mix, synth]
+    env:
+      APP_ENV: test
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      ASR_CPU_THREADS: '1'
+      ASR_MODEL: Systran/faster-whisper-small
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@v5
+      - name: Prepare offline inference dependencies
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          uv sync --directory apps/api --python 3.12 --frozen --extra ml
+          uv pip install --python apps/api/.venv/bin/python scipy==1.15.3 espeakng-loader==0.2.4
+      - name: Score frozen examples
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          apps/api/.venv/bin/python -B eval/asr/speaker_bench.py "$GROUP" "speaker-$GROUP.jsonl" --asr
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-metrics-${{ matrix.group }}
+          path: speaker-*.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
