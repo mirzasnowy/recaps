@@ -118,7 +118,7 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
   expect(audio.y).toBeLessThan(picker.y);
   expect(await page.locator('.device-room').innerText()).not.toMatch(/[•·—]/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await expect(page.getByRole('button', { name: 'Unduh model Whisper (66 MB)' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Unduh model Whisper (56 MB)' })).toBeEnabled();
   await expect(page).toHaveURL(/\/app\/private\?open=/);
   await page.evaluate(async () => {
     const id = new URLSearchParams(location.search).get('open');
@@ -143,7 +143,7 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
   await page.reload();
   await expect(page.getByText('Transkripsi terputus. Rekaman tersimpan.')).toBeVisible();
   await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
-  await expect(page.getByRole('button', { name: 'Unduh model Whisper (66 MB)' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Unduh model Whisper (56 MB)' })).toBeEnabled();
 });
 
 test('a phone exposes local transcription and no second provider key', async ({ page }) => {
@@ -197,8 +197,22 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await page.getByRole('button', { name: 'Batalkan', exact: true }).click();
     await download.click();
     await expect(page.getByText('Siap digunakan offline')).toBeVisible({ timeout: 160000 });
+    // Existing installs keep their weights and only need the new CPU runtime.
+    await page.evaluate(async () => {
+      const name = (await caches.keys()).find((key) => key.startsWith('whisper-local-'));
+      const cache = await caches.open(name);
+      for (const key of await cache.keys()) {
+        if (key.url.includes('/ort-wasm-') || key.url.includes('/whisper-worker.mjs')) await cache.delete(key);
+      }
+    });
+    const modelRequests = [];
+    page.on('request', (r) => {
+      if (r.url().includes('huggingface.co/')) modelRequests.push(r.url());
+    });
     await page.reload();
-    await expect(page.getByText('Siap digunakan offline')).toBeVisible();
+    await page.getByRole('button', { name: /Perbarui Whisper/ }).click();
+    await expect(page.getByText('Siap digunakan offline')).toBeVisible({ timeout: 45000 });
+    expect(modelRequests).toEqual([]);
     await page.getByRole('link', { name: 'Kembali ke Mode Privat' }).click();
     await page.getByRole('button', { name: 'File', exact: true }).click();
     await page.locator('#private-file').setInputFiles(process.env.RECAPS_SAMPLE_WAV);
@@ -214,18 +228,24 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
     await expect(page.getByText(/Transkripsi dibatalkan/)).toBeVisible();
     await run.click();
     await expect(page.getByText(/proposal.*Friday/i).first()).toBeVisible({ timeout: 90000 });
+    await expect(page.getByText(/Transkrip tersimpan/)).toBeVisible();
     const mixed = process.env.RECAPS_BROWSER_LAB && join(dirname(process.env.RECAPS_SAMPLE_WAV), 'mixed.wav');
     if (mixed && existsSync(mixed)) {
       const mp3 = join(dirname(mixed), 'private-mixed.mp3');
       execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', mixed, '-ar', '24000', '-ac', '1', '-b:a', '128k', mp3]);
       await page.locator('#private-file').setInputFiles(mp3);
       await expect(page.getByText('Rekaman tersimpan.', { exact: true })).toBeVisible();
+      let workers = 0;
+      page.on('worker', (worker) => { if (worker.url().startsWith('blob:')) workers++; });
       await page.getByLabel('Bahasa rekaman').selectOption('id-en');
       await run.click();
       await expect(page.getByRole('list', { name: 'Segmen transkrip' })).toBeVisible({ timeout: 90000 });
+      await expect(page.getByText('Transkripsi 0%', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Lanjutkan transkripsi' })).toHaveCount(0);
       await context.setOffline(false);
       await page.reload();
       await expect(page.getByText('Transkrip tersimpan.', { exact: false })).toBeVisible({ timeout: 90000 });
+      expect(workers).toBe(2); // One model load per page, even with multiple speech windows.
       await expect(page.getByText('Belum ada segmen', { exact: false })).toHaveCount(0);
       const transcript = page.getByRole('list', { name: 'Segmen transkrip' });
       await expect(transcript).toContainText(/proposal|friday|budget|million|server|twenty/i);

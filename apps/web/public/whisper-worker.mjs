@@ -1,4 +1,13 @@
-// Mobile callers recycle this worker between windows to release its WASM heap.
+// A single worker owns the model for the recording. Wait for the durable
+// checkpoint before scheduling another window, including after a silent part.
+function savedWindow(checkpoint, totalSamples) {
+  return new Promise((resolve) => {
+    self.onmessage = ({ data }) => {
+      if (data.saved === checkpoint.processedSamples) resolve();
+    };
+    self.postMessage({ checkpoint, totalSamples });
+  });
+}
 
 async function detectLanguage(model, features, encoded, LogitsProcessorList, shortlist) {
   // Transformers.js 3.8.1 chooses English when language is omitted. Score the
@@ -146,6 +155,7 @@ function automaticWindowEnd(samples, from) {
 
 self.onmessage = async ({ data }) => {
   const { cacheName, model, revision, runtime, language, startSample = 0 } = data;
+  const mobile = !!data.graphs;
   const mixed = language === 'id-en';
   const fixedLanguage = mixed ? '' : language;
   const shortlist = mixed ? new Set(['<|id|>', '<|en|>']) : undefined;
@@ -154,7 +164,7 @@ self.onmessage = async ({ data }) => {
     const cache = await caches.open(cacheName);
     phase = 'audio';
     const samples = data.mp3 ? await decodeMp3(cache, runtime, data.mp3) : data.samples;
-    if (!samples || (!data.continuation && !samples.some((sample) => Math.abs(sample) > 0.001))) {
+    if (!samples || !samples.some((sample) => Math.abs(sample) > 0.001)) {
       self.postMessage({ error: 'silence' });
       return;
     }
@@ -163,10 +173,11 @@ self.onmessage = async ({ data }) => {
       return;
     }
     phase = 'runtime';
+    self.postMessage({ phase, processed: startSample, totalSamples: samples.length });
     const read = async (file) => {
       const response = await cache.match(runtime + file);
       if (!response) throw new Error('missing runtime');
-      return response.arrayBuffer();
+      return response.blob();
     };
     const moduleUrl = async (file) =>
       URL.createObjectURL(new Blob([await read(file)], { type: 'text/javascript' }));
@@ -176,12 +187,19 @@ self.onmessage = async ({ data }) => {
     env.localModelPath = 'https://huggingface.co/';
     env.useBrowserCache = false;
     env.useCustomCache = true;
-    env.customCache = cache;
+    env.customCache = mobile ? {
+      async match(key) {
+        const graph = data.graphs[String(key)];
+        if (!graph) return cache.match(key);
+        return new Response(graph, { headers: { 'content-length': String(graph.size) } });
+      },
+      put: (...args) => cache.put(...args),
+    } : cache;
     env.backends.onnx.wasm.numThreads = 1;
     env.backends.onnx.wasm.proxy = false;
-    env.backends.onnx.wasm.wasmPaths = { mjs: await moduleUrl('ort-wasm-simd-threaded.jsep.mjs') };
+    env.backends.onnx.wasm.wasmPaths = { mjs: await moduleUrl('ort-wasm-simd-threaded.mjs') };
     env.backends.onnx.wasm.wasmPaths.wasm = URL.createObjectURL(
-      new Blob([await read('ort-wasm-simd-threaded.jsep.wasm')], { type: 'application/wasm' }),
+      new Blob([await read('ort-wasm-simd-threaded.wasm')], { type: 'application/wasm' }),
     );
     env.backends.onnx.wasm.initTimeout = 45000;
     // Only use the pinned files already in Cache Storage, including optional resources.
@@ -191,6 +209,7 @@ self.onmessage = async ({ data }) => {
         ? localFetch(url)
         : ((await cache.match(url)) ?? new Response(null, { status: 404 }));
     phase = 'model';
+    self.postMessage({ phase });
     const recognizer = await pipeline('automatic-speech-recognition', model, {
       revision,
       dtype: 'q8',
@@ -199,14 +218,19 @@ self.onmessage = async ({ data }) => {
       local_files_only: true,
     });
     phase = 'inference';
-    let retriesLeft = data.retriesLeft ?? 3;
+    let retriesLeft = 3;
+    if (mobile) {
+      // 15 s of padded mel input, still using the original 20 ms timestamp grid.
+      recognizer.processor.feature_extractor.config.n_samples = 15 * rate;
+    }
     const whisper = recognizer.model;
     const cursor = Number.isInteger(startSample) ? Math.max(0, Math.min(samples.length, startSample)) : 0;
     for (let from = cursor; from < samples.length;) {
-      const until = fixedLanguage ? Math.min(from + rate * 30, samples.length)
+      const until = fixedLanguage && !mobile ? Math.min(from + rate * 30, samples.length)
         : automaticWindowEnd(samples, from);
       const part = samples.subarray(from, until);
-      self.postMessage({ progress: Math.round((from / samples.length) * 100) });
+      const started = performance.now();
+      self.postMessage({ phase: 'listening', processed: from, totalSamples: samples.length });
       const segments = [];
       if (part.some((sample) => Math.abs(sample) > 0.001)) {
         const duration = part.length / rate;
@@ -221,6 +245,7 @@ self.onmessage = async ({ data }) => {
           await detectLanguage(whisper, features, encoded, LogitsProcessorList, shortlist);
         const tag = ['en', 'english'].includes(selected) ? 'en'
           : ['id', 'indonesian'].includes(selected) ? 'id' : null;
+        self.postMessage({ phase: 'writing', processed: from, totalSamples: samples.length });
         const options = {
           language: selected,
           task: 'transcribe',
@@ -254,13 +279,12 @@ self.onmessage = async ({ data }) => {
           if (endMs > startMs) segments.push({ text, start_ms: startMs, end_ms: endMs, language: tag });
         }
       }
-      const checkpoint = { segments, processedSamples: until };
-      if (data.singleWindow && until < samples.length) {
-        // Transfer ownership instead of cloning or decoding the recording again.
-        self.postMessage({ checkpoint, samples, retriesLeft }, [samples.buffer]);
-        return;
+      await savedWindow({ segments, processedSamples: until }, samples.length);
+      if (mobile && until < samples.length) {
+        // Leave breathing room for the UI and limit continuous CPU use on phones.
+        const pause = Math.min(1500, Math.max(350, (performance.now() - started) / 4));
+        await new Promise((resolve) => setTimeout(resolve, pause));
       }
-      self.postMessage({ checkpoint });
       from = until;
     }
     self.postMessage({ processedSamples: samples.length });
