@@ -1,8 +1,5 @@
-"""Ringkasan + action items (Bagian 9.8): map-reduce, JSON Pydantic,
-retry parse 1x, fallback teks mentah + metrik. Transkrip <50 kata tanpa LLM.
-"""
+"""Ringkasan dan action items dengan map-reduce serta validasi JSON."""
 
-import json
 import re
 
 from pydantic import BaseModel, ValidationError
@@ -15,11 +12,11 @@ from app.observability import (
 )
 from app.services import prices
 from app.services.llm import get_llm_client, llm_model_name
+from app.services.llm.account import AccountLlm, AccountLlmUnavailable
 from app.services.prompts import SUMMARY_PROMPT_VERSION, SUMMARY_SYSTEM_PROMPT
 
 log = get_logger("recaps.summary")
 
-SHORT_TRANSCRIPT_WORDS = 50
 SINGLE_CALL_TOKEN_BUDGET = 8000
 MAP_TOKEN_BUDGET = 6000
 
@@ -56,14 +53,15 @@ def parse_summary_json(raw: str) -> SummaryOut:
     return SummaryOut.model_validate_json(text)
 
 
-def _call_llm(user_content: str) -> tuple[str, int, int, str]:
-    client = get_llm_client()
-    model = llm_model_name("summary")
+def _call_llm(user_content: str, groq: AccountLlm | None) -> tuple[str, int, int, str]:
+    client = groq or get_llm_client()
+    model = groq.model_id if groq else llm_model_name("summary")
     messages = [
         {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
         {"role": "user", "content": user_content},
     ]
-    result = client.complete(messages, model=model, max_tokens=2000, temperature=0.2)
+    result = (groq.complete(messages, max_tokens=2000) if groq else
+              client.complete(messages, model=model, max_tokens=2000, temperature=0.2))
     if result.input_tokens or result.output_tokens:
         llm_tokens_total.labels(direction="in", model=result.model or model).inc(
             result.input_tokens
@@ -79,21 +77,31 @@ def _call_llm(user_content: str) -> tuple[str, int, int, str]:
     return result.text, result.input_tokens, result.output_tokens, result.model or model
 
 
-def _summarize_chunk(text: str) -> tuple[SummaryOut, int, int, str]:
-    raw, in_tok, out_tok, model = _call_llm(f"TRANSKRIP:\n{text}")
+def _summarize_chunk(
+    text: str, groq: AccountLlm | None, language: str,
+) -> tuple[SummaryOut, int, int, str]:
+    target = {"id": "Bahasa Indonesia", "mixed": "Bahasa Indonesia", "en": "English"}.get(
+        language, "otomatis",
+    )
+    prompt = f"Bahasa keluaran: {target}.\n\nTRANSKRIP:\n{text}"
+    raw, in_tok, out_tok, model = _call_llm(prompt, groq)
     try:
         return parse_summary_json(raw), in_tok, out_tok, model
-    except (ValidationError, json.JSONDecodeError, ValueError) as first_error:
+    except (ValidationError, ValueError):
         # Ulangi satu kali dengan pesan galatnya.
         raw2, in2, out2, model2 = _call_llm(
-            f"TRANSKRIP:\n{text}\n\nKeluaran sebelumnya tidak valid: {first_error}. "
-            "Keluarkan hanya JSON sesuai skema."
+            f"{prompt}\n\nKeluarkan hanya JSON yang sesuai skema.",
+            groq,
         )
         try:
             return parse_summary_json(raw2), in_tok + in2, out_tok + out2, model2
-        except (ValidationError, json.JSONDecodeError, ValueError):
+        except (ValidationError, ValueError) as exc:
             summary_parse_failures_total.inc()
             log.warning("summary_parse_failure")
+            if groq:
+                raise AccountLlmUnavailable(
+                    "Format ringkasan dari penyedia tidak valid. Coba buat ringkasan lagi."
+                ) from exc
             return (
                 SummaryOut(summary_md=raw2.strip(), action_items=[]),
                 in_tok + in2,
@@ -106,25 +114,47 @@ def _segment_lines(segments) -> list[str]:
     lines = []
     for seg in segments:
         minutes, seconds = divmod(seg.start_ms // 1000, 60)
-        lines.append(f"[{minutes:02d}:{seconds:02d}] {seg.text}")
+        speaker = getattr(seg, "speaker", None)
+        lines.append(f"[{minutes:02d}:{seconds:02d}] {speaker + ': ' if speaker else ''}{seg.text}")
     return lines
 
 
-def summarize_segments(segments) -> SummaryResult:
-    full_text = " ".join(seg.text for seg in segments)
-    if len(full_text.split()) < SHORT_TRANSCRIPT_WORDS:
+def _retain_supported_fields(items: list[ActionItem], lines: list[str]) -> list[ActionItem]:
+    source = " ".join(" ".join(lines).casefold().split())
+
+    def found(value: str | None) -> bool:
+        if not value:
+            return False
+        pattern = re.escape(" ".join(value.casefold().split()))
+        return bool(pattern and re.search(r"(?<!\w)" + pattern + r"(?!\w)", source))
+
+    anonymous = {"pembicara", "saya", "aku", "i", "me", "speaker"}
+    for item in items:
+        owner = item.owner or ""
+        if not found(owner) or owner.casefold() in anonymous:
+            item.owner = None
+        if not found(item.due):
+            item.due = None
+    return items
+
+
+def summarize_segments(
+    segments, groq: AccountLlm | None = None, *, language: str = "auto",
+) -> SummaryResult:
+    if not any(seg.text.strip() for seg in segments):
         return SummaryResult(
-            summary_md="Rapat terlalu singkat untuk diringkas.",
+            summary_md="Belum ada ucapan yang dapat diringkas.",
             action_items=[],
             model="none",
         )
     lines = _segment_lines(segments)
     total_tokens = estimate_tokens("\n".join(lines))
     if total_tokens <= SINGLE_CALL_TOKEN_BUDGET:
-        out, in_tok, out_tok, model = _summarize_chunk("\n".join(lines))
+        out, in_tok, out_tok, model = _summarize_chunk("\n".join(lines), groq, language)
         return SummaryResult(
             summary_md=out.summary_md,
-            action_items=out.action_items,
+            action_items=(_retain_supported_fields(out.action_items, lines)
+                          if groq else out.action_items),
             model=model,
             input_tokens=in_tok,
             output_tokens=out_tok,
@@ -145,29 +175,30 @@ def summarize_segments(segments) -> SummaryResult:
 
     partials: list[SummaryOut] = []
     total_in = total_out = 0
-    model = llm_model_name("summary")
+    model = groq.model_id if groq else llm_model_name("summary")
     for part in parts:
-        out, in_tok, out_tok, model = _summarize_chunk("\n".join(part))
+        out, in_tok, out_tok, model = _summarize_chunk("\n".join(part), groq, language)
         partials.append(out)
         total_in += in_tok
         total_out += out_tok
     combined = "\n\n".join(p.summary_md for p in partials)
     final, in_tok, out_tok, model = _summarize_chunk(
-        f"RINGKASAN BAGIAN:\n{combined}"
+        f"RINGKASAN BAGIAN:\n{combined}", groq, language
     )
     total_in += in_tok
     total_out += out_tok
-    # Action items digabung dari semua bagian (dedupe per task).
-    seen: set[str] = set()
+    # Preserve similar tasks assigned to different people or due at different times.
+    seen: set[tuple[str, str, str]] = set()
     action_items: list[ActionItem] = []
     for item in [a for p in partials for a in p.action_items] + final.action_items:
-        key = item.task.strip().lower()
+        key = (item.task.strip().casefold(), (item.owner or "").strip().casefold(),
+               (item.due or "").strip().casefold())
         if key not in seen:
             seen.add(key)
             action_items.append(item)
     return SummaryResult(
         summary_md=final.summary_md,
-        action_items=action_items,
+        action_items=_retain_supported_fields(action_items, lines) if groq else action_items,
         model=model,
         input_tokens=total_in,
         output_tokens=total_out,

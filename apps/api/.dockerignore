@@ -5,6 +5,8 @@ __pycache__
 .pytest_cache
 .ruff_cache
 data
+models
+local_preview.py
 tests
 *.db
 *.db-wal

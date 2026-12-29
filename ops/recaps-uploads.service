@@ -1,0 +1,13 @@
+[Unit]
+Description=Reconcile expired Recaps upload reservations
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/recaps
+Environment=COMPOSE_PROJECT_NAME=recaps
+EnvironmentFile=-/etc/recaps/cleanup.env
+ExecStart=/usr/bin/docker compose exec -T worker python -c "from app.jobs.cleanup import cleanup_uploads; cleanup_uploads()"
+TimeoutStartSec=120
+UMask=0077

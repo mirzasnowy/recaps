@@ -10,6 +10,7 @@ class AsrSegment:
     end_ms: int
     text: str
     speaker: str | None = None
+    language: str | None = None
 
 
 class AsrError(Exception):
@@ -23,5 +24,5 @@ class AsrEngine(Protocol):
 
 
 def language_for(meeting_language: str) -> str | None:
-    """auto -> None (deteksi sendiri), mixed -> id (hipotesis brief 9.3)."""
-    return {"auto": None, "id": "id", "en": "en", "mixed": "id"}.get(meeting_language)
+    """Preserve mixed mode for adapters that can re-detect language by window."""
+    return {"auto": None, "id": "id", "en": "en", "mixed": "mixed"}.get(meeting_language)

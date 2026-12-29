@@ -8,7 +8,9 @@ import hashlib
 import hmac
 import os
 import shutil
+import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote
 
@@ -77,7 +79,10 @@ def verify_local_signature(method: str, key: str, expires: int, sig: str) -> boo
     return hmac.compare_digest(_sign(method, key, expires), sig or "")
 
 
-def presigned_put_url(key: str, content_type: str, size_bytes: int, expires_in: int = 900) -> str:
+def presigned_put_url(
+    key: str, content_type: str, size_bytes: int, expires_in: int = 900,
+    *, create_only: bool = False,
+) -> str:
     s = get_settings()
     if s.use_local_storage:
         expires = int(time.time()) + expires_in
@@ -90,6 +95,7 @@ def presigned_put_url(key: str, content_type: str, size_bytes: int, expires_in: 
             "Key": key,
             "ContentType": content_type,
             "ContentLength": size_bytes,
+            **({"IfNoneMatch": "*"} if create_only else {}),
         },
         ExpiresIn=expires_in,
     )
@@ -122,8 +128,24 @@ def head_size(key: str) -> int | None:
         return None
 
 
-def download_to(key: str, dest_path: str) -> str:
+def download_to(key: str, dest_path: str, *, limit: int | None = None) -> str:
     s = get_settings()
+    if limit is not None:
+        if s.use_local_storage:
+            body = _local_path(key).open("rb")
+        else:
+            body = _s3().get_object(Bucket=s.s3_bucket, Key=key)["Body"]
+        try:
+            remaining = limit
+            with open(dest_path, "wb") as target:
+                while chunk := body.read(min(1024 * 1024, remaining + 1)):
+                    remaining -= len(chunk)
+                    if remaining < 0:
+                        raise ValueError("object exceeds download limit")
+                    target.write(chunk)
+        finally:
+            body.close()
+        return dest_path
     if s.use_local_storage:
         shutil.copyfile(_local_path(key), dest_path)
         return dest_path
@@ -131,11 +153,22 @@ def download_to(key: str, dest_path: str) -> str:
     return dest_path
 
 
-def read_bytes(key: str) -> bytes:
+def read_bytes(key: str, limit: int | None = None) -> bytes:
+    def read(stream) -> bytes:
+        data = stream.read() if limit is None else stream.read(limit + 1)
+        if limit is not None and len(data) > limit:
+            raise ValueError("object exceeds read limit")
+        return data
+
     s = get_settings()
     if s.use_local_storage:
-        return _local_path(key).read_bytes()
-    return _s3().get_object(Bucket=s.s3_bucket, Key=key)["Body"].read()
+        with _local_path(key).open("rb") as stream:
+            return read(stream)
+    body = _s3().get_object(Bucket=s.s3_bucket, Key=key)["Body"]
+    try:
+        return read(body)
+    finally:
+        body.close()
 
 
 def put_bytes(key: str, data: bytes, content_type: str = "application/octet-stream") -> None:
@@ -148,29 +181,42 @@ def put_bytes(key: str, data: bytes, content_type: str = "application/octet-stre
     _s3().put_object(Bucket=s.s3_bucket, Key=key, Body=data, ContentType=content_type)
 
 
-def write_local_stream(key: str, data: bytes) -> None:
+@contextmanager
+def stage_local_upload(key: str):
     path = _local_path(key)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".part")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    if path.exists():
+        raise FileExistsError()
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".upload-") as folder:
+        tmp = Path(folder) / "body"
+        yield tmp
+        os.link(tmp, path)
 
 
 def local_file_path(key: str) -> Path:
     return _local_path(key)
 
 
-def delete_object(key: str | None) -> None:
+def delete_object(key: str | None) -> bool:
     if not key:
-        return
+        return True
     s = get_settings()
     try:
         if s.use_local_storage:
             _local_path(key).unlink(missing_ok=True)
         else:
             _s3().delete_object(Bucket=s.s3_bucket, Key=key)
+        return True
     except Exception:
         log.warning("storage_delete_failed")
+        return False
+
+
+def require_deletion(key: str | None) -> None:
+    from app.errors import ApiError
+
+    if not delete_object(key):
+        raise ApiError(503, "storage_unavailable", "Penghapusan belum selesai. Coba lagi.")
 
 
 def check_storage() -> bool:

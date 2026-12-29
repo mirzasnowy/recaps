@@ -3,74 +3,86 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Recaps</title>
-    <style>
-      :root { color-scheme: light dark; --accent: #2563eb; --danger: #c0392b; }
-      body { font-family: Inter, system-ui, sans-serif; margin: 0; padding: 12px; font-size: 14px; }
-      h1 { font-size: 16px; margin: 0 0 8px; }
-      button { cursor: pointer; border: 1px solid #8884; border-radius: 8px; padding: 6px 12px; background: transparent; color: inherit; }
-      button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-      button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
-      button:disabled { opacity: .5; cursor: default; }
-      .banner { border: 1px solid #e67e2255; background: #e67e2218; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
-      .rec-banner { border-color: var(--danger); background: #c0392b18; display: flex; gap: 8px; align-items: center; }
-      .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: blink 1.2s infinite; flex: none; }
-      @keyframes blink { 50% { opacity: .25; } }
-      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-      #status { opacity: .75; font-size: 12px; }
-      #transcript { border: 1px solid #8884; border-radius: 8px; padding: 8px; min-height: 160px; max-height: 45vh; overflow-y: auto; }
-      #transcript .seg { margin: 0 0 6px; }
-      #transcript .ts { opacity: .6; font-size: 12px; margin-right: 6px; }
-      #partial { opacity: .65; font-style: italic; }
-      textarea { width: 100%; box-sizing: border-box; border-radius: 8px; padding: 8px; font: inherit; }
-      #answer { white-space: pre-wrap; margin-top: 8px; }
-      #citations { font-size: 12px; opacity: .8; margin-top: 4px; }
-      .hidden { display: none !important; }
-    </style>
+    <title>Recaps · Panel rapat</title>
   </head>
   <body>
-    <h1>Recaps</h1>
+    <main class="panel-shell" aria-label="Panel rapat Recaps">
+      <header class="top">
+        <div class="brand"><img src="/icons/icon48.png" width="34" height="34" alt="" />Recaps</div>
+        <button id="open-options" type="button">Pengaturan</button>
+      </header>
 
-    <div id="detected" class="banner hidden" role="alert">
-      <p style="margin:0 0 8px">Rapat terdeteksi. Rekam dengan Recaps?</p>
-      <div class="row" style="margin:0">
-        <button id="detected-record" class="primary">Rekam</button>
-        <button id="detected-dismiss">Abaikan</button>
-        <button id="detected-never">Jangan tanya lagi di situs ini</button>
+      <section id="detected" class="card detected stack" aria-labelledby="detected-heading" hidden>
+        <h2 id="detected-heading">Rapat terdeteksi</h2>
+        <p class="hint">Pilih rapat ini untuk mulai setelah peserta setuju.</p>
+        <div class="row">
+          <button id="detected-record" type="button">Pilih rapat ini</button>
+          <button id="detected-dismiss" type="button">Abaikan</button>
+          <button id="detected-never" type="button">Jangan ingatkan di situs ini</button>
+        </div>
+      </section>
+
+      <section class="capture" aria-label="Kontrol rekaman">
+        <label class="check" id="consent">
+          <input id="consent-confirmed" type="checkbox" />
+          <span>Semua peserta sudah tahu dan setuju rapat ini direkam.</span>
+        </label>
+        <div id="rec-banner" class="rec-banner" hidden>
+          <span class="dot" aria-hidden="true"></span>
+          <strong id="recording-label">Merekam</strong>
+          <time id="timer" aria-label="Waktu rekaman">00:00</time>
+        </div>
+        <div class="row">
+          <button id="record" type="button" class="primary" disabled>Mulai merekam</button>
+          <button id="pause" type="button" hidden>Jeda</button>
+          <button id="stop" type="button" class="danger" hidden>Selesai</button>
+        </div>
+        <p id="status" class="status" role="status">
+          Pilih tab rapat dan minta persetujuan peserta.
+        </p>
+      </section>
+
+      <div class="stack meeting-columns">
+        <section class="card stack" aria-labelledby="transcript-heading">
+          <h2 id="transcript-heading">Transkrip langsung</h2>
+          <div
+            id="transcript"
+            role="log"
+            aria-labelledby="transcript-heading"
+            aria-relevant="additions"
+            tabindex="0"
+          >
+            <p id="transcript-empty" class="hint">Ucapan akan muncul di sini saat rapat direkam.</p>
+            <p id="partial" class="hint" aria-hidden="true"></p>
+          </div>
+        </section>
+
+        <section class="card stack" aria-labelledby="ask-heading">
+          <h2 id="ask-heading">Tanya Recaps</h2>
+          <div id="answer-card" class="answer-card stack" hidden>
+            <strong>Recaps</strong>
+            <div id="answer" aria-live="polite" aria-atomic="true"></div>
+            <div id="citations" class="evidence"></div>
+          </div>
+          <form id="ask-form" class="stack">
+            <label for="question">Pertanyaan tentang rapat ini</label>
+            <textarea
+              id="question"
+              rows="2"
+              maxlength="2000"
+              required
+              placeholder="Apa yang sudah disepakati?"
+            ></textarea>
+            <div class="row">
+              <button id="ask" type="submit" class="primary" disabled>Tanya</button>
+            </div>
+            <p class="hint">
+              Periksa kutipan dan transkrip sebelum memakai jawaban untuk keputusan penting.
+            </p>
+          </form>
+        </section>
       </div>
-    </div>
-
-    <div class="banner" id="consent">
-      Pastikan semua peserta tahu rapat ini direkam. Beberapa wilayah mewajibkan persetujuan.
-    </div>
-
-    <div id="rec-banner" class="banner rec-banner hidden" role="status">
-      <span class="dot" aria-hidden="true"></span>
-      <span><strong>Merekam</strong> <span id="timer">00:00</span></span>
-    </div>
-
-    <div class="row">
-      <button id="record" class="primary">Rekam</button>
-      <button id="pause" class="hidden">Jeda</button>
-      <button id="stop" class="danger hidden">Berhenti</button>
-      <button id="open-options">Opsi</button>
-    </div>
-    <p id="status">Siap. Isi token di Opsi bila belum.</p>
-
-    <h2 style="font-size:14px">Transkrip live</h2>
-    <div id="transcript" aria-live="polite">
-      <p id="partial"></p>
-    </div>
-
-    <h2 style="font-size:14px">Tanya</h2>
-    <label for="question">Pertanyaan tentang rapat ini</label>
-    <textarea id="question" rows="3" placeholder="Mis. Apa yang tadi diputuskan soal deadline?"></textarea>
-    <div class="row" style="margin-top:8px">
-      <button id="ask" class="primary">Tanya</button>
-    </div>
-    <div id="answer" aria-live="polite"></div>
-    <div id="citations"></div>
-
+    </main>
     <script type="module" src="/src/sidepanel.ts"></script>
   </body>
 </html>

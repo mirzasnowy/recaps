@@ -1,0 +1,375 @@
+.pricing {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--display);
+  --press: black;
+  --on: white;
+  --bg: #fbfafd;
+  background: var(--bg);
+}
+.dark .pricing {
+  --bg: #08080a;
+  --paper: #1d1c23;
+  --press: white;
+  --on: black;
+}
+.pricing main {
+  margin: auto;
+  width: min(var(--wrap), 1120px);
+  padding: clamp(38px, 5.5vh, 78px) 0;
+}
+.pricing main > header {
+  text-align: center;
+  margin: 0 auto clamp(28px, 3vw, 42px);
+}
+.pricing h1 {
+  font-size: clamp(36px, 4.35vw, 60px);
+  font-weight: 660;
+  letter-spacing: -0.045em;
+}
+.pricing main > header p {
+  font-size: clamp(16px, 1.35vw, 19px);
+  margin-top: 12px;
+  color: var(--secondary);
+  text-wrap: balance;
+}
+.pricing-note {
+  font-size: 15px;
+  color: var(--secondary);
+  text-align: center;
+  text-wrap: balance;
+  margin-top: 24px;
+}
+.workspace .usage-room {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.plan-comparison {
+  container-type: inline-size;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 1.75cqi, 22px);
+}
+.plan-slot {
+  display: grid;
+}
+.plan-pass {
+  --pad: clamp(15px, 2cqi, 24px);
+  --pass: #c7e5ff;
+  --print: #13273e;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--display);
+  border-radius: 24px;
+  background:
+    linear-gradient(155deg, color-mix(in srgb, var(--pass) 9%, transparent), transparent 68%),
+    var(--paper);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 8px 24px -14px #23194130;
+  overflow: clip;
+  animation: arrive 0.5s var(--ease) backwards;
+}
+.plan-pass[data-plan='plus'] {
+  --pass: #e4d4fa;
+  --print: #232323;
+  animation-delay: 0.09s;
+}
+.plan-pass[data-plan='enterprise'] {
+  --print: #fff3da;
+  --secondary: #f0c77e;
+  --gold: #f6dca8;
+  --line: #9a7442;
+  color: #fff7ea;
+  background: #221b24;
+  box-shadow: 0 0 9px #eeb55b12;
+  animation-delay: 0.18s;
+}
+.plan-pass[data-plan='enterprise']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 0.7px;
+  background: linear-gradient(145deg, #ebbe72b3, #8d5d4159 56%, #ebbe72b3);
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.plan-pass header {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding: 22px var(--pad) 24px;
+  background:
+    radial-gradient(ellipse 90% 110% at 10% -45%, #fff9, #ffffff35 99%, transparent 100%),
+    linear-gradient(118deg, transparent 47%, #ffffff52 62%, transparent 73%),
+    radial-gradient(ellipse at 85% 50%, #ffffff80, transparent 60%),
+    var(--pass);
+  border-radius: 24px 24px 0 0;
+  box-shadow: inset 0 2px 2px #ffffff9c;
+  color: var(--print);
+  mask:
+    radial-gradient(circle at 0 100%, transparent 10px, black 11px),
+    radial-gradient(circle at 100% 100%, transparent 10px, black 11px);
+  mask-composite: intersect;
+}
+.plan-pass header::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px 0;
+  border-bottom: 2px dashed #1d153348;
+}
+.plan-pass header h2 {
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.plan-pass header p {
+  margin: 11px 0 4px;
+  font-size: 16px;
+  line-height: 1.08;
+}
+.plan-pass header strong {
+  font-size: clamp(30px, 3.2cqi, 37px);
+  letter-spacing: -0.05em;
+  font-weight: 670;
+}
+.plan-pass header span {
+  font-size: 14px;
+  font-weight: 530;
+}
+.ticket-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 36%;
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ticket-mascot {
+  position: relative;
+  width: 68%;
+  max-width: 87px;
+}
+.ticket-art .friend {
+  height: auto;
+  filter: drop-shadow(2px 6px 5px #251b5021);
+}
+.ticket-mascot .friend {
+  width: 100%;
+}
+.ticket-art > .friend {
+  width: 38%;
+  margin: 24% -9% 0 0;
+}
+.plan-pass[data-plan='enterprise'] header {
+  padding-bottom: 23px;
+  background:
+    radial-gradient(circle at 0 100%, transparent 10px, #e5b969 10.5px 11px, transparent 11.5px),
+    radial-gradient(circle at 100% 100%, transparent 10px, #e5b969 10.5px 11px, transparent 11.5px),
+    radial-gradient(ellipse 35% 76% at 81% 51%, #ffca6957, transparent),
+    linear-gradient(135deg, #24102a, #471f40);
+  box-shadow: none;
+  letter-spacing: normal;
+}
+.plan-pass[data-plan='enterprise'] header::after {
+  inset-inline: 11px;
+  height: 1.2px;
+  border: none;
+  background: repeating-linear-gradient(to right, #b98f52 0 4px, transparent 4px 6px);
+}
+.plan-pass[data-plan='enterprise'] h2 {
+  color: var(--gold);
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+.plan-pass[data-plan='enterprise'] header p {
+  margin: 10px 0 7px;
+}
+.plan-pass[data-plan='enterprise'] strong {
+  font-weight: 690;
+  letter-spacing: 0.022em;
+}
+.plan-pass[data-plan='enterprise'] header span {
+  display: block;
+  width: fit-content;
+  padding-inline: 11px;
+  line-height: 22px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--gold);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 0.65px var(--line);
+}
+.plan-pass[data-plan='enterprise'] .ticket-art {
+  width: 41%;
+  top: 12%;
+}
+.plan-pass[data-plan='enterprise'] .ticket-mascot {
+  width: 70%;
+  max-width: 104px;
+}
+.plan-pass[data-plan='enterprise'] .ticket-art::before {
+  content: '';
+  position: absolute;
+  top: 72%;
+  width: 63%;
+  max-width: 93px;
+  aspect-ratio: 6.4;
+  border-radius: 50%;
+  background: #f3c47c40;
+}
+.ticket-crown {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  overflow: visible;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* Keep the hit area stationary when the card moves up. */
+  .plan-slot[data-higher='true'] .plan-pass {
+    transition: transform 0.2s ease;
+  }
+  .plan-slot[data-higher='true']:hover
+    .plan-pass:has(footer :is(a[href], button:enabled):not([aria-disabled='true'])) {
+    transform: translateY(-6px);
+  }
+
+  .ticket-mascot,
+  .crown-jewel,
+  .ticket-art > .friend {
+    transition: transform 0.44s var(--spring);
+  }
+  .plan-slot:is(:hover, :focus-within) .ticket-mascot {
+    transform: translateY(-6%);
+  }
+  .crown-jewel {
+    transform-box: fill-box;
+  }
+  .plan-slot:is(:hover, :focus-within) .crown-jewel {
+    transform: translateY(-16%);
+  }
+  .plan-slot:is(:hover, :focus-within) .ticket-art > .friend {
+    transform: translate(-8%, -12%);
+  }
+}
+.plan-pass ul {
+  display: grid;
+  gap: 13px;
+  padding: 24px var(--pad);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.plan-pass li {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.plan-pass li svg {
+  width: 18px;
+  height: 18px;
+  color: var(--secondary);
+}
+.plan-pass footer {
+  display: grid;
+  align-items: center;
+  margin-top: auto;
+  padding: 0 var(--pad) 24px;
+  text-align: center;
+  color: var(--secondary);
+  font-size: 15px;
+}
+.plan-pass .button,
+.plan-pass footer > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  gap: 8px;
+  font-size: 15px;
+}
+.plan-pass .secondary {
+  border: 1px solid var(--secondary);
+  color: var(--ink);
+  background: transparent;
+}
+.plan-pass .secondary:hover {
+  background: var(--line);
+}
+.plan-pass footer .active-plan {
+  color: var(--ink);
+  font-weight: 620;
+}
+.plan-pass footer svg {
+  width: 18px;
+}
+.plan-pass[data-plan='enterprise'] li {
+  letter-spacing: 0.004em;
+}
+.plan-pass[data-plan='enterprise'] li svg {
+  flex: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.plan-pass[data-plan='enterprise'] footer {
+  color: var(--gold);
+}
+@container (max-width: 813px) {
+  .plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(100%, 470px);
+    margin-inline: auto;
+  }
+}
+@media (max-width: 760px) {
+  .pricing .public-footer {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+@container (max-width: 1010px) {
+  .plan-pass {
+    --pad: 15px;
+  }
+  .plan-pass header strong {
+    font-size: clamp(24px, 3cqi, 29px);
+  }
+  .plan-pass header p {
+    font-size: 14px;
+  }
+  .plan-pass ul {
+    font-size: 14px;
+  }
+  .ticket-art {
+    width: 33%;
+  }
+}
+
+@container (min-width: 815px) and (max-width: 1010px) {
+  .plan-pass header h2 {
+    font-size: 21px;
+  }
+  .plan-pass li {
+    letter-spacing: -0.012em;
+  }
+}
+@container (min-width: 360px) and (max-width: 813px) {
+  .plan-pass {
+    --pad: 24px;
+  }
+  .plan-pass header strong {
+    font-size: 32px;
+  }
+  .plan-pass ul {
+    font-size: 16px;
+  }
+  .ticket-art {
+    width: 39%;
+  }
+}

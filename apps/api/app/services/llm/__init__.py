@@ -4,19 +4,13 @@ from app.config import get_settings
 from app.services.llm.extractive import ExtractiveLlmClient
 from app.services.llm.openai_client import OpenAiCompatibleClient
 
-_client = None
-
 
 def get_llm_client():
-    global _client
-    if _client is None:
-        settings = get_settings()
-        provider = (settings.llm_provider or "").lower()
-        if provider == "extractive" or not settings.llm_api_key:
-            _client = ExtractiveLlmClient()
-        else:
-            _client = OpenAiCompatibleClient()
-    return _client
+    # Stream usage belongs to a single request, even when calls overlap.
+    settings = get_settings()
+    if settings.llm_provider.lower() == "extractive" or not settings.llm_api_key:
+        return ExtractiveLlmClient()
+    return OpenAiCompatibleClient()
 
 
 def llm_model_name(kind: str) -> str:

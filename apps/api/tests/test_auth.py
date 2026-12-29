@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import SessionRow, User
+from app.models import ApiToken, SessionRow, User
 
 
 def test_health_ready_metrics(client):
@@ -82,9 +82,47 @@ def test_api_token_revoked_rejected(user_a):
     raw, token_id = resp.json()["token"], resp.json()["id"]
     bearer = TestClient(app)
     headers = {"Authorization": f"Bearer {raw}"}
-    assert bearer.get("/api/v1/me", headers=headers).status_code == 200
+    assert bearer.get("/api/v1/me", headers=headers).status_code == 403
+    for path in ("me/export", "api-tokens", "usage", "meetings"):
+        assert bearer.get(f"/api/v1/{path}", headers=headers).status_code == 403
+    for path in ("api-tokens", "billing/checkout"):
+        assert bearer.post(f"/api/v1/{path}", json={}, headers=headers).status_code == 403
+    url = "/api/v1/meetings"
+    assert bearer.post(url, json={"source": "upload"}, headers=headers).status_code == 403
+    own = bearer.post(url, json={"source": "live"}, headers=headers)
+    assert own.status_code == 201, own.text
+    other = c.post(url, json={"source": "live"}).json()
+    consent = {"kind": "recording_notice", "version": "1"}
+    for meeting, code in ((own.json(), 201), (other, 404)):
+        response = bearer.post("/api/v1/consents", headers=headers,
+                               json={**consent, "meeting_id": meeting["id"]})
+        assert response.status_code == code, response.text
+    ticket = bearer.post("/api/v1/live/ws-ticket", headers=headers,
+                         json={"meeting_id": own.json()["id"]})
+    assert ticket.status_code == 200
+    token = c.get(f"/api/v1/api-tokens/{token_id}").json()
+    assert token["expires_at"] and token["last_used_at"]
     assert c.delete(f"/api/v1/api-tokens/{token_id}").status_code == 200
     assert bearer.get("/api/v1/me", headers=headers).status_code == 401
+
+
+def test_extension_expiry_count_and_recent_sign_in(user_a):
+    c, _ = user_a
+    url = "/api/v1/api-tokens"
+    tokens = [c.post(url, json={"name": "extension"}).json() for _ in range(3)]
+    assert c.post(url, json={"name": "extra"}).status_code == 409
+    with SessionLocal() as db:
+        db.scalar(select(ApiToken).order_by(ApiToken.created_at)).created_at -= timedelta(days=31)
+        db.commit()
+    client = TestClient(app)
+    response = client.post("/api/v1/meetings", json={"source": "live"},
+                           headers={"Authorization": "Bearer " + tokens[0]["token"]})
+    assert response.status_code == 401
+    assert c.post(url, json={"name": "new"}).status_code == 201
+    with SessionLocal() as db:
+        db.scalar(select(SessionRow)).created_at -= timedelta(minutes=6)
+        db.commit()
+    assert c.post(url, json={"name": "old session"}).status_code == 403
 
 
 def test_forgot_and_reset_password(user_a):
@@ -102,6 +140,10 @@ def test_forgot_and_reset_password(user_a):
     )
     assert resp.status_code == 200
     # Sesi lama dicabut.
+    replay = c.post("/api/v1/auth/reset-password", json={
+        "token": token, "password": "other-example-password",
+    })
+    assert replay.status_code == 400 and replay.json()["error"]["code"] == "invalid_token"
     assert c.get("/api/v1/me").status_code == 401
     fresh = TestClient(app)
     assert fresh.post(
@@ -163,3 +205,23 @@ def test_me_patch_and_consents(user_a):
     assert len(c.get("/api/v1/consents").json()["items"]) >= 1
     with SessionLocal() as db:
         assert db.execute(select(User)).scalar_one().default_mode == "private"
+
+
+def test_active_sessions_are_scoped_and_a_revoked_browser_is_signed_out(client, user_a, user_b):
+    first, account = user_a
+    other, _ = user_b
+    sessions = "/api/v1/auth/sessions"
+    assert client.get(sessions).status_code == 401
+    assert client.post("/api/v1/auth/login", json={
+        "email": account["email"], "password": "kata-sandi-kuat-123",
+    }).status_code == 200
+    first_sessions = first.get(sessions).json()["sessions"]
+    first_id = next(row["id"] for row in first_sessions if row["current"])
+    second_id = next(row["id"] for row in first_sessions if not row["current"])
+    assert {row["id"] for row in first_sessions} == {first_id, second_id}
+    assert set(first_sessions[0]) == {"id", "created_at", "expires_at", "current"}
+    assert other.delete(f"{sessions}/{second_id}").status_code == 404
+    assert first.delete(f"{sessions}/{first_id}").status_code == 409
+    assert first.delete(f"{sessions}/{second_id}").status_code == 204
+    assert client.get("/api/v1/me").status_code == 401
+    assert first.get("/api/v1/me").status_code == 200

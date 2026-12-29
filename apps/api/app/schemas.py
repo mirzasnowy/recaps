@@ -21,8 +21,8 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=256)
 
     @field_validator("email")
     @classmethod
@@ -69,7 +69,17 @@ class MePatchIn(BaseModel):
 
 
 class DeleteMeIn(BaseModel):
-    password: str | None = None
+    password: str | None = Field(default=None, max_length=256)
+    email: str | None = Field(default=None, max_length=320)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(max_length=256)
+    password: str = Field(min_length=10, max_length=256)
+
+
+class TaskPatchIn(BaseModel):
+    done: bool
 
 
 class ApiTokenCreateIn(BaseModel):
@@ -82,6 +92,8 @@ class MeetingCreateIn(BaseModel):
     language: Literal["auto", "id", "en", "mixed"] = "auto"
     use_kb: bool = True
     mode: Literal["cloud", "private"] = "cloud"
+    content_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    allow_duplicate: bool = False
 
 
 class MeetingPatchIn(BaseModel):
@@ -94,6 +106,8 @@ class UploadUrlIn(BaseModel):
     filename: str = Field(max_length=300)
     content_type: str = Field(max_length=200)
     size_bytes: int = Field(gt=0)
+    content_fingerprint: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    allow_duplicate: bool = False
 
 
 class SegmentPatchIn(BaseModel):
@@ -122,6 +136,7 @@ class FeedbackIn(BaseModel):
 class NoteIn(BaseModel):
     title: str = Field(default="Catatan", max_length=300)
     text: str = Field(min_length=1, max_length=500_000)
+    allow_duplicate: bool = False
 
 
 class WsTicketIn(BaseModel):

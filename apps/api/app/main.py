@@ -1,19 +1,24 @@
 """Aplikasi REST Recaps (uvicorn app.main:app)."""
 
 import time
+from typing import Literal
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.body_limits import RequestBodyLimitMiddleware
 from app.config import get_settings
 from app.db import SessionLocal
+from app.deps import client_ip
 from app.errors import ApiError
 from app.observability import (
+    client_errors,
     configure_logging,
     errors_total,
     get_logger,
@@ -22,7 +27,19 @@ from app.observability import (
     new_request_id,
     request_id_ctx,
 )
-from app.routers import ask, auth, billing, kb, meetings, settings, storage_local
+from app.routers import (
+    account_llm,
+    ask,
+    auth,
+    billing,
+    corrections,
+    kb,
+    meetings,
+    notes,
+    settings,
+    storage_local,
+)
+from app.services.state import hit_rate_limit, record_throttle
 
 configure_logging()
 init_sentry()
@@ -31,12 +48,14 @@ log = get_logger("recaps.api")
 app = FastAPI(title="Recaps API", version="0.1.0")
 
 _settings = get_settings()
+app.add_middleware(RequestBodyLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_settings.allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-Request-ID"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Request-ID",
+                   "X-Recaps-AI-Key", "X-Recaps-AI-Model"],
 )
 
 
@@ -97,12 +116,12 @@ async def unhandled_handler(_request: Request, exc: Exception):
 @app.middleware("http")
 async def observability_middleware(request: Request, call_next):
     settings = get_settings()
-    request_id = request.headers.get("x-request-id") or new_request_id()
+    request_id = new_request_id()
     token = request_id_ctx.set(request_id)
     started = time.perf_counter()
 
     # CSRF dasar: request pengubah data dengan cookie hanya JSON dari origin dikenal.
-    if request.method in ("POST", "PATCH", "DELETE"):
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         origin = request.headers.get("origin")
         if origin and origin not in settings.allowed_origins:
             request_id_ctx.reset(token)
@@ -112,8 +131,14 @@ async def observability_middleware(request: Request, call_next):
             )
         content_type = request.headers.get("content-type", "")
         exempt = request.url.path.startswith("/api/v1/storage/")
-        has_body = int(request.headers.get("content-length") or 0) > 0
-        if has_body and not exempt and "application/json" not in content_type:
+        has_body = bool(request.headers.get("transfer-encoding")) or request.headers.get(
+            "content-length", "0",
+        ).strip() not in ("", "0")
+        media_type = content_type.split(";")[0].strip().lower()
+        if (request.method == "PUT" and request.url.path.startswith("/api/v1/device/notes/")
+                and media_type == "multipart/form-data" and origin in settings.allowed_origins):
+            exempt = True
+        if has_body and not exempt and media_type != "application/json":
             request_id_ctx.reset(token)
             return JSONResponse(
                 status_code=415,
@@ -127,11 +152,17 @@ async def observability_middleware(request: Request, call_next):
     finally:
         latency_ms = int((time.perf_counter() - started) * 1000)
         route = request.scope.get("route")
-        route_path = getattr(route, "path", request.url.path)
+        route_path = getattr(route, "path", "unmatched")
     response.headers["X-Request-ID"] = request_id
+    if request.url.path.startswith("/api/v1/"):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
     http_request_duration.labels(
         route=route_path, method=request.method, status=str(response.status_code)
     ).observe(latency_ms / 1000.0)
+    if response.status_code == 429:
+        await run_in_threadpool(record_throttle, client_ip(request), route_path, request_id)
     log.info(
         "http_request",
         route=route_path,
@@ -144,12 +175,25 @@ async def observability_middleware(request: Request, call_next):
 
 
 app.include_router(auth.router)
+app.include_router(account_llm.router)
+app.include_router(corrections.router)
 app.include_router(settings.router)
 app.include_router(meetings.router)
 app.include_router(ask.router)
+app.include_router(notes.router)
 app.include_router(kb.router)
 app.include_router(billing.router)
 app.include_router(storage_local.router)
+
+
+@app.post("/api/v1/client-errors/{kind}", status_code=204)
+def client_failure(kind: Literal["render", "runtime", "promise"], request: Request):
+    if request.headers.get("origin") not in get_settings().allowed_origins:
+        return Response(status_code=403)
+    if not hit_rate_limit("rl:client-errors:" + client_ip(request), 30, 60):
+        return Response(status_code=429)
+    client_errors.labels(kind=kind).inc()
+    return Response(status_code=204)
 
 
 @app.get("/healthz")
@@ -167,18 +211,29 @@ def readyz():
         checks["database"] = True
     except Exception:
         checks["database"] = False
-    from app.services.state import get_redis
+    from app.services.state import redis_ready
 
     if settings.redis_url:
-        checks["redis"] = get_redis() is not None
+        checks["redis"] = redis_ready()
     else:
         checks["redis"] = True  # fallback in-memory, dicatat di bawah
     from app.services import storage
 
     checks["storage"] = storage.check_storage()
-    from app.services.embed import get_embedder
+    from app.services.embed import embedding_ready, get_embedder
     from app.services.llm import llm_model_name
 
+    if not settings.is_dev:
+        try:
+            checks["embedding"] = embedding_ready()
+        except Exception:
+            checks["embedding"] = False
+        ready = all(checks.values())
+        return JSONResponse(
+            status_code=200 if ready else 503,
+            content={"status": "ok" if ready else "degraded"},
+            headers={"Cache-Control": "no-store"},
+        )
     ready = all(checks.values())
     body = {
         "status": "ok" if ready else "degraded",
@@ -189,7 +244,8 @@ def readyz():
         "llm_model_qa": llm_model_name("qa"),
         "asr_engine": settings.asr_engine,
         "storage_mode": "local" if settings.use_local_storage else "s3",
-        "redis_mode": "redis" if get_redis() is not None else "in-memory-fallback",
+        "redis_mode": ("redis" if checks["redis"] else "unavailable")
+        if settings.redis_url else "in-memory-fallback",
     }
     return JSONResponse(status_code=200 if ready else 503, content=body)
 

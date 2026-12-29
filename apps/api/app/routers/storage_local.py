@@ -3,6 +3,7 @@
 Hanya aktif bila S3_ENDPOINT kosong/local; di mode S3 endpoint ini 404.
 """
 
+import anyio
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 
@@ -23,11 +24,16 @@ def _check_active(method: str, key: str, expires: int, sig: str) -> None:
 @router.put("/{key:path}")
 async def put_object(key: str, request: Request, expires: int = 0, sig: str = ""):
     _check_active("PUT", key, expires, sig)
-    data = await request.body()
-    if len(data) > get_settings().max_upload_bytes:
-        raise ApiError(413, "file_too_large", "File terlalu besar.")
-    storage.write_local_stream(key, data)
-    return {"ok": True, "bytes": len(data)}
+    size = 0
+    try:
+        with storage.stage_local_upload(key) as path:
+            async with await anyio.open_file(path, "wb") as output:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    await output.write(chunk)
+    except FileExistsError as exc:
+        raise ApiError(412, "upload_already_written", "File sudah diunggah.") from exc
+    return {"ok": True, "bytes": size}
 
 
 @router.get("/{key:path}")

@@ -1,0 +1,360 @@
+@import '@fontsource-variable/inter/wght.css';
+
+:root {
+  color-scheme: light dark;
+  --bg: #f7f6fa;
+  --sheet: #fff;
+  --raised: #efeef3;
+  --line: #d8d5df;
+  --muted: #605b69;
+  --ink: #19181c;
+  --accent: #633493;
+  --soft: #f1e6fc;
+  --press: #161519;
+  --on: #fff;
+  --danger: #aa292b;
+  --live: #ed725d;
+  font:
+    14px/1.5 'Inter Variable',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #19181d;
+    --sheet: #212027;
+    --raised: #2b2933;
+    --line: #4a4653;
+    --muted: #c4bfcd;
+    --ink: #faf8ff;
+    --accent: #d7b3fb;
+    --soft: #382c46;
+    --press: #fbfaff;
+    --on: #18161c;
+    --danger: #ffb8b4;
+    --live: #fa8877;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1,
+h2 {
+  letter-spacing: -0.04em;
+  line-height: 1.18;
+  font-weight: 610;
+}
+h1 {
+  font-size: clamp(25px, 4vw, 40px);
+}
+h2 {
+  font-size: 17px;
+}
+button,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+button {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--raised);
+  cursor: pointer;
+  font-weight: 590;
+  transition:
+    background 0.2s,
+    border-color 0.2s,
+    transform 0.24s;
+}
+button:not(:disabled):hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+button.primary {
+  color: var(--on);
+  background: var(--press);
+  border-color: var(--press);
+}
+button.danger {
+  color: var(--danger);
+  background: var(--sheet);
+}
+
+input:is([type='url'], [type='password']),
+textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  border-radius: 12px;
+  width: 100%;
+  min-height: 44px;
+}
+input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 2px 0 0;
+}
+::placeholder {
+  color: var(--muted);
+}
+textarea {
+  resize: vertical;
+  min-height: 77px;
+}
+label {
+  font-weight: 550;
+}
+.field {
+  display: grid;
+  gap: 6px;
+}
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.hint,
+.status {
+  color: var(--muted);
+  font-size: 13px;
+}
+.status[data-kind='error'] {
+  color: var(--danger);
+}
+.status,
+.evidence {
+  overflow-wrap: anywhere;
+}
+.hidden,
+[hidden] {
+  display: none !important;
+}
+
+.brand,
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.row {
+  flex-wrap: wrap;
+}
+.brand {
+  font-weight: 660;
+  font-size: 18px;
+  letter-spacing: -0.045em;
+}
+.brand img {
+  flex: none;
+}
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.top button {
+  background: var(--sheet);
+  min-height: 42px;
+}
+.surface,
+.card {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--sheet);
+}
+.stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.card {
+  padding: clamp(14px, 3.2vw, 24px);
+}
+.card h2 {
+  margin-bottom: 3px;
+}
+
+.panel-shell {
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.panel-shell .card {
+  padding: 14px;
+}
+.capture {
+  border-radius: 17px;
+  background: var(--soft);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.capture .row {
+  gap: 6px;
+}
+.rec-banner {
+  color: var(--danger);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.rec-banner time {
+  margin-left: auto;
+  font-weight: 630;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 30%, transparent);
+}
+.rec-banner[data-state='recording'] .dot {
+  animation: pulse 1.65s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--live) 10%, transparent);
+  }
+}
+
+#transcript {
+  min-height: 120px;
+  max-height: min(40vh, 420px);
+  overflow: auto;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.seg {
+  padding-block: 7px;
+  animation: arrive 0.32s ease-out both;
+}
+.seg + .seg {
+  border-top: 1px solid var(--line);
+}
+.seg[data-selected='true'] {
+  padding-inline: 7px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.ts {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-right: 9px;
+}
+#partial {
+  font-style: italic;
+}
+#answer {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.answer-card {
+  background: var(--raised);
+  padding: 12px;
+  border-radius: 4px 15px 15px;
+}
+.answer-card > strong {
+  display: block;
+  margin-bottom: 4px;
+}
+.evidence summary {
+  color: var(--accent);
+  cursor: pointer;
+  padding-block: 8px;
+}
+.evidence blockquote {
+  margin: 0 0 6px;
+  padding-inline: 11px;
+  border-left: 2px solid var(--accent);
+  color: var(--muted);
+}
+.evidence button {
+  margin-top: 7px;
+  color: var(--accent);
+  text-align: left;
+}
+.detected {
+  border-color: var(--accent);
+  animation: arrive 0.36s ease-out both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.settings {
+  width: min(100% - 28px, 720px);
+  margin: 26px auto 48px;
+}
+.settings .top {
+  margin-bottom: 20px;
+}
+.settings-intro {
+  padding: 18px 0 12px;
+}
+.settings-intro p {
+  margin-top: 8px;
+}
+.settings form {
+  gap: 16px;
+}
+.settings .actions {
+  padding: 8px 0;
+}
+@media (min-width: 690px) {
+  .panel-shell {
+    max-width: 1160px;
+    margin: auto;
+  }
+  .meeting-columns {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

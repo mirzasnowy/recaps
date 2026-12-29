@@ -1,0 +1,11 @@
+[Unit]
+Description=Release expired public Recaps registrations
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/recaps-876a7ef-private
+Environment=COMPOSE_PROJECT_NAME=recaps876private
+Environment=COMPOSE_FILE=docker-compose.yml:docker-compose.private.yml:qa.yml:stage52-web.yml
+ExecStart=/usr/bin/docker compose exec -T api python -m app.jobs.expire_registrations

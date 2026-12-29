@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Iterator
 
 from app.services.llm.base import LlmResult
-from app.services.prompts import REFUSAL
+from app.services.prompts import LIVE_QA_SYSTEM_PROMPT, REFUSAL
 
 MODEL_NAME = "extractive-fallback"
 
@@ -46,18 +46,87 @@ def _parse_blocks(context: str) -> list[tuple[str, str]]:
 _ACTION_HINTS = (
     "akan ", "harus ", "perlu ", "tolong ", "deadline", "tenggat",
     "paling lambat", "sebelum hari", "action item", "tindak lanjut",
-    "mengirim", "menyiapkan", "menyelesaikan", "follow up",
+    "mengirim", "menyiapkan", "menyelesaikan", "follow up", "will send ", "will prepare ",
 )
 _DUE_RE = re.compile(
     r"(tanggal\s+\d{1,2}(?:\s+\w+)?|hari\s+(?:senin|selasa|rabu|kamis|jumat|sabtu|minggu)"
     r"|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)",
     re.IGNORECASE,
 )
-_OWNER_RE = re.compile(r"^([A-Z][a-z]+)\s+(?:akan|harus|perlu)\b")
+_OWNER_RE = re.compile(r"^([A-Z][a-z]+)\s+(?:akan|harus|perlu|will)\b")
 
 
 def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_RE.findall(text) if len(s.strip()) > 15]
+
+
+# Conservative morphological equivalents for evidence matching in ID/EN.
+_FORMS = {
+    "pengirim": "kirim", "mengirim": "kirim", "dikirim": "kirim",
+    "pengiriman": "kirim", "mengirimkan": "kirim",
+    "keputusan": "putus", "memutuskan": "putus", "diputuskan": "putus",
+    "menyetujui": "setuju", "disetujui": "setuju", "persetujuan": "setuju",
+    "approved": "approve", "approval": "approve", "sent": "send",
+}
+
+
+def evidence_terms(text: str) -> set[str]:
+    return {_FORMS.get(word, word) for word in _keywords(text)}
+
+
+DECISION_ORDINALS = {
+    1: ("keputusan pertama", "keputusan ke-1", "first decision", "decision 1"),
+    2: ("keputusan kedua", "keputusan ke-2", "second decision", "decision 2"),
+    3: ("keputusan ketiga", "keputusan ke-3", "third decision", "decision 3"),
+}
+_DECISION_POSITIONS = {
+    position: re.compile(r"\b(?:" + "|".join(map(re.escape, phrases)) + r")\b", re.I)
+    for position, phrases in DECISION_ORDINALS.items()
+}
+_DECISION_LABEL = "|".join(
+    re.escape(phrase) for phrases in DECISION_ORDINALS.values() for phrase in phrases
+)
+_DECISION_BOUNDARY = re.compile(r"(?<=[.!?\n])\s+(?=(?:" + _DECISION_LABEL + r")\b)", re.I)
+_DECISION_SEPARATOR = re.compile(
+    r",? (?:dan|serta|and) (?=(?:"
+    + _DECISION_LABEL
+    + r")\b)", re.I,
+)
+
+
+def decision_positions(text: str) -> set[int]:
+    normalized = " ".join(text.split())
+    return {position for position, pattern in _DECISION_POSITIONS.items()
+            if pattern.search(normalized)}
+
+
+def split_decision_evidence(text: str) -> list[str]:
+    if len(decision_positions(text)) < 2:
+        return [text]
+    return _DECISION_BOUNDARY.split(text)
+
+
+def question_parts(question: str) -> list[str]:
+    # Collapse whitespace once so separator matching never rescans a long run.
+    normalized = " ".join(question.split())
+    # Keep coordinated objects ("login serta upload") in the same clause.
+    parts = re.split(
+        r"\?|,? (?:dan|serta|and) (?=(?:siapa|apa|kapan|bagaimana|mengapa|"
+        r"berapa|di mana|who|what|when|where|how|why)\b)",
+        normalized, flags=re.I,
+    )
+    parts = [
+        clause
+        for part in parts
+        for clause in (_DECISION_SEPARATOR.split(part) if len(decision_positions(part)) > 1
+                       else [part])
+    ]
+    return [
+        part.strip() for part in parts if part.strip() and not re.fullmatch(
+            r"(?:sertakan|tambahkan|include)\s+(?:sitasi|timestamp|citations?)"
+            r"(?:\s+(?:timestamp|citations?))?[.!]?", part.strip(), re.I,
+        )
+    ] or [question]
 
 
 def _keywords(text: str) -> set[str]:
@@ -86,6 +155,11 @@ def extract_action_items(text: str) -> list[dict]:
     seen: set[str] = set()
     for sentence in split_sentences(text):
         low = sentence.lower()
+        if re.search(
+            r"\b(?:menolak|dibatalkan|tidak jadi|tidak akan|tidak perlu|belum sepakat|"
+            r"cancelled|canceled|rejected|will not|do not|won't)\b", low
+        ):
+            continue
         if not any(hint in low for hint in _ACTION_HINTS):
             continue
         task = sentence.strip()
@@ -127,22 +201,23 @@ class ExtractiveLlmClient:
             }
             text = json.dumps(payload, ensure_ascii=False)
         elif "KONTEKS" in user:
-            text = self._answer(user)
+            text = self._answer(user, live=system == LIVE_QA_SYSTEM_PROMPT)
         else:
             text = summarize_text(user)
         return LlmResult(text=text, input_tokens=0, output_tokens=0, model=MODEL_NAME)
 
-    def _answer(self, user: str) -> str:
+    def _answer(self, user: str, *, live: bool = False) -> str:
         question = user.rsplit("PERTANYAAN:", 1)[-1].strip() if "PERTANYAAN:" in user else ""
         context = user.split("KONTEKS:", 1)[-1].split("PERTANYAAN:", 1)[0]
         blocks = _parse_blocks(context)
         if not blocks:
             return REFUSAL
-        q_words = _keywords(question)
+        parts = [evidence_terms(part) for part in question_parts(question)[:3]]
+        q_words = set().union(*parts)
         candidates: list[tuple[int, str, str]] = []
         for ref, block_text in blocks:
             for sentence in split_sentences(block_text) or [block_text]:
-                overlap = len(q_words & _keywords(sentence))
+                overlap = len(q_words & evidence_terms(sentence))
                 candidates.append((overlap, ref, sentence.strip()))
         candidates.sort(key=lambda x: x[0], reverse=True)
         is_suggestion = any(
@@ -152,18 +227,24 @@ class ExtractiveLlmClient:
         if not candidates or (candidates[0][0] == 0 and not is_suggestion):
             return REFUSAL
         picked: list[tuple[str, str]] = []
-        seen_refs: set[str] = set()
+        # Reserve a place for each clause before filling the remaining slots.
+        if len(parts) > 1:
+            for terms in parts:
+                _, ref, sentence = max(
+                    candidates, key=lambda row: len(terms & evidence_terms(row[2]))
+                )
+                if terms & evidence_terms(sentence) and (ref, sentence) not in picked:
+                    picked.append((ref, sentence))
         for overlap, ref, sentence in candidates:
-            if overlap == 0 and picked:
+            if len(picked) >= 3 or (overlap == 0 and picked):
                 break
             if sentence in [s for _r, s in picked]:
                 continue
             picked.append((ref, sentence))
-            seen_refs.add(ref)
-            if len(picked) >= 3:
-                break
         body = " ".join(f"{sentence} [{ref}]" for ref, sentence in picked)
         if is_suggestion:
+            if live:
+                return f"Cuplikan sumber terkait: {body}"
             return f"Saran balasan berdasarkan konteks: {body}"
         return body
 

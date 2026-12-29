@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
@@ -16,6 +16,12 @@ function manifestApiHostPlugin(apiBase: string | undefined): Plugin {
     name: 'recaps-manifest-api-host',
     apply: 'build',
     closeBundle() {
+      const licenses = resolve(__dirname, 'dist/licenses');
+      mkdirSync(licenses, { recursive: true });
+      copyFileSync(
+        resolve(__dirname, 'node_modules/@fontsource-variable/inter/LICENSE'),
+        resolve(licenses, 'Inter-OFL.txt'),
+      );
       if (!apiBase) return;
       let origin: string;
       try {

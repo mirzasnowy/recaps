@@ -1,5 +1,5 @@
 {
-  "name": "Recaps — Asisten rapat real-time",
+  "name": "Recaps: Asisten rapat real-time",
   "short_name": "Recaps",
   "id": "/app",
   "description": "Rekam rapat, dapatkan transkrip dan ringkasan, lalu tanya apa saja. Jawabannya menyesuaikan konteksmu.",
@@ -13,8 +13,8 @@
     "minimal-ui"
   ],
   "orientation": "portrait-primary",
-  "theme_color": "#0f766e",
-  "background_color": "#ffffff",
+  "theme_color": "#191919",
+  "background_color": "#191919",
   "categories": [
     "productivity",
     "utilities",
@@ -61,9 +61,9 @@
       ]
     },
     {
-      "name": "Upload rekaman",
-      "short_name": "Upload",
-      "description": "Upload audio atau video untuk ditranskrip dan diringkas",
+      "name": "Unggah rekaman",
+      "short_name": "Unggah",
+      "description": "Unggah audio atau video untuk ditranskrip dan diringkas",
       "url": "/app/new",
       "icons": [
         {
@@ -76,7 +76,7 @@
     {
       "name": "Mode Privat",
       "short_name": "Privat",
-      "description": "Rekam dan transkrip lokal, data tetap di perangkat",
+      "description": "Simpan dan kelola catatan di browser ini",
       "url": "/app/private",
       "icons": [
         {

@@ -2,7 +2,6 @@
  * ambil stream ID tab (brief 11.1, 11.3, 11.4).
  * Jangan simpan state penting di variabel: Chrome bisa mematikan
  * service worker setelah ~30 detik tanpa aktivitas. */
-import { createLiveMeeting, requestWsTicket, wsUrlWithTicket } from './api';
 import {
   getRecordingState,
   setRecordingState,
@@ -40,11 +39,8 @@ async function startCapture(msg: Extract<ExtMessage, { type: 'START_CAPTURE' }>)
     tabId: msg.tabId,
     meetingId: msg.meetingId,
     startedAt: Date.now(),
-    autoStarted: msg.autoStarted ?? false,
-    domain: msg.domain ?? null,
+    paused: false,
   });
-  await chrome.action.setBadgeText({ tabId: msg.tabId, text: 'REC' });
-  await chrome.action.setBadgeBackgroundColor({ tabId: msg.tabId, color: '#c0392b' });
   const begin: ExtMessage = {
     target: 'offscreen',
     type: 'BEGIN',
@@ -54,17 +50,32 @@ async function startCapture(msg: Extract<ExtMessage, { type: 'START_CAPTURE' }>)
     wsUrl: msg.wsUrl,
     includeMic: msg.includeMic,
   };
-  await chrome.runtime.sendMessage(begin);
+  try {
+    await chrome.action.setBadgeText({ tabId: msg.tabId, text: 'REC' });
+    await chrome.action.setBadgeBackgroundColor({ tabId: msg.tabId, color: '#c0392b' });
+    const result = await chrome.runtime.sendMessage(begin);
+    if (!result?.ok) throw new Error(result?.error ?? 'Gagal mengakses audio tab.');
+  } catch (error) {
+    await clearCapture(msg.meetingId);
+    throw error;
+  }
 }
 
 async function stopCapture(): Promise<void> {
   const current = await getRecordingState();
+  if (!current.recording || !current.meetingId) return;
   const end: ExtMessage = { target: 'offscreen', type: 'END' };
   try {
     await chrome.runtime.sendMessage(end);
   } catch {
     /* dokumen offscreen mungkin sudah tidak ada */
   }
+  await clearCapture(current.meetingId);
+}
+
+async function clearCapture(meetingId: string): Promise<void> {
+  const current = await getRecordingState();
+  if (!current.recording || current.meetingId !== meetingId) return;
   if (current.tabId !== null) {
     await chrome.action.setBadgeText({ tabId: current.tabId, text: '' }).catch(() => undefined);
   }
@@ -73,16 +84,32 @@ async function stopCapture(): Promise<void> {
     tabId: null,
     meetingId: current.meetingId,
     startedAt: null,
-    autoStarted: false,
-    domain: null,
+    paused: false,
   });
 }
 
-chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) => {
+let starting = false;
+chrome.runtime.onMessage.addListener((msg: ExtMessage, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  if (msg.type === 'CAPTURE_ENDED' && sender.url === chrome.runtime.getURL('offscreen.html')) {
+    clearCapture(msg.meetingId)
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (sender.url !== chrome.runtime.getURL('sidepanel.html')) return false;
   if (msg.type === 'START_CAPTURE') {
+    if (starting) {
+      sendResponse({ ok: false, error: 'Rekaman sedang disiapkan.' });
+      return false;
+    }
+    starting = true;
     startCapture(msg)
       .then(() => sendResponse({ ok: true }))
-      .catch((e: unknown) => sendResponse({ ok: false, error: String(e) }));
+      .catch((e: unknown) => sendResponse({ ok: false, error: String(e) }))
+      .finally(() => {
+        starting = false;
+      });
     return true; // respons asinkron
   }
   if (msg.type === 'STOP_CAPTURE') {
@@ -96,44 +123,21 @@ chrome.runtime.onMessage.addListener((msg: ExtMessage, _sender, sendResponse) =>
       target: 'offscreen',
       type: msg.type === 'PAUSE_CAPTURE' ? 'PAUSE' : 'RESUME',
     };
-    chrome.runtime.sendMessage(forward).catch(() => undefined);
-    sendResponse({ ok: true });
-    return false;
+    void (async () => {
+      const current = await getRecordingState();
+      if (!current.recording) throw new Error('Rekaman sudah berhenti.');
+      await chrome.runtime.sendMessage(forward);
+      const next = await getRecordingState();
+      if (next.recording && current.meetingId === next.meetingId)
+        await setRecordingState({ ...next, paused: msg.type === 'PAUSE_CAPTURE' });
+      sendResponse({ ok: true });
+    })().catch(() => sendResponse({ ok: false }));
+    return true;
   }
   return false;
 });
 
-/** Auto-start HANYA bila pengguna mengaktifkannya per domain di Opsi.
- * Banner rekaman di side panel tidak bisa disembunyikan (brief 11.4). */
-async function maybeAutoStart(tabId: number, domain: string): Promise<void> {
-  const settings = await loadSettings();
-  if (!settings.autoStartDomains.includes(domain)) return;
-  if (!settings.token) return;
-  const current = await getRecordingState();
-  if (current.recording) return;
-  try {
-    const meeting = await createLiveMeeting(`Rapat ${domain}`);
-    const ticket = await requestWsTicket(meeting.id);
-    await startCapture({
-      type: 'START_CAPTURE',
-      tabId,
-      meetingId: meeting.id,
-      ticket: ticket.ticket,
-      wsUrl: wsUrlWithTicket(ticket),
-      includeMic: settings.includeMic,
-      autoStarted: true,
-      domain,
-    });
-  } catch (e) {
-    // tabCapture bisa menolak tanpa gestur pengguna; jangan paksa.
-    // Badge REC? tetap tampil dan side panel menawarkan rekam manual.
-    console.warn('Auto-start gagal, tawarkan rekam manual:', e);
-  }
-}
-
-/** Deteksi rapat: badge REC? + simpan tabId di storage.session.
- * Side panel menampilkan toast persetujuan; extension tidak pernah
- * mulai merekam tanpa tindakan pengguna / opsi auto-start per domain. */
+/** Meeting detection can prompt. Only the panel can start recording. */
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   const url = changeInfo.url ?? tab.url;
   const domain = meetingDomainForUrl(url);
@@ -147,7 +151,6 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     await chrome.action.setBadgeBackgroundColor({ tabId, color: '#7f8c8d' });
     const detected: DetectedMeeting = { tabId, domain, url, detectedAt: Date.now() };
     await chrome.storage.session.set({ detected });
-    await maybeAutoStart(tabId, domain);
   })();
 });
 

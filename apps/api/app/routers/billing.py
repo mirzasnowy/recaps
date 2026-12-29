@@ -9,17 +9,20 @@ import hashlib
 import hmac
 import json
 import time
+import uuid
 
 import httpx
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.deps import get_current_user
 from app.errors import ApiError
-from app.models import StripeEvent, User
+from app.models import StripeEvent, StripeSubscription, User
 from app.observability import get_logger
 from app.schemas import CheckoutIn
 
@@ -34,9 +37,11 @@ def create_checkout(
     db: Session = Depends(get_db),
 ):
     settings = get_settings()
-    if not settings.stripe_secret_key or not settings.stripe_price_plus:
+    if user.plan == "plus":
+        raise ApiError(409, "already_plus", "Paket Plus sudah aktif.")
+    if not settings.billing_ready:
         raise ApiError(
-            503, "billing_not_configured", "Billing sandbox belum dikonfigurasi."
+            503, "billing_not_configured", "Pembayaran belum tersedia."
         )
     origin = settings.allowed_origins[0] if settings.allowed_origins else ""
     form = {
@@ -47,6 +52,7 @@ def create_checkout(
         "cancel_url": f"{origin}/app/usage?checkout=cancelled",
         "client_reference_id": str(user.id),
         "metadata[user_id]": str(user.id),
+        "metadata[price_id]": settings.stripe_price_plus,
         "subscription_data[metadata][user_id]": str(user.id),
     }
     if user.stripe_customer_id:
@@ -89,7 +95,7 @@ def verify_stripe_signature(payload: bytes, header: str, secret: str) -> bool:
 @router.post("/webhook")
 async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     settings = get_settings()
-    if not settings.stripe_webhook_secret:
+    if not settings.stripe_webhook_secret or (not settings.is_dev and not settings.billing_ready):
         raise ApiError(
             503, "billing_not_configured", "Webhook billing belum dikonfigurasi."
         )
@@ -102,42 +108,88 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     except json.JSONDecodeError as exc:
         raise ApiError(400, "invalid_payload", "Payload webhook tidak valid.") from exc
 
-    event_id = str(event.get("id", ""))
-    event_type = str(event.get("type", ""))
-    if not event_id:
-        raise ApiError(400, "invalid_payload", "Event tanpa id.")
-    existing = db.get(StripeEvent, event_id)
-    if existing is not None:
+    if not isinstance(event, dict) or not isinstance(event.get("id"), str) or not event["id"]:
+        raise ApiError(400, "invalid_payload", "Event tidak valid.")
+    if event.get("livemode") is not settings.billing_live:
+        raise ApiError(400, "wrong_mode", "Mode pembayaran tidak cocok.")
+    event_type = event.get("type")
+    if not isinstance(event_type, str):
+        raise ApiError(400, "invalid_payload", "Jenis event tidak valid.")
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    claimed = db.scalar(insert(StripeEvent).values(
+        id=event["id"], type=event_type,
+    ).on_conflict_do_nothing(index_elements=["id"]).returning(StripeEvent.id))
+    if claimed is None:
         return {"ok": True, "duplicate": True}
-    db.add(StripeEvent(id=event_id, type=event_type))
 
-    obj = (event.get("data") or {}).get("object") or {}
-    metadata = obj.get("metadata") or {}
-    user_id = metadata.get("user_id") or obj.get("client_reference_id")
-    customer_id = obj.get("customer")
-    user = None
-    if user_id:
-        try:
-            import uuid
-
-            user = db.get(User, uuid.UUID(str(user_id)))
-        except ValueError:
-            user = None
-    if user is None and customer_id:
-        user = db.execute(
-            select(User).where(User.stripe_customer_id == str(customer_id))
-        ).scalar_one_or_none()
-
-    if user is not None:
-        if customer_id:
-            user.stripe_customer_id = str(customer_id)
-        if event_type == "checkout.session.completed":
-            user.plan = "plus"
-        elif event_type in (
-            "customer.subscription.deleted",
-            "customer.subscription.canceled",
-        ):
-            user.plan = "free"
+    checkout = event_type in (
+        "checkout.session.completed", "checkout.session.async_payment_succeeded",
+    )
+    cancelled = event_type in ("customer.subscription.deleted", "customer.subscription.canceled")
+    if checkout or cancelled:
+        data = event.get("data")
+        obj = data.get("object") if isinstance(data, dict) else None
+        if not isinstance(obj, dict):
+            raise ApiError(400, "invalid_payload", "Objek pembayaran tidak valid.")
+        if cancelled or obj.get("payment_status") == "paid":
+            _update_subscription(db, obj, cancelled)
     db.commit()
     log.info("stripe_webhook_processed", event_type=event_type)
     return {"ok": True, "duplicate": False}
+
+
+def _update_subscription(db: Session, obj: dict, cancelled: bool) -> None:
+    mismatch = ApiError(400, "billing_mismatch", "Data langganan tidak cocok.")
+    customer = obj.get("customer")
+    sub_id = obj.get("id" if cancelled else "subscription")
+    if not isinstance(customer, str) or not customer.startswith("cus_"):
+        raise mismatch
+    if not isinstance(sub_id, str) or not sub_id.startswith("sub_"):
+        raise mismatch
+
+    # Serialize concurrent events for a previously unseen subscription. A delete
+    # arriving before checkout is a tombstone and must never reactivate Plus.
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    db.execute(insert(StripeSubscription).values(
+        id=sub_id, customer_id=customer, cancelled=cancelled,
+    ).on_conflict_do_nothing(index_elements=["id"]))
+    sub = db.get(StripeSubscription, sub_id, with_for_update=True)
+    if sub.customer_id != customer:
+        raise mismatch
+    if cancelled:
+        sub.cancelled = True
+        if sub.user_id is None:
+            return
+        user = db.get(User, sub.user_id, with_for_update=True)
+        if user.stripe_customer_id != customer:
+            raise mismatch
+        db.flush()
+        active = db.scalar(select(StripeSubscription.id).where(
+            StripeSubscription.user_id == user.id, StripeSubscription.cancelled.is_(False),
+        ).limit(1))
+        if not active:
+            user.plan = "free"
+        return
+
+    metadata = obj.get("metadata")
+    price = get_settings().stripe_price_plus
+    if (not isinstance(metadata, dict) or obj.get("mode") != "subscription"
+            or not price or metadata.get("price_id") != price
+            or metadata.get("user_id") != obj.get("client_reference_id")):
+        raise mismatch
+    try:
+        uid = uuid.UUID(str(metadata.get("user_id")))
+    except ValueError as exc:
+        raise mismatch from exc
+    user = db.get(User, uid, with_for_update=True)
+    if (user is None or sub.user_id not in (None, uid)
+            or user.stripe_customer_id not in (None, customer)):
+        raise mismatch
+    if sub.cancelled:
+        return
+    owner = db.scalar(select(User.id).where(User.stripe_customer_id == customer))
+    if owner is not None and owner != uid:
+        raise mismatch
+    sub.user_id = uid
+    user.stripe_customer_id = customer
+    user.plan = "plus"

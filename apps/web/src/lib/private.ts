@@ -9,14 +9,27 @@ export interface PrivateSegment {
   start_ms: number;
   end_ms: number;
   text: string;
+  language?: 'id' | 'en' | null;
 }
+
+export type LocalTranscription = {
+  id: string;
+  language: string;
+  model?: 'tiny' | 'base';
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  message?: string;
+  processedSamples?: number;
+};
 
 export interface PrivateSession {
   id: string;
   title: string;
   created_at: string;
+  summary?: string;
+  sync?: { owner: string; revision: number; id: string };
   audio?: Blob | null;
   audio_type?: string;
+  localTranscription?: LocalTranscription;
   segments: PrivateSegment[];
 }
 
@@ -42,14 +55,57 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
       new Promise<T>((resolve, reject) => {
         const t = db.transaction(STORE, mode);
         const req = fn(t.objectStore(STORE));
-        req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
-        t.oncomplete = () => db.close();
+        t.oncomplete = () => { resolve(req.result as T); db.close(); };
+    t.onabort = () => { reject(t.error); db.close(); };
       }),
   );
 }
 
 export const privateStore = {
+  updateTranscription: async (
+    id: string, transcription: LocalTranscription, update: (session: PrivateSession) => PrivateSegment[],
+    starting = false, previousId?: string,
+  ): Promise<PrivateSession | undefined> => {
+    const db = await openDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        let saved: PrivateSession | undefined;
+        const transaction = db.transaction(STORE, 'readwrite');
+        const store = transaction.objectStore(STORE);
+        const request = store.get(id);
+        request.onsuccess = () => {
+          const session: PrivateSession | undefined = request.result;
+          if (!session || (starting && session.localTranscription?.id !== previousId) || (!starting && (
+            session.localTranscription?.id !== transcription.id ||
+            session.localTranscription.state !== 'running'
+          ))) return;
+          const segments = update(session);
+          saved = { ...session, segments, localTranscription: transcription,
+            summary: segments === session.segments ? session.summary : undefined };
+          store.put(saved);
+        };
+        transaction.oncomplete = () => resolve(saved);
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+  },
+  // Update only transfer metadata. Another tab may have edited or removed the note.
+  setSync: async (id: string, sync: PrivateSession['sync']) => {
+    const db = await openDb();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE, 'readwrite');
+        const store = transaction.objectStore(STORE);
+        const request = store.get(id);
+        request.onsuccess = () => {
+          if (request.result) store.put({ ...request.result, sync });
+        };
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally { db.close(); }
+  },
   list: () =>
     tx<PrivateSession[]>('readonly', (s) => s.getAll() as IDBRequest<PrivateSession[]>).then((rows) =>
       rows.sort((a, b) => b.created_at.localeCompare(a.created_at)),
@@ -114,13 +170,53 @@ export function summarizeLocal(segments: PrivateSegment[]): LocalSummary {
   };
 }
 
+const DECISION_ORDINAL = /\b(?:keputus(?:an)?\s+(?:yang\s+)?(?:pertama|kedua|ketiga|ke-?[1-3])|(?:first|second|third)\s+decision|decision\s+[1-3])\b/gi;
+
+function decisionNumber(label: string): number {
+  if (/\b(?:pertama|first|1)\b|ke-?1$/i.test(label)) return 1;
+  if (/\b(?:kedua|second|2)\b|ke-?2$/i.test(label)) return 2;
+  return 3;
+}
+
 export interface LocalAnswer {
+  missingDecisions?: number[];
   found: boolean;
   hits: { text: string; start_ms: number; end_ms: number; score: number }[];
 }
 
 /** Q&A ekstraktif lokal: peringkat segmen berdasarkan tumpang tindih kata kunci. */
 export function answerLocal(question: string, segments: PrivateSegment[]): LocalAnswer {
+  const labels = [...new Set(Array.from(question.matchAll(DECISION_ORDINAL), (m) => decisionNumber(m[0])))];
+  if (labels.length >= 2) {
+    const evidence = new Map<number, LocalAnswer['hits'][number]>();
+    for (const [segmentIndex, seg] of segments.entries()) {
+      const markers = Array.from(seg.text.matchAll(DECISION_ORDINAL));
+      markers.forEach((marker, i) => {
+        const number = decisionNumber(marker[0]);
+        if (!labels.includes(number) || evidence.has(number) || marker.index == null) return;
+        const end = markers[i + 1]?.index ?? seg.text.length;
+        let body = seg.text.slice(marker.index + marker[0].length, end)
+          .replace(/(?:[\s,;]+)(?:dan|serta|and)\s*$/i, '').trimEnd();
+        let endMs = seg.end_ms;
+        // A pause can put the rest of the same sentence in the next ASR row.
+        if (i === markers.length - 1 && /[,;:]$/.test(body)) {
+          const next = segments[segmentIndex + 1];
+          if (next && next.start_ms - endMs <= 1000 && /^\p{Ll}/u.test(next.text.trim()) &&
+            !Array.from(next.text.matchAll(DECISION_ORDINAL)).length) {
+            body += ' ' + next.text.trim();
+            endMs = next.end_ms;
+          }
+        }
+        if (body.includes('?') || tokenize(body).length < 2) return;
+        evidence.set(number, {
+          text: (marker[0] + body).trim(), start_ms: seg.start_ms, end_ms: endMs, score: 1,
+        });
+      });
+    }
+    const hits = labels.flatMap((label) => evidence.get(label) ?? []);
+    return { found: hits.length > 0, hits, missingDecisions: labels.filter((label) => !evidence.has(label)) };
+  }
+
   const qWords = new Set(tokenize(question));
   if (!qWords.size || !segments.length) return { found: false, hits: [] };
   const hits = segments

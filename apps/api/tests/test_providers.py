@@ -119,10 +119,11 @@ def test_stripe_checkout_with_key(user_a, monkeypatch):
     assert c.get("/api/v1/me").json()["user"]["plan"] == "free"
 
 
-def test_delete_me_without_body(user_a):
+def test_delete_me_requires_confirmation(user_a):
     c, _user = user_a
-    assert c.delete("/api/v1/me").status_code == 200
-    assert c.get("/api/v1/me").status_code == 401
+    assert c.delete("/api/v1/me").status_code == 422
+    assert c.request("DELETE", "/api/v1/me", json={"password": "wrong"}).status_code == 403
+    assert c.get("/api/v1/me").status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/healthz", "/readyz"])

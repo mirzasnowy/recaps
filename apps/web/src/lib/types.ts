@@ -1,4 +1,5 @@
 export interface User {
+  has_password?: boolean;
   id: string;
   email: string;
   plan: 'free' | 'plus' | string;
@@ -11,7 +12,13 @@ export interface User {
 }
 
 export type MeetingStatus =
-  | 'created' | 'uploading' | 'queued' | 'processing' | 'done' | 'failed' | string;
+  | 'created'
+  | 'uploading'
+  | 'queued'
+  | 'processing'
+  | 'done'
+  | 'failed'
+  | string;
 
 export interface Meeting {
   id: string;
@@ -34,6 +41,7 @@ export interface Segment {
   start_ms: number;
   end_ms: number;
   speaker: string | null;
+  language?: 'id' | 'en' | null;
   text: string;
   edited?: boolean;
 }
@@ -47,11 +55,13 @@ export interface ActionItem {
 }
 
 export interface Summary {
+  model?: string;
   summary_md: string;
   action_items: ActionItem[];
 }
 
 export interface Citation {
+  quote?: string;
   ref: string;
   type: 'transcript' | 'document' | 'live' | string;
   start_ms?: number | null;
@@ -72,11 +82,15 @@ export interface KbDocument {
 }
 
 export interface Usage {
+  introductory?: boolean;
+  verification_required?: boolean;
   plan: string;
   minutes_used: number;
   minutes_limit: number;
   asks_today: number;
   asks_limit: number;
+  input_tokens_used?: number;
+  output_tokens_used?: number;
   docs_count: number;
   docs_limit: number;
   kb_bytes: number;
@@ -87,6 +101,8 @@ export interface ApiToken {
   id: string;
   name: string;
   created_at?: string;
+  revoked_at?: string | null;
   last_used_at?: string | null;
+  expires_at?: string;
   token?: string;
 }

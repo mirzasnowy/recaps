@@ -1,0 +1,16 @@
+# Add this override only once the operator SMTP relay and inbox are approved.
+services:
+  grafana:
+    environment:
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${RECAPS_GRAFANA_SMTP_HOST:?Set the private SMTP relay host and port}
+      GF_SMTP_USER: ${RECAPS_GRAFANA_SMTP_USER:?Set the SMTP login}
+      GF_SMTP_PASSWORD__FILE: /run/secrets/smtp_password
+      GF_SMTP_FROM_ADDRESS: ${RECAPS_GRAFANA_SMTP_FROM:?Set the SMTP sender}
+      GF_SMTP_STARTTLS_POLICY: MandatoryStartTLS
+      RECAPS_GRAFANA_EMAIL: ${RECAPS_GRAFANA_EMAIL:?Set the operator address}
+    secrets: [smtp_password]
+
+secrets:
+  smtp_password:
+    file: ${RECAPS_GRAFANA_SMTP_PASSWORD_FILE:?Set the SMTP password file}

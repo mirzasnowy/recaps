@@ -1,6 +1,6 @@
 /** Klien API Recaps untuk extension. Auth: Authorization: Bearer <token>
  * (token extension dari halaman Pengaturan web, brief 8.8/11.5). */
-import { loadSettings } from './settings';
+import { loadSettings, validateApiBase } from './settings';
 
 export interface MeetingCreated {
   id: string;
@@ -20,6 +20,7 @@ export interface Citation {
   document_id?: string;
   filename?: string;
   page?: number | null;
+  quote?: string;
 }
 
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -29,8 +30,10 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
       'Token belum diisi. Buka Opsi extension, tempel token dari Pengaturan web Recaps.',
     );
   }
-  const res = await fetch(`${apiBase.replace(/\/$/, '')}${path}`, {
+  const res = await fetch(`${validateApiBase(apiBase)}${path}`, {
     ...init,
+    cache: 'no-store',
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
@@ -59,19 +62,40 @@ export async function createLiveMeeting(title: string): Promise<MeetingCreated> 
   return (await res.json()) as MeetingCreated;
 }
 
+export async function recordConsent(meetingId: string): Promise<void> {
+  await apiFetch('/api/v1/consents', {
+    method: 'POST',
+    body: JSON.stringify({ meeting_id: meetingId, kind: 'recording_notice', version: '1' }),
+  });
+}
+
 export async function requestWsTicket(meetingId: string): Promise<WsTicket> {
   const res = await apiFetch('/api/v1/live/ws-ticket', {
     method: 'POST',
     body: JSON.stringify({ meeting_id: meetingId }),
   });
-  return (await res.json()) as WsTicket;
+  const ticket = (await res.json()) as WsTicket;
+  const { apiBase } = await loadSettings();
+  const base = new URL(validateApiBase(apiBase));
+  const url = new URL(ticket.ws_url, base);
+  if (url.protocol === 'https:') url.protocol = 'wss:';
+  if (url.protocol === 'http:') url.protocol = 'ws:';
+  if (
+    url.username ||
+    url.password ||
+    url.hash ||
+    (url.protocol !== 'wss:' &&
+      !(url.protocol === 'ws:' && url.host === base.host && base.protocol === 'http:'))
+  )
+    throw new Error('Alamat server audio tidak valid atau tidak aman.');
+  return { ...ticket, ws_url: url.href };
 }
 
 /** URL WebSocket final: tambahkan tiket bila ws_url belum memuatnya. */
 export function wsUrlWithTicket(ticket: WsTicket): string {
-  if (ticket.ws_url.includes('ticket=')) return ticket.ws_url;
-  const sep = ticket.ws_url.includes('?') ? '&' : '?';
-  return `${ticket.ws_url}${sep}ticket=${encodeURIComponent(ticket.ticket)}`;
+  const url = new URL(ticket.ws_url);
+  url.searchParams.set('ticket', ticket.ticket);
+  return url.href;
 }
 
 export interface AskHandlers {
@@ -88,11 +112,12 @@ export async function askMeeting(
   question: string,
   handlers: AskHandlers,
   signal?: AbortSignal,
+  mode: 'live' | 'post' = 'live',
 ): Promise<void> {
   const res = await apiFetch(`/api/v1/meetings/${meetingId}/ask`, {
     method: 'POST',
     signal,
-    body: JSON.stringify({ question, use_kb: true, mode: 'live' }),
+    body: JSON.stringify({ question, use_kb: true, mode }),
   });
   if (!res.body) throw new Error('Respons kosong dari server.');
   const reader = res.body.getReader();
@@ -115,8 +140,7 @@ export async function askMeeting(
       if (!data) continue;
       const parsed = JSON.parse(data) as Record<string, unknown>;
       if (event === 'token') handlers.onToken(String(parsed.t ?? ''));
-      else if (event === 'citations')
-        handlers.onCitations((parsed.items as Citation[]) ?? []);
+      else if (event === 'citations') handlers.onCitations((parsed.items as Citation[]) ?? []);
       else if (event === 'done')
         handlers.onDone(typeof parsed.qa_id === 'number' ? parsed.qa_id : null);
       else if (event === 'error')

@@ -1,0 +1,23 @@
+[Unit]
+Description=Deliver bounded Recaps alarm transitions to OCI Notifications
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=recaps-probe
+StateDirectory=recaps-probe
+StateDirectoryMode=0700
+LoadCredential=signer:/etc/recaps-alarms/signer
+LoadCredential=config:/etc/recaps-alarms/config
+ExecStart=/usr/bin/python3 -I -B /opt/recaps-monitor/ons_alerts.py
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+LimitCORE=0
+MemoryMax=64M
+TimeoutStartSec=25

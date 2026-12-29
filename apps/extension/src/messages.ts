@@ -7,9 +7,7 @@ export interface RecordingState {
   tabId: number | null;
   meetingId: string | null;
   startedAt: number | null;
-  /** true bila dimulai otomatis per-domain: banner tak bisa disembunyikan. */
-  autoStarted: boolean;
-  domain: string | null;
+  paused?: boolean;
 }
 
 export interface DetectedMeeting {
@@ -35,12 +33,11 @@ export type ExtMessage =
       ticket: string;
       wsUrl: string;
       includeMic: boolean;
-      autoStarted?: boolean;
-      domain?: string | null;
     }
   | { type: 'STOP_CAPTURE' }
   | { type: 'PAUSE_CAPTURE' }
   | { type: 'RESUME_CAPTURE' }
+  | { type: 'CAPTURE_ENDED'; meetingId: string }
   | {
       target: 'offscreen';
       type: 'BEGIN';
@@ -64,8 +61,7 @@ export async function getRecordingState(): Promise<RecordingState> {
       tabId: null,
       meetingId: null,
       startedAt: null,
-      autoStarted: false,
-      domain: null,
+      paused: false,
     }
   );
 }
