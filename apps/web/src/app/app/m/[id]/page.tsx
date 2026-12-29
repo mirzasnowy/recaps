@@ -13,7 +13,7 @@ import { SegmentLanguage, MeetingSurface, Utterance } from '@/components/Meeting
 import CorrectionReview from '@/components/CorrectionReview';
 import AskBox from '@/components/AskBox';
 import { useDeviceAI } from '@/components/DeviceAI';
-import { accountAiRequest, useAiSettings, useBrowserAi } from '@/lib/account-ai';
+import { accountAiRequest, useTextConnection } from '@/lib/account-ai';
 import { FileText, AudioLines, MessageCircle, ListChecks } from 'lucide-react';
 import {
   Alert,
@@ -44,8 +44,7 @@ function MeetingDetailInner() {
   const searchParams = useSearchParams();
   const qc = useQueryClient();
   const { account } = useDeviceAI();
-  const ai = useAiSettings(account);
-  const browserAI = useBrowserAi(account);
+  const { cloud: ai, selection: connection } = useTextConnection(account);
   const initialTab = (
     TABS.some((t) => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'ringkasan'
   ) as TabId;
@@ -95,7 +94,6 @@ function MeetingDetailInner() {
     onSuccess: (data) => { qc.setQueryData(['summary', id], data); },
   });
   const attempted = React.useRef<string | null>(null);
-  const connection = ai.data?.connection || browserAI.data;
   const missingSummary = summary.error instanceof ApiError && summary.error.status === 404;
   const extractiveSummary = summary.data?.model === 'extractive-fallback';
   React.useEffect(() => {

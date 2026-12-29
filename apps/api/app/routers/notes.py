@@ -12,7 +12,7 @@ from app.db import get_db
 from app.deps import get_current_user, iso
 from app.errors import ApiError, not_found
 from app.models import CloudNote, User, utcnow
-from app.routers.account_llm import request_connection
+from app.routers.account_llm import browser_model, request_connection
 from app.routers.ask import _check_ask_quota
 from app.services import quota, storage
 from app.services.llm import get_llm_client, llm_model_name
@@ -180,6 +180,9 @@ def assist(payload: TextRequest, request: Request, user: User = Depends(get_curr
     """Process a device excerpt without adding a transcript to account history."""
     model = llm_model_name("qa" if payload.question else "summary")
     provider = request_connection(db, user, request)
+    selected = browser_model(request)
+    if selected and (not provider or selected != (provider.row.provider, provider.row.model)):
+        raise ApiError(409, "ai_key_missing", "Koneksi berubah. Periksa kunci di Atur AI.")
     if model == "extractive-fallback" and not provider:
         raise ApiError(503, "ai_offline", "AI Recaps belum aktif. Pilih lokal atau kunci sendiri.")
     if sum(len(item.text) for item in payload.excerpts) > 60000:

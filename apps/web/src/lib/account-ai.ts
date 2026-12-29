@@ -83,29 +83,44 @@ export async function getBrowserKey(user?: string | null): Promise<string | unde
   if (record) return decryptBrowserKey(user, record);
 }
 
+type ModelIdentity = Pick<Connection, 'provider' | 'model' | 'last_four'>;
+export const missingBrowserKey = 'Kunci tidak tersedia di browser ini. Masukkan lagi di Atur AI.';
+
+// Only return key material to the immediate caller. Query caches hold metadata only.
+async function openBrowserConnection(user: string, current?: Connection | null) {
+  const record = await getEncryptedKey(user);
+  const selected = current ?? record?.connection;
+  if (!record || !selected) return;
+  if (record.connection && record.connection.provider !== selected.provider) return;
+  const key = await decryptBrowserKey(user, record);
+  if (!key || key.slice(-4) !== selected.last_four) return;
+  return { key, selected };
+}
+
 export async function accountAiRequest(
   user?: string | null, connection?: Connection | null,
 ): Promise<AiRequest> {
-  if (!user) return {};
-  try {
-    const record = await getEncryptedKey(user);
-    const selection = record?.connection || connection;
-    if (!record || !selection) return {};
-    if (connection && (selection.provider !== connection.provider ||
-      selection.model !== connection.model || selection.last_four !== connection.last_four)) return {};
-    return { aiKey: await decryptBrowserKey(user, record),
-      aiModel: selection.provider + '/' + selection.model };
-  } catch {
+  const opened = user ? await openBrowserConnection(user, connection).catch(() => undefined) : undefined;
+  if (!opened) {
+    if (connection?.storage === 'browser') throw new Error(missingBrowserKey);
     return {};
   }
+  return { aiKey: opened.key, aiModel: opened.selected.provider + '/' + opened.selected.model };
 }
 
-export function useBrowserAi(user?: string | null) {
+function useBrowserAi(user?: string | null, current?: Connection | null) {
   return useQuery({
-    queryKey: ['browser-ai', user],
-    queryFn: async () => user ? (await getEncryptedKey(user))?.connection || null : null,
-    enabled: !!user,
+    queryKey: ['browser-ai', user, current?.provider, current?.model, current?.last_four, current?.storage],
+    queryFn: async (): Promise<ModelIdentity | null> => {
+      if (!user) return null;
+      const opened = await openBrowserConnection(user, current);
+      if (!opened) return null;
+      const { provider, model, last_four } = opened.selected;
+      return { provider, model, last_four };
+    },
+    enabled: !!user && current?.storage !== 'server',
     retry: false,
+    staleTime: 0,
   });
 }
 
@@ -121,10 +136,14 @@ export function useAiSettings(user?: string | null) {
 
 export function useTextConnection(user?: string | null) {
   const cloud = useAiSettings(user);
-  const browser = useBrowserAi(user);
-  const connection = cloud.data?.connection;
-  const selection = connection ?? browser.data;
+  const configured = cloud.data?.connection;
+  const browser = useBrowserAi(user, configured);
+  const checking = !!user && (cloud.isPending || (configured?.storage !== 'server' && browser.isPending));
+  const selection = checking ? null : configured?.storage === 'server' ? configured :
+    browser.isError ? null : browser.data;
+  const missing = !checking && configured?.storage === 'browser' && !selection;
+  const connection = selection ? configured : null;
   const label = cloud.data?.providers?.find((provider) => provider.id === selection?.provider)?.label
     ?? (selection ? providers[selection.provider as Provider]?.[0] ?? selection.provider : undefined);
-  return { cloud, browser, connection, selection, label };
+  return { cloud, browser, connection, selection, label, checking, missing };
 }
