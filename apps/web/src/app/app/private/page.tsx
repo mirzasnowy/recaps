@@ -618,7 +618,7 @@ export default function PrivatePage() {
 
   const transcribeLocally = React.useCallback(async (
     session: PrivateSession, recording: Blob, selectedLanguage: string, recovering = false,
-  ) {
+  ) => {
     if (job.current) return;
     const controller = new AbortController();
     job.current = controller;
