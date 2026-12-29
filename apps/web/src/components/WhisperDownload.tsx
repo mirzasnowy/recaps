@@ -4,7 +4,7 @@ import { Download } from 'lucide-react';
 import { canUseWhisper, downloadWhisper, installed, removeWhisper } from '@/lib/browser-whisper';
 import { btnSecondary } from './ui';
 
-export function WhisperDownload() {
+export function WhisperDownload({ onReady }: { onReady?: () => void }) {
   const [state, setState] = React.useState<'check' | 'idle' | 'loading' | 'ready' | 'unsupported' | 'error'>(
     'check',
   );
@@ -32,6 +32,7 @@ export function WhisperDownload() {
     try {
       await downloadWhisper(job.signal, setPercent);
       setState('ready');
+      onReady?.();
     } catch {
       setState(job.signal.aborted ? 'idle' : 'error');
     } finally {
@@ -40,10 +41,7 @@ export function WhisperDownload() {
   }
   return (
     <div className="stack model-install">
-      <p className="hint">
-        Whisper Tiny memproses file dan rekaman yang sudah selesai tanpa mengunggah audio. Untuk rapat
-        panjang, disarankan memakai laptop.
-      </p>
+      {!onReady && <p className="hint">Whisper memproses audio di perangkat ini.</p>}
       {state === 'unsupported' ? (
         <p role="alert">
           Browser ini tidak mendukung Whisper lokal. Coba browser terbaru di laptop atau tambahkan teks
@@ -87,9 +85,9 @@ export function WhisperDownload() {
           <div className="row">
             <button type="button" className={btnSecondary} onClick={install}>
               <Download />
-              Unduh model · ±66 MB
+              Unduh model Whisper (66 MB)
             </button>
-            <small className="hint">Model dari Hugging Face disimpan di browser ini.</small>
+            {!onReady && <small className="hint">Model dari Hugging Face.</small>}
           </div>
         </>
       )}

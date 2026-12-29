@@ -64,7 +64,7 @@ function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBReque
 export const privateStore = {
   updateTranscription: async (
     id: string, transcription: LocalTranscription, update: (session: PrivateSession) => PrivateSegment[],
-    starting = false,
+    starting = false, previousId?: string,
   ): Promise<PrivateSession | undefined> => {
     const db = await openDb();
     try {
@@ -75,7 +75,7 @@ export const privateStore = {
         const request = store.get(id);
         request.onsuccess = () => {
           const session: PrivateSession | undefined = request.result;
-          if (!session || (!starting && (
+          if (!session || (starting && session.localTranscription?.id !== previousId) || (!starting && (
             session.localTranscription?.id !== transcription.id ||
             session.localTranscription.state !== 'running'
           ))) return;

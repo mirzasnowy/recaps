@@ -139,6 +139,7 @@ export function InstallPrompt({ variant = 'card' }: { variant?: 'card' | 'inline
   );
 }
 export function ServiceWorkerRegister() {
+  const reloadRequested = React.useRef(false);
   const [waiting, setWaiting] = React.useState<ServiceWorker | null>(null);
   const [dismissed, setDismissed] = React.useState(false);
 
@@ -163,7 +164,9 @@ export function ServiceWorkerRegister() {
         controlled = true;
         return;
       }
-      if (document.documentElement.dataset.privateTranscribing) {
+      if ((location.pathname === '/app/private' && !reloadRequested.current) ||
+          document.documentElement.dataset.privateTranscribing) {
+        reloadRequested.current = false;
         setWaiting(null);
         return;
       }
@@ -220,7 +223,14 @@ export function ServiceWorkerRegister() {
       <div className="flex shrink-0 gap-2">
         <button
           type="button"
-          onClick={() => waiting.postMessage({ type: 'SKIP_WAITING' })}
+          onClick={() => {
+            if (document.documentElement.dataset.privateTranscribing) {
+              setDismissed(true);
+              return;
+            }
+            reloadRequested.current = true;
+            waiting.postMessage({ type: 'SKIP_WAITING' });
+          }}
           className="button primary"
         >
           Muat ulang

@@ -113,7 +113,7 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
   });
   await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Bahasa rekaman' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Siapkan Whisper dan transkripsi' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Unduh model Whisper (66 MB)' })).toBeEnabled();
   await expect(page).toHaveURL(/\/app\/private\?open=/);
   await page.evaluate(async () => {
     const id = new URLSearchParams(location.search).get('open');
@@ -136,9 +136,9 @@ test('a guest sees the local transcribe action as soon as an audio file is saved
     db.close();
   });
   await page.reload();
-  await expect(page.locator('main').getByRole('alert')).toContainText('Transkripsi tadi terputus');
+  await expect(page.getByText('Transkripsi terputus. Rekaman tersimpan.')).toBeVisible();
   await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
-  await expect(page.getByRole('button', { name: 'Siapkan Whisper dan transkripsi' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Unduh model Whisper (66 MB)' })).toBeEnabled();
 });
 
 test('a phone exposes local transcription and no second provider key', async ({ page }) => {
@@ -217,6 +217,9 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
       await expect(page.getByText('Rekaman tersimpan di browser ini.', { exact: true })).toBeVisible();
       await page.getByLabel('Bahasa rekaman').selectOption('id-en');
       await run.click();
+      await expect(page.getByRole('list', { name: 'Segmen transkrip' })).toBeVisible({ timeout: 90000 });
+      await context.setOffline(false);
+      await page.reload();
       await expect(page.getByText('Transkrip tersimpan di perangkat ini.', { exact: false })).toBeVisible({ timeout: 90000 });
       await expect(page.getByText('Belum ada segmen', { exact: false })).toHaveCount(0);
       const transcript = page.getByRole('list', { name: 'Segmen transkrip' });
@@ -225,7 +228,6 @@ if (process.env.RECAPS_SAMPLE_WAV && process.env.CHECK_LOCAL_WHISPER === '1') {
       await expect(transcript.getByText('Bahasa Indonesia').first()).toBeVisible();
       await expect(transcript.getByText('Bahasa Inggris').first()).toBeVisible();
       await expect(page).toHaveURL(/\/app\/private\?open=/);
-      await context.setOffline(false);
       await page.reload();
       await expect(page.getByLabel('Bahasa rekaman')).toHaveValue('id-en');
       await expect(transcript).toContainText(/budi|laporan|jumat|desember/i);

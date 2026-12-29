@@ -7,7 +7,8 @@ import React from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { canUseWhisper, downloadWhisper, recognizeHere, installed } from '@/lib/browser-whisper';
+import { canUseWhisper, recognizeHere, installed } from '@/lib/browser-whisper';
+import { WhisperDownload } from '@/components/WhisperDownload';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
 import { SegmentLanguage } from '@/components/MeetingSurface';
@@ -64,6 +65,19 @@ function getSpeechRecognition(): (new () => SpeechRecognitionLike) | null {
   return (w.SpeechRecognition || w.webkitSpeechRecognition || null) as
     | (new () => SpeechRecognitionLike)
     | null;
+}
+
+// Only the tab that started a job can resume it once after an interruption.
+const resumeKey = 'recaps-private-transcription';
+
+function takeRecovery(run: LocalTranscription) {
+  try {
+    if (sessionStorage.getItem(resumeKey) !== run.id) return false;
+    sessionStorage.removeItem(resumeKey);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export default function PrivatePage() {
@@ -191,7 +205,7 @@ export default function PrivatePage() {
     setCurrent(s);
     setLanguage(s.localTranscription?.language ?? '');
     if (s.localTranscription?.state === 'running') {
-      setError('Transkripsi tadi terputus. Bahasa dan rekaman tersimpan. Jalankan lagi untuk melanjutkan.');
+      setNotice('Transkripsi terputus. Rekaman tersimpan.');
     } else if (s.localTranscription?.state === 'failed') {
       setError(s.localTranscription.message || 'Transkripsi gagal. Rekaman masih tersimpan.');
     } else if (s.localTranscription?.state === 'cancelled') {
@@ -226,6 +240,10 @@ export default function PrivatePage() {
     if (selected) {
       openSession(selected);
       setMethod(selected.audio ? 'file' : 'text');
+      const interrupted = selected.localTranscription;
+      if (selected.audio && interrupted?.state === 'running' && takeRecovery(interrupted)) {
+        void transcribeLocally(selected, selected.audio, interrupted.language, true);
+      }
     } else if (params.has('open'))
       setError(
         'Catatan ini tidak ditemukan di browser ini. Coba buka di perangkat asal atau periksa salinan di cloud.',
@@ -629,41 +647,43 @@ export default function PrivatePage() {
     window.history.replaceState(window.history.state, '', '/app/private' + route);
   }
 
-  async function transcribeLocally() {
-    if (!audioBlob || !current || job.current) return;
+  async function transcribeLocally(
+    session: PrivateSession, recording: Blob, selectedLanguage: string, recovering = false,
+  ) {
+    if (job.current) return;
     const controller = new AbortController();
     job.current = controller;
     document.documentElement.dataset.privateTranscribing = 'true';
     setError(null);
     setNotice(null);
     setLocalProgress('Memeriksa model…');
-    const sessionId = current.id;
-    const previous = current.localTranscription;
-    const resume = previous?.language === language && previous.state !== 'done'
+    const sessionId = session.id;
+    const previous = session.localTranscription;
+    const resume = previous?.language === selectedLanguage && previous.state !== 'done'
       ? previous.processedSamples ?? 0 : 0;
-    let run: LocalTranscription = { id: crypto.randomUUID(), language, state: 'running', processedSamples: resume };
+    let run: LocalTranscription = {
+      id: crypto.randomUUID(), language: selectedLanguage, state: 'running', processedSamples: resume,
+    };
     const keep = (session: PrivateSession) => session.segments;
     let startedRun = false;
     let recognized = false;
     try {
-      const marked = await privateStore.updateTranscription(sessionId, run, keep, true);
-      if (!marked) throw new Error('Catatan ini sudah dihapus dari perangkat.');
+      if (!canUseWhisper() || !(await installed())) {
+        setWhisperReady(false);
+        return;
+      }
+      controller.signal.throwIfAborted();
+      const marked = await privateStore.updateTranscription(sessionId, run, keep, true, previous?.id);
+      if (!marked) throw new Error('Sesi berubah. Buka kembali dari riwayat.');
       startedRun = true;
       recognized = resume > 0 && marked.segments.length > 0;
       rememberOpenSession(sessionId);
-      if (!canUseWhisper()) {
-        throw new Error('Browser ini belum mendukung Whisper lokal. Coba Chrome atau Edge terbaru, atau tempel teks. Rekaman tetap tersimpan.');
-      }
-      if (!(await installed())) {
+      if (!recovering) {
         try {
-          await downloadWhisper(controller.signal, (percent) => {
-            setLocalProgress('Menyiapkan model Whisper lokal… ' + percent + '%');
-          });
+          sessionStorage.setItem(resumeKey, run.id);
         } catch {
-          controller.signal.throwIfAborted();
-          throw new Error('Whisper belum siap. Sambungkan internet, periksa ruang penyimpanan, lalu coba lagi. Rekaman tetap tersimpan.');
+          // Manual resume still works if session storage is disabled.
         }
-        setWhisperReady(true);
       }
       function mergeSegments(session: PrivateSession, batch: PrivateSegment[]) {
         if (!batch.length) return session.segments;
@@ -672,7 +692,7 @@ export default function PrivatePage() {
         for (const item of batch) merged.set(key(item), item);
         return [...merged.values()].sort((a, b) => a.start_ms - b.start_ms);
       }
-      const processedSamples = await recognizeHere(audioBlob, language, controller.signal, setLocalProgress,
+      const processedSamples = await recognizeHere(recording, selectedLanguage, controller.signal, setLocalProgress,
         resume, async (batch, cursor) => {
           const checkpoint = { ...run, processedSamples: cursor };
           const saved = await privateStore.updateTranscription(sessionId, checkpoint,
@@ -712,6 +732,7 @@ export default function PrivatePage() {
         installed().then(setWhisperReady).catch(() => setWhisperReady(false));
       }
     } finally {
+      takeRecovery(run);
       job.current = null;
       delete document.documentElement.dataset.privateTranscribing;
       setLocalProgress('');
@@ -929,9 +950,6 @@ export default function PrivatePage() {
                   />
                   {['local', 'whisper'].includes(ai.profiles.audio.provider) ? (
                     <div className="local-asr stack">
-                      {!segments.length && (
-                        <p className="hint">Audio tersimpan. Jalankan Whisper atau tambahkan teks manual untuk membuat transkrip.</p>
-                      )}
                       <label>
                         Bahasa rekaman
                         <select
@@ -945,17 +963,21 @@ export default function PrivatePage() {
                           <option value="english">Inggris</option>
                         </select>
                       </label>
-                      <button type="button" className={btnPrimary} onClick={transcribeLocally}
-                        disabled={whisperReady === null || !!localProgress}>
-                        <AudioLines />
-                        {whisperReady === false ? 'Siapkan Whisper dan transkripsi' : 'Transkripsi di perangkat'}
-                      </button>
-                      <p className="hint">
-                        {whisperReady === false
-                          ? 'Butuh internet untuk mengunduh model. Audio tetap di perangkat ini.'
-                          : 'Whisper memproses audio di perangkat ini.'}
-                      </p>
+                      {whisperReady === null ? <p role="status">Memeriksa model…</p> :
+                        whisperReady ? (
+                          <button type="button" className={btnPrimary}
+                            onClick={() => transcribeLocally(current, audioBlob, language)}
+                            disabled={!!localProgress}>
+                            <AudioLines />
+                            {current.localTranscription?.processedSamples &&
+                              current.localTranscription.state !== 'done' &&
+                              current.localTranscription.language === language
+                              ? 'Lanjutkan transkripsi' : 'Transkripsi di perangkat'}
+                          </button>
+                        ) : <WhisperDownload onReady={() => setWhisperReady(true)} />}
                     </div>
+                  ) : !ai.profiles.audio.key ? (
+                    <Link className={btnSecondary + ' mt-3'} href={settings + '#audio'}>Atur transkripsi</Link>
                   ) : (
                     <button className={btnSecondary + ' mt-3'} type="button" onClick={() => prepare('audio')}>
                       <AudioLines />
