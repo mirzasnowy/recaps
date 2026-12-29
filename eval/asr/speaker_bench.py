@@ -28,7 +28,7 @@ ID_IDS = (1, 2, 3, 4, 5, 7, 8, 9)
 DATAHIVE = "https://huggingface.co/datasets/datahiveai/indonesian-conversations-sample/resolve/6f3f30374c487b558436a9ba72597f102a1b277a/preview"
 AMI_ED = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus"
 AMI_MIRROR = (
-    "https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/main"
+    "https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc"
 )
 AMI_LABELS = "https://raw.githubusercontent.com/BUTSpeechFIT/AMI-diarization-setup/2509d8933721023fab4def2618aabd5c28eb82e9/only_words/rttms/test"
 GROUPS = ("en", "id", "mix", "synth")
@@ -104,9 +104,8 @@ def read_ami(root, name):
     audio = download(
         root,
         name + ".wav",
-        f"{AMI_MIRROR}/amicorpus/{name}/audio/{name}.Mix-Headset.wav",
+        f"{AMI_MIRROR}/sdm/{name}.Mix-Headset.wav",
         f"{AMI_ED}/{name}/audio/{name}.Mix-Headset.wav",
-        f"{AMI_MIRROR}/audio/{name}/{name}.Mix-Headset.wav",
     )
     labels = download(root, name + ".rttm", f"{AMI_LABELS}/{name}.rttm")
     return read_audio(audio, 320)[:, 0], read_rttm(labels)
