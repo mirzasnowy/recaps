@@ -106,7 +106,6 @@ export default function DashboardPage() {
       <header className="dashboard-intro">
         <h1>Rapat saya</h1>
         <div className="spread">
-          <p className="muted">{cloud ? 'Rapat baru diproses dan disimpan di akun Recaps.' : 'Rekaman dan catatan baru tersimpan di browser ini.'}</p>
           {me.data && !me.isError ? (
             <div className="storage-choice" role="group" aria-label="Tempat menyimpan rapat">
               <button type="button" aria-pressed={!cloud} onClick={() => setScope('private')}>Perangkat ini</button>
@@ -115,7 +114,7 @@ export default function DashboardPage() {
           ) : <Link className="text-action" href="/login?next=/app">Masuk untuk simpan di cloud <ArrowUpRight size={16}/></Link>}
         </div>
         {provider && model && (
-          <p className="hint">AI (BYOK) · {provider} · {model.model}</p>
+          <p className="hint">{provider} {model.model}</p>
         )}
       </header>
       {me.isError && !isUnauthorized(me.error) && <Alert kind="info">Cloud sedang tidak terhubung. Kamu tetap bisa bekerja di perangkat ini. <button className="text-action" onClick={()=>me.refetch()}>Coba sambungkan lagi</button></Alert>}
@@ -182,7 +181,6 @@ export default function DashboardPage() {
           <div className="first-use">
             <Friend index={3} size={85} />
             <h2>Belum ada catatan rapat</h2>
-            <p>Transkrip dan ringkasan rapat pertamamu akan muncul di sini.</p>
             <Link className="text-action" href="/app/live">
               Mulai merekam
               <ArrowUpRight />
@@ -217,7 +215,7 @@ export default function DashboardPage() {
                 <span>
                   <strong>{m.title || 'Rapat tanpa judul'}</strong>
                   <small>
-                    {formatDate(m.created_at)} · {formatDuration(m.duration_sec)} ·{' '}
+                    {formatDate(m.created_at)}, {formatDuration(m.duration_sec)},{' '}
                     {m.mode === 'private' ? 'Privat' : 'Cloud'}
                   </small>
                   {m.status === 'failed' && m.error_code && <small>{m.error_code}</small>}
@@ -259,12 +257,11 @@ export default function DashboardPage() {
         {device.isPending ? <Skeleton /> : device.isError ? <ErrorState error={device.error} onRetry={()=>device.refetch()} /> :
           notes.length ? <ul className="records">{notes.map(s=><li key={s.id}>
             <Link href={'/app/private?open=' + encodeURIComponent(s.id)}><span className="record-symbol"><FileAudio/></span>
-              <span><strong>{s.title}</strong><small>{formatDate(s.created_at)} · {s.audio ? 'Rekaman' : 'Catatan'} · {s.segments.length} segmen</small></span>
+              <span><strong>{s.title}</strong><small>{formatDate(s.created_at)}, {s.audio ? 'Rekaman' : 'Catatan'}, {s.segments.length} segmen</small></span>
             </Link>
           </li>)}</ul> : <div className="first-use">
             <Friend index={3} size={85}/>
             <h2>{search ? 'Tidak ada rapat yang cocok' : 'Belum ada catatan rapat'}</h2>
-            <p>{search ? 'Coba kata lain.' : 'Pilih salah satu cara di atas untuk membuat catatan pertamamu.'}</p>
           </div>}
       </section>}
       <InstallPrompt />

@@ -302,7 +302,7 @@ export default function PrivatePage() {
         } finally {
           setSaving(false);
         }
-        setNotice('Rekaman tersimpan di browser ini.');
+        setNotice('Rekaman tersimpan.');
         setConsentChecked(false);
       };
       recorderRef.current = recorder;
@@ -423,7 +423,7 @@ export default function PrivatePage() {
     setSummary(null);
     setLocalAnswer(null);
     setCloudAnswer('');
-    setNotice('Rekaman tersimpan di browser ini.');
+    setNotice('Rekaman tersimpan.');
     if (fileRef.current) fileRef.current.value = '';
     requestAnimationFrame(() => document.getElementById('note-heading')?.focus());
   }
@@ -685,7 +685,7 @@ export default function PrivatePage() {
       setCloudAnswer('');
       setLocalAnswer(null);
       void qc.invalidateQueries({ queryKey: ['device-library'] });
-      setNotice('Transkrip tersimpan di perangkat ini. ' + saved.segments.length + ' segmen tersimpan.');
+      setNotice('Transkrip tersimpan. ' + saved.segments.length + ' segmen.');
       await refresh();
     } catch (err) {
       const cancelled = controller.signal.aborted;
@@ -753,7 +753,6 @@ export default function PrivatePage() {
       <RoomHeading
         room="private"
         title="Mode Privat"
-        description="Catatan tetap di browser ini sampai kamu memilih untuk menyalinnya."
         action={
           settingsBusy ? (
             <button className={btnSecondary} disabled>
@@ -769,7 +768,7 @@ export default function PrivatePage() {
         }
       />
       {accountSelection && accountProviderLabel && (
-        <p className="hint">Model teks · {accountProviderLabel} · {accountSelection.model}</p>
+        <p className="hint">{accountProviderLabel} {accountSelection.model}</p>
       )}
       {cloudBusy && <p role="status">Memproses dengan {accountProviderLabel || 'penyedia pilihanmu'}…</p>}
       {error && (
@@ -786,9 +785,10 @@ export default function PrivatePage() {
           </button>
         </div>
       )}
-      <fieldset className="local-grid min-w-0" disabled={cloudBusy || saving || !!localProgress}>
+      <fieldset className="local-grid min-w-0" disabled={cloudBusy || saving || !!localProgress}
+        data-has-file={!!audioBlob && method === 'file' && !recording}>
         <section className="panel stack private-capture">
-          <h2>{recording ? 'Sedang merekam' : current ? 'Rapat aktif' : 'Mulai rapat'}</h2>
+          <h2 className={recording ? undefined : 'sr-only'}>{recording ? 'Sedang merekam' : current ? 'Rapat aktif' : 'Mulai rapat'}</h2>
           {!recording && (
             <div className="capture-choice" role="group" aria-label="Cara memulai">
               <button type="button" aria-pressed={method === 'record'} onClick={() => setMethod('record')}>
@@ -833,15 +833,14 @@ export default function PrivatePage() {
                         </label>
                         <p className="hint">
                           {ai.profiles.audio.provider === 'whisper'
-                            ? 'Biarkan nonaktif untuk memakai Whisper offline setelah merekam. Teks langsung bisa mengirim suara ke layanan lain.'
+                            ? 'Teks langsung bisa mengirim audio keluar. Matikan untuk Whisper lokal.'
                             : 'Browser bisa mengirim audio ke layanan pengenalan suara.'}
                         </p>
                       </div>
                     </>
                   ) : (
                     <p className="hint">
-                      Teks langsung tidak tersedia. Setelah merekam, gunakan Whisper atau tambahkan teks
-                      sendiri.
+                      Teks langsung tidak tersedia. Gunakan Whisper setelah merekam.
                     </p>
                   )}
                   <label className="check">
@@ -864,13 +863,8 @@ export default function PrivatePage() {
               )}
               {method === 'file' && (
                 <>
-                  <p className="hint">
-                    {current
-                      ? 'Memilih file lain akan membuat sesi baru.'
-                      : 'Audio atau video akan disimpan di browser ini.'}
-                  </p>
                   <button id="start-file" className={btnPrimary} onClick={() => fileRef.current?.click()}>
-                    <FileAudio /> Pilih file dari perangkat
+                    <FileAudio /> {current ? 'Buka file baru' : 'Pilih file'}
                   </button>
                 </>
               )}
@@ -887,11 +881,6 @@ export default function PrivatePage() {
                   if (f) uploadAudio(f).catch((err) => setError(messageForError(err)));
                 }}
               />
-              {method === 'text' && (
-                <p className="hint">
-                  Tulis atau tempel transkrip, lalu pilih Tambah segmen untuk menyimpannya.
-                </p>
-              )}
               {saved && (
                 <button
                   className="text-action"
@@ -927,7 +916,6 @@ export default function PrivatePage() {
             <div className="first-use">
               <Friend index={3} size={85} />
               <h3>Catatan di perangkat ini</h3>
-              <p>Rekam percakapan, pilih file, atau buka rapat dari riwayat.</p>
               <button className="text-action" type="button" onClick={startText}>
                 <PenLine />
                 Mulai dengan teks
@@ -938,7 +926,7 @@ export default function PrivatePage() {
               {audioBlob ? (
                 <div>
                   <label htmlFor="private-audio" className="mb-1 block text-sm font-medium">
-                    Audio (di perangkat ini)
+                    Audio di perangkat
                   </label>
                   <audio
                     id="private-audio"
@@ -1005,7 +993,9 @@ export default function PrivatePage() {
                       >
                         [{formatMs(s.start_ms)}]
                       </button>
-                      <SegmentLanguage language={s.language} />
+                      {s.language === null
+                        ? <span className="ml-2 text-xs text-zinc-500">Bahasa belum pasti</span>
+                        : <SegmentLanguage language={s.language} />}
                       <SegmentEditor
                         text={s.text}
                         onSave={(text) =>
@@ -1154,17 +1144,17 @@ export default function PrivatePage() {
                     {!settingsBusy && (
                       <Link className="hint underline" href={settings + '#llm'}>
                         {accountSelection
-                          ? 'Model teks · ' + (accountProviderLabel || 'Penyedia akun') + ' · ' + accountSelection.model
+                          ? 'Atur AI'
                           : ai.account || ai.profiles.text.provider === 'local'
                             ? 'Pakai LLM sendiri (BYOK)'
-                            : 'Model teks · ' + providers[ai.profiles.text.provider][0]}
+                            : providers[ai.profiles.text.provider][0]}
                       </Link>
                     )}
                   </div>
                   <p className="hint">
                     {!accountSelection && (ai.account || ai.profiles.text.provider === 'local')
-                      ? 'Cari kutipan dari transkrip di browser ini.'
-                      : 'Kamu bisa memeriksa kutipan sebelum mengirimnya.'}
+                      ? 'Pencarian lokal.'
+                      : 'Periksa kutipan sebelum dikirim.'}
                   </p>
                   <form
                     className="flex flex-col gap-2 sm:flex-row"
@@ -1239,13 +1229,13 @@ export default function PrivatePage() {
                       }} />
                       {cloudCitations.map((cite) => (
                         <p className="hint" key={cite.ref}>
-                          [{cite.ref}] {formatMs(cite.start_ms)} · {cite.quote}
+                          [{cite.ref}] {formatMs(cite.start_ms)} {cite.quote}
                         </p>
                       ))}
                     </div>
                   ) : null}
                   <p className="text-xs text-zinc-500">
-                    Jawaban AI bisa keliru. Periksa sitasi dan transkrip asli untuk hal penting.
+                    Periksa sitasi jawaban AI.
                   </p>
                 </div>
               )}
@@ -1257,7 +1247,7 @@ export default function PrivatePage() {
           {sessions === null && !loadError ? <Skeleton rows={2} /> : null}
           {loadError ? <ErrorState error={loadError} onRetry={refresh} /> : null}
           {sessions && sessions.length === 0 ? (
-            <p className="mt-2 text-sm text-zinc-500">Belum ada sesi privat. Rekaman akan muncul di sini.</p>
+            <p className="mt-2 text-sm text-zinc-500">Belum ada sesi.</p>
           ) : null}
           <ul className="mt-3 space-y-2">
             {(sessions || []).map((s) => (
@@ -1277,8 +1267,8 @@ export default function PrivatePage() {
                 >
                   <span className="block truncate font-medium">{s.title}</span>
                   <span className="text-xs text-zinc-500">
-                    {formatDate(s.created_at)} · {s.segments.length} segmen
-                    {s.audio ? ' · ada audio' : ''}
+                    {formatDate(s.created_at)}, {s.segments.length} segmen
+                    {s.audio ? ', ada audio' : ''}
                   </span>
                 </button>
                 <button

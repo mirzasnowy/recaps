@@ -350,11 +350,19 @@
   .device-room .room-heading {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+  .device-room .room-heading > svg {
+    display: none;
+  }
   .device-room .room-heading > div {
-    grid-column: 1/-1;
-    grid-row: 3;
-    justify-self: start;
-    margin-top: 10px;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .device-room .local-grid[data-has-file='true'] > [aria-label='Transkrip privat'] {
+    grid-row: 1;
+  }
+  .device-room #note-heading, .device-room .hint, .dashboard-intro .hint {
+    overflow-wrap: anywhere;
   }
   .device-room .room-heading > div .button {
     font-size: 14px;
