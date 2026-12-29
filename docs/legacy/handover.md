@@ -4,7 +4,21 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#akurasi-whisper-base-di-mode-privat). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil retest terbaru](#kunci-ai-dan-pemuatan-base-di-mode-privat). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Kunci AI dan pemuatan Base di Mode Privat
+
+Staging memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028` dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52) memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028`. Lihat [hasil retest dan bukti terbaru](#kunci-ai-dan-pemuatan-base-di-mode-privat). Pemulihan kunci dan pemuatan Base menunggu uji iPhone. Tiny tetap bawaan. Rilis dan tag menunggu retest Luna.
+
+Laporan 29 Des 2026 pada `32bd20c` mencakup kegagalan memuat Base serta kegagalan ringkasan dengan nama model di layar dan kunci tidak tersedia di browser. Nama model dan akhiran kunci berasal dari profil akun. Ketersediaan salinan terenkripsi di iPhone saat kejadian tidak diketahui.
+
+[PR #96](https://github.com/mirzasnowy/recaps/pull/96) masuk di `8885e64`. [CI](https://github.com/mirzasnowy/recaps/actions/runs/52539025129/job/162560329120) lulus 6 dari 6 setelah mengulang satu timeout tes demo halaman depan. Di browser kedua dengan sesi sama tanpa kunci lokal, Privat mengarahkan ke Atur AI tanpa mengirim transkrip. Browser dengan kunci yang dapat dibuka berhasil meringkas dan menjawab melalui API uji dan penyedia simulasi. Saat profil mengharuskan kunci browser, aplikasi mencocokkan penyedia dan akhiran kunci sebelum menawarkan koneksi. Jika kunci di browser hilang, simpan ulang sekali di browser yang sama. Jangan meminta atau mencatat kunci.
+
+[PR #97](https://github.com/mirzasnowy/recaps/pull/97) lulus [6 dari 6](https://github.com/mirzasnowy/recaps/actions/runs/52541845669/job/162561407041). Perubahan graf seluler memakai buffer asli. Kedua hash tetap diperiksa. Worker v13 menerima kepemilikan buffer tanpa menyalin Blob besar. Uji Chromium layar sentuh mengunduh bobot Base asli dan memproses MP3 sintetis lokal mono 24 kHz saat offline. Tes memeriksa isi transkrip, pilihan Base dan nol POST. Pengukuran akurasi pada bagian berikut berasal dari kandidat sebelumnya.
+
+[CI kandidat](https://github.com/mirzasnowy/recaps/actions/runs/52545149500/job/162572813728) lulus 9 dari 9. SSH terputus saat aktivasi. Tanpa mengulang aktivasi, pembacaan ulang E5 mengonfirmasi marker, image empat layanan, skema 0012 dan readiness. Aturan akses sementara dipulihkan persis. Permintaan awal runtime mencapai batas waktu. Pengulangan HTTPS berhasil memverifikasi worker, runtime, decoder dan aset halaman Privat. #52 masih draft. #64 tetap terpisah. Status 32 dari 51 tetap.
+
+Belum teruji di iPhone pengguna dengan kunci dan MP3 aslinya. Akses workflow tidak tersedia untuk menambah WebKit ke CI. RAM laptop terlalu rendah untuk uji ulang berat. Penyebab spesifik kegagalan Base, suhu dan puncak memori iPhone belum terukur. Luna perlu menguji Base pada rekaman lama dan baru, dua bahasa, nama, dua keputusan bersitasi, reload, status lintas browser, Tes koneksi, ringkasan Groq nyata dan alur penuh sebelum persetujuan.
 
 ### Akurasi Whisper Base di Mode Privat
 
