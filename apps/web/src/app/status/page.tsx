@@ -30,7 +30,7 @@ async function check(path: string, name: string): Promise<Check> {
 
 export default function StatusPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false });
-  const { cloud, connection, selection, label: provider } = useTextConnection(me.data?.id);
+  const { cloud, connection, selection, checking, missing, label: provider } = useTextConnection(me.data?.id);
   const q = useQuery({
     queryKey: ['status'],
     queryFn: async () => {
@@ -85,12 +85,13 @@ export default function StatusPage() {
               <p className="hint">{selection
                 ? (provider || 'Penyedia akun') + ' · ' + selection.model
                 : !me.data ? 'Masuk untuk melihat koneksi AI akunmu.'
-                  : cloud.isPending ? 'Memuat koneksi AI akun…'
+                  : missing ? 'Kunci tidak tersedia di browser ini.'
+                  : checking ? 'Memuat koneksi AI akun…'
                     : cloud.isError ? 'Status akun tidak dapat dimuat.'
                       : 'Belum ada koneksi model bahasa untuk akun ini.'}</p>
             </div>
             <Badge tone={connection?.connected ? 'teal' : 'zinc'}>
-              {connection?.connected ? 'Tes terakhir berhasil' : selection ? 'Model tersimpan' : '—'}
+              {connection?.connected ? 'Tes terakhir berhasil' : missing ? 'Kunci diperlukan' : selection ? 'Model tersimpan' : 'Belum terhubung'}
             </Badge>
           </div>
           {q.data && (

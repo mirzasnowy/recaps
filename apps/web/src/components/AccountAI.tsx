@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   accountAiRequest, aiSettings, encryptBrowserKey, getBrowserKey, getEncryptedKey, setEncryptedKey,
-  useAiSettings, type AiSettings, type Connection,
+  useAiSettings, useTextConnection, type AiSettings, type Connection,
 } from '@/lib/account-ai';
 import { apiFetch } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
@@ -22,7 +22,7 @@ export default function AccountAI({ userId }: { userId: string }) {
 function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const cache = useQueryClient();
   const queryKey = ['account-ai', userId];
-  const state = useAiSettings(userId);
+  const { cloud: state, checking, missing: localMissing, browser } = useTextConnection(userId);
   const current = state.data?.connection;
   const [provider, setProvider] = useState(initial.connection?.provider || initial.providers[0]?.id || '');
   const [model, setModel] = useState(initial.connection?.model || '');
@@ -43,19 +43,9 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
   const label = providerInfo?.label || 'penyedia';
   const preferred = providerInfo?.default_model;
   const currentLabel = initial.providers.find((p) => p.id === current?.provider)?.label;
-  const [localKey, setLocalKey] = useState<boolean | null>(null);
   const location = current?.storage;
   const ending = current?.last_four;
-  useEffect(() => {
-    let alive = true;
-    if (location === 'browser') {
-      void getBrowserKey(userId).then((value) => {
-        if (alive) setLocalKey(!!value && value.slice(-4) === ending);
-      }).catch(() => { if (alive) setLocalKey(false); });
-    }
-    return () => { alive = false; };
-  }, [userId, location, ending]);
-  const localMissing = current?.storage === 'browser' && localKey === false;
+  const localKey = checking ? null : !!browser.data && !browser.isError;
   const savedProvider = current?.provider;
   const savedModel = current?.model;
   const savedKeyAvailable = !!current && (location === 'server' || localKey === true);
@@ -150,7 +140,8 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
         if (storage === 'browser' && !previous) {
           throw new Error('Kunci belum tersimpan di browser ini. Masukkan kunci untuk mengganti model.');
         }
-        if (previous) await setEncryptedKey(userId, { ...previous, connection: selection });
+        if (previous && (await accountAiRequest(userId, current)).aiKey)
+          await setEncryptedKey(userId, { ...previous, connection: selection });
         try {
           return await apiFetch<AiSettings>(aiSettings, { method: 'PUT', body: selection });
         } catch (error) {
@@ -185,7 +176,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       cache.setQueryData(queryKey, data);
       void cache.invalidateQueries({ queryKey: ['browser-ai', userId] });
       setKey('');
-      setLocalKey(data.connection?.storage === 'browser');
+
       if (op === 'remove' || !usingSavedKey) setCatalogReady(false);
       setTestError('');
       setTestNotice('');
@@ -264,11 +255,10 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
           : 'Kunci terenkripsi di server untuk pemrosesan latar belakang. Browser ini menyimpan salinan terenkripsi untuk cadangan jika server gagal.'}
       </p>
       <p role="status" className="hint">
-        {current
-          ? (currentLabel || 'Penyedia') + (
-            localMissing ? ' belum tersimpan di browser ini.' :
-              current.connected ? ' terhubung' : ' tersimpan. Koneksi model belum lulus.')
-            + ' · •••• ' + current.last_four + ' · ' + current.model
+        {localMissing ? 'Kunci ' + (currentLabel || 'penyedia') + ' tidak tersedia di browser ini. Masukkan lagi lalu simpan.'
+          : current && checking ? 'Memeriksa kunci…'
+          : current ? (currentLabel || 'Penyedia') + (current.connected ? ' terhubung' : ' tersimpan, belum teruji')
+            + ' (' + current.last_four + ') ' + current.model
           : 'Belum ada koneksi model bahasa.'}
       </p>
       {testing && <p role="status">Menunggu jawaban model dari penyedia…</p>}
@@ -278,7 +268,7 @@ function Editor({ userId, initial }: { userId: string; initial: AiSettings }) {
       {action.error && <Alert kind="error">{messageForError(action.error)}</Alert>}
       <div className="row flex-wrap">
         <button className={btnPrimary} disabled={!canSave}>Simpan</button>
-        {current && (
+        {current && !localMissing && (
           <button type="button" className={btnSecondary}
             disabled={busy || (current.storage === 'browser' && localKey !== true)}
             onClick={() => { void testSaved(current); }}>

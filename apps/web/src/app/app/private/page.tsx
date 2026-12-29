@@ -12,7 +12,7 @@ import { WhisperDownload } from '@/components/WhisperDownload';
 import { useOptions } from '@/components/Access';
 import { useDeviceAI } from '@/components/DeviceAI';
 import { SegmentLanguage } from '@/components/MeetingSurface';
-import { accountAiRequest, useTextConnection } from '@/lib/account-ai';
+import { accountAiRequest, missingBrowserKey, useTextConnection } from '@/lib/account-ai';
 import { destination, processText, providers, transcribe } from '@/lib/device-ai';
 import { apiFetch, currentUser, downloadBlob } from '@/lib/api';
 import { messageForError } from '@/lib/errors';
@@ -103,11 +103,13 @@ export default function PrivatePage() {
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, networkMode: 'always' });
   const qc = useQueryClient();
   const ai = useDeviceAI();
-  const { cloud: accountAI, browser: browserAI, connection: accountConnection,
+  const { checking: checkingAI, missing: missingAI, connection: accountConnection,
     selection: accountSelection, label: accountProviderLabel } = useTextConnection(ai.account);
   const [pending, setPending] = React.useState<{
     task: 'summary' | 'ask' | 'audio';
     target: string;
+    model?: string;
+    account?: string | null;
     context: string;
     excerpts?: { text: string; start_ms: number; end_ms: number }[];
   } | null>(null);
@@ -472,8 +474,12 @@ export default function PrivatePage() {
       setCloudAnswer('');
       setCloudCitations([]);
     }
-    if (task !== 'audio' && ai.account && accountAI.isPending && browserAI.isPending) {
+    if (task !== 'audio' && ai.account && checkingAI) {
       setError('Memuat koneksi model bahasa. Coba lagi sebentar lagi.');
+      return;
+    }
+    if (task !== 'audio' && missingAI) {
+      setError(missingBrowserKey);
       return;
     }
     if ((profile.provider === 'local' || (task !== 'audio' && ai.account)) &&
@@ -494,6 +500,9 @@ export default function PrivatePage() {
       const excerpts = task === 'ask' && current.segments.length > 60 ? relevantContext(question, current.segments) : current.segments;
       setPending({
         task,
+        account: ai.account,
+        model: task !== 'audio' && accountSelection
+          ? accountSelection.provider + '/' + accountSelection.model : undefined,
         target: task !== 'audio' && accountSelection
           ? 'Recaps dan ' + (accountProviderLabel || 'penyedia akun')
           : destination(profile),
@@ -526,11 +535,17 @@ export default function PrivatePage() {
         setNotice('Transkrip ditambahkan ke catatan di perangkat ini.');
       } else {
         const query = task === 'ask' ? question.trim() : '';
-        const response = accountSelection ? await apiFetch<{
+        const model = accountSelection && accountSelection.provider + '/' + accountSelection.model;
+        if (pending.account !== ai.account || pending.model !== (model || undefined))
+          throw new Error('Koneksi berubah. Periksa tujuan dan coba lagi.');
+        const credentials = pending.model ? await accountAiRequest(ai.account, accountConnection) : {};
+        if (pending.model && !accountConnection && (!credentials.aiKey || credentials.aiModel !== pending.model))
+          throw new Error(missingBrowserKey);
+        const response = pending.model ? await apiFetch<{
           text: string; citations?: typeof cloudCitations;
         }>('/device/assist', {
           method: 'POST', body: { context, question: query, excerpts },
-          ...await accountAiRequest(ai.account, accountConnection),
+          ...credentials, aiModel: pending.model,
         }) : { text: await processText(ai.profiles.text, context, query), citations: [] };
         const reply = response.text;
         if (task === 'summary') {
@@ -793,6 +808,11 @@ export default function PrivatePage() {
           )
         }
       />
+      {missingAI && (
+        <p role="status" className="hint">Kunci tidak tersedia di browser ini.{' '}
+          <Link className="underline" href={settings + '#llm'}>Atur AI</Link>
+        </p>
+      )}
       {accountSelection && accountProviderLabel && (
         <p className="hint">{accountProviderLabel} {accountSelection.model}</p>
       )}
@@ -1075,10 +1095,11 @@ export default function PrivatePage() {
                   <button
                     type="button"
                     className={btnPrimary}
-                    onClick={() => prepare('summary')}
+                    onClick={() => missingAI ? router.push(settings + '#llm') : prepare('summary')}
                     disabled={!segments.length}
                   >
-                    {!accountSelection && (ai.account || ai.profiles.text.provider === 'local')
+                    {missingAI ? 'Atur kunci untuk ringkasan' :
+                      !accountSelection && (ai.account || ai.profiles.text.provider === 'local')
                       ? 'Buat ringkasan lokal' : 'Buat ringkasan'}
                   </button>
                 )}
@@ -1185,14 +1206,14 @@ export default function PrivatePage() {
                         {accountSelection
                           ? 'Atur AI'
                           : ai.account || ai.profiles.text.provider === 'local'
-                            ? 'Pakai LLM sendiri (BYOK)'
+                            ? missingAI ? 'Atur kunci' : 'Pakai LLM sendiri (BYOK)'
                             : providers[ai.profiles.text.provider][0]}
                       </Link>
                     )}
                   </div>
                   <p className="hint">
                     {!accountSelection && (ai.account || ai.profiles.text.provider === 'local')
-                      ? 'Pencarian lokal.'
+                      ? missingAI ? 'Masukkan kunci di Atur AI.' : 'Pencarian lokal.'
                       : 'Periksa kutipan sebelum dikirim.'}
                   </p>
                   <form

@@ -178,6 +178,26 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await expect(page.getByText(/kunci browser.+Penyedia melaporkan model openai\/gpt-oss-20b/)).toBeVisible();
     const connected = page.getByText(/Groq terhubung.*4321/);
     await expect(connected).toBeVisible();
+    // A second browser knows the account preference, but has no local secret.
+    const fresh = await browser.newContext({ storageState: await context.storageState() });
+    try {
+      const other = await fresh.newPage();
+      let sent = 0;
+      other.on('request', (r) => { if (r.url().includes('/device/assist')) sent++; });
+      await other.goto(origin + '/app/private');
+      await expect(other.getByText(/Kunci tidak tersedia di browser ini/)).toBeVisible();
+      await expect(other.getByText('Groq openai/gpt-oss-20b', { exact: true })).toHaveCount(0);
+      await other.getByText('Mulai dengan teks', { exact: true }).click();
+      await other.locator('#manual-segment').fill('Budi akan menyiapkan dokumen.');
+      await other.getByRole('button', { name: 'Tambah segmen' }).click();
+      await other.getByRole('button', { name: 'Atur kunci untuk ringkasan' }).click();
+      await expect(other.getByText(/Kunci Groq tidak tersedia/)).toBeVisible();
+      await expect(other.getByText(/Groq terhubung|4321/)).toHaveCount(0);
+      await expect(other.locator('#text-key')).toHaveCount(1);
+      expect(sent).toBe(0);
+    } finally {
+      await fresh.close();
+    }
     // Legacy encrypted browser records did not store provider/model metadata.
     await page.evaluate(async (uid) => new Promise((resolve, reject) => {
       const request = indexedDB.open('recaps-account-ai');
@@ -379,6 +399,10 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await page.locator('#manual-segment').fill('Keputusan kedua, Budi akan menyiapkan dokumen.');
     await button('Tambah segmen').click();
     await expect(page.getByText('Groq openai/gpt-oss-20b')).toBeVisible();
+    await button('Buat ringkasan').click();
+    await expect(page.getByRole('dialog')).toContainText('Groq');
+    await button('Kirim dan proses').click();
+    await expect(page.getByText(/Ringkasan dari model bahasa/).first()).toBeVisible();
     await page.locator('#private-question').fill('Apa keputusan pertama dan keputusan kedua dalam rapat ini? Sertakan sitasi timestamp.');
     await button('Tanya').click();
     await expect(page.getByRole('dialog')).toContainText('Groq');
