@@ -227,6 +227,10 @@ export default function PrivatePage() {
     if (hash === '#ai' || hash === '#sync')
       router.replace('/app/settings?tab=' + (hash === '#sync' ? 'cloud' : 'ai'));
   }, [router]);
+  const recoverTranscription = React.useEffectEvent(
+    (session: PrivateSession, audio: Blob, language: string) =>
+      transcribeLocally(session, audio, language, true),
+  );
   React.useEffect(() => {
     if (!sessions) return;
     const route = window.location.search;
@@ -242,7 +246,7 @@ export default function PrivatePage() {
       setMethod(selected.audio ? 'file' : 'text');
       const interrupted = selected.localTranscription;
       if (selected.audio && interrupted?.state === 'running' && takeRecovery(interrupted)) {
-        void transcribeLocally(selected, selected.audio, interrupted.language, true);
+        void recoverTranscription(selected, selected.audio, interrupted.language);
       }
     } else if (params.has('open'))
       setError(

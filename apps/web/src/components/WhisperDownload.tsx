@@ -41,7 +41,7 @@ export function WhisperDownload({ onReady }: { onReady?: () => void }) {
   }
   return (
     <div className="stack model-install">
-      {!onReady && <p className="hint">Whisper memproses audio di perangkat ini.</p>}
+      {!onReady && <p className="hint">Audio tetap lokal. Untuk rapat panjang, disarankan memakai laptop.</p>}
       {state === 'unsupported' ? (
         <p role="alert">
           Browser ini tidak mendukung Whisper lokal. Coba browser terbaru di laptop atau tambahkan teks
