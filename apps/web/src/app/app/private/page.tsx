@@ -755,14 +755,14 @@ export default function PrivatePage() {
         title="Mode Privat"
         action={
           settingsBusy ? (
-            <button className={btnSecondary} disabled>
+            <button className={btnSecondary} aria-label="AI & salinan" disabled>
               <SlidersHorizontal size={16} />
-              AI & salinan
+              <span>AI & salinan</span>
             </button>
           ) : (
-            <Link className={btnSecondary} href={settings} aria-label="AI & salinan">
+            <Link className={btnSecondary} href={settings} aria-label="AI & salinan" title="AI & salinan">
               <SlidersHorizontal size={16} />
-              AI & salinan
+              <span>AI & salinan</span>
             </Link>
           )
         }

@@ -348,13 +348,11 @@
     color: var(--ink);
   }
   .device-room .room-heading {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .device-room .room-heading > svg {
-    display: none;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 4px;
   }
   .device-room .room-heading > div {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
     justify-self: end;
   }
@@ -365,9 +363,12 @@
     overflow-wrap: anywhere;
   }
   .device-room .room-heading > div .button {
-    font-size: 14px;
-    min-height: 40px;
-    padding: 8px 14px;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 10px;
+  }
+  .device-room .room-heading .button span {
+    display: none;
   }
   .device-room .first-use {
     min-height: 170px;
