@@ -19,6 +19,66 @@ def rate(value):
     return value["errors"] / value["length"]
 
 
+def matched_word_labels(reference, observations, speaker_turns):
+    """Check labels on exact words matched one-to-one outside reference overlap."""
+    import numpy as np
+    from scipy.optimize import linear_sum_assignment
+
+    def timed_words(rows, isolated=False):
+        for row in rows:
+            if len(row["words"].split()) != 1:
+                continue
+            middle = round(500 * (row["start_time"] + row["end_time"]))
+            if (
+                isolated
+                and len(
+                    {
+                        turn.speaker
+                        for turn in speaker_turns
+                        if turn.start <= middle < turn.end
+                    }
+                )
+                != 1
+            ):
+                continue
+            yield row["words"], middle, row["speaker"]
+
+    gold = list(timed_words(reference, isolated=True))
+    observed = list(timed_words(row for aligned, row in observations if aligned))
+    matches = np.zeros((len(gold), len(observed)), dtype=np.int32)
+    for i, (word, middle, _) in enumerate(gold):
+        for j, (recognized, position, _) in enumerate(observed):
+            distance = abs(middle - position)
+            if word == recognized and distance <= 500:
+                # The larger base weight prioritizes matching more words over
+                # smaller timing differences among equally large assignments.
+                matches[i, j] = (len(gold) + 1) * 501 - distance
+    gold_ids, observed_ids = linear_sum_assignment(matches, maximize=True)
+    pairs = [
+        (gold[i][2], observed[j][2])
+        for i, j in zip(gold_ids, observed_ids, strict=True)
+        if matches[i, j]
+    ]
+    gold_speakers = {name: i for i, name in enumerate(sorted({v[2] for v in gold}))}
+    observed_speakers = {
+        name: i
+        for i, name in enumerate(sorted({v[2] for v in observed} - {"unassigned"}))
+    }
+    votes = np.zeros((len(gold_speakers), len(observed_speakers)), dtype=np.int32)
+    labeled = 0
+    for actual, predicted in pairs:
+        if predicted != "unassigned":
+            votes[gold_speakers[actual], observed_speakers[predicted]] += 1
+            labeled += 1
+    true_ids, predicted_ids = linear_sum_assignment(votes, maximize=True)
+    return {
+        "eligible_nonoverlap_words": len(gold),
+        "matched_exact_words": len(pairs),
+        "matched_with_label": labeled,
+        "matched_with_correct_label": int(votes[true_ids, predicted_ids].sum()),
+    }
+
+
 def score_words(reference, baseline, hypothesis, speaker_oracle, collar=0.5):
     from meeteval import io, wer
 

@@ -25,6 +25,7 @@ from speaker_bench import (
     read_ami,
     score_asr,
 )
+from speaker_word_metrics import matched_word_labels
 
 ARCHIVE = f"{AMI_MIRROR}/annotations/ami_public_manual_1.6.2.zip"
 # Separate meetings in the development set. The release holdout is disjoint.
@@ -263,6 +264,7 @@ def app_route_results(path, pcm, case, reference, speaker_ref, models):
         label_score = tcpwer(reference, SegLST(attributed), collar=Decimal("0.5"))[case]
         words_total = sum(len(value["words"].split()) for value in attributed)
         results[name]["speaker_word_metrics"] = {
+            **matched_word_labels(reference, observations, speaker_ref),
             "tcp_errors": int(label_score.errors),
             "reference_words": int(label_score.length),
             "observed_words": words_total,
