@@ -61,11 +61,56 @@ def control_models(root):
     return {"wespeaker": models, "campp": candidate}
 
 
+def even_levels(samples):
+    """Bound the gain on quieter speech without amplifying near-silence."""
+    frames = samples[: len(samples) // 320 * 320].reshape(-1, 320)
+    energy = np.sqrt(np.mean(frames**2, axis=1))
+    rms = np.sqrt(np.convolve(energy**2, np.ones(15) / 15, mode="same"))
+    identified = rms > max(0.006, np.percentile(rms, 10) * 3)
+    if not np.any(identified):
+        return samples
+    target = min(0.1, np.percentile(rms[identified], 70))
+    gain = np.ones_like(rms)
+    gain[identified] = np.clip(target / rms[identified], 1.0, 2.8)
+    timeline = np.arange(len(samples))
+    smooth_gain = np.interp(timeline, np.arange(len(gain)) * 320 + 160, gain)
+    return np.clip(samples * smooth_gain, -1, 1).astype(np.float32)
+
+
+def configurations(models, study, expected):
+    if study == "embeddings":
+        return [
+            (f"{variant}/{threshold:.2f}", path, threshold, {}, False)
+            for variant, path in models.items()
+            for threshold in (0.56, 0.66, 0.76, 0.86)
+        ]
+    current = models["wespeaker"]
+    return [
+        ("default", current, 0.76, {}, False),
+        ("best_previous_threshold", current, 0.66, {}, False),
+        ("short_onset", current, 0.66, {"min_duration_on": 0.12}, False),
+        (
+            "short_gaps",
+            current,
+            0.66,
+            {"min_duration_on": 0.12, "min_duration_off": 0.14},
+            False,
+        ),
+        ("balanced_levels", current, 0.66, {}, True),
+        # Knows the reference count. Report only as a diagnostic of what remains
+        # after perfect counting, never as a deployable quality score.
+        ("oracle_count_only", current, 0.66, {"cluster_count": expected}, False),
+    ]
+
+
 def main():
     from app.services.asr import diarization
 
     parser = argparse.ArgumentParser()
     parser.add_argument("results", type=Path)
+    parser.add_argument(
+        "--study", choices=("embeddings", "segmentation"), default="embeddings"
+    )
     args = parser.parse_args()
     check_scorer()
 
@@ -75,7 +120,11 @@ def main():
     ):
         root = Path(tmp)
         selected = development_cases(root)
-        models = control_models(root)
+        models = (
+            control_models(root)
+            if args.study == "embeddings"
+            else {"wespeaker": model_directory(root)}
+        )
         print("Development cases:", ", ".join(name for name, _ in selected), flush=True)
         for name, expected in selected:
             wav = download(root, name + ".wav", f"{SOURCE}/AUDIO/{name}.wav")
@@ -86,6 +135,7 @@ def main():
             stop = len(samples) // 16
             receipt = {
                 "id": name,
+                "study": args.study,
                 "human_reference": "Maleo RTTM_REF",
                 "dataset_revision": REVISION,
                 "signal_sha256": hashlib.sha256(signal.tobytes()).hexdigest(),
@@ -93,19 +143,21 @@ def main():
                 "duration_ms": stop,
                 "models": {},
             }
-            for variant, path in models.items():
-                for threshold in (0.56, 0.66, 0.76, 0.86):
-                    before = time.monotonic()
-                    result = diarization.detect(
-                        samples, path, threshold, refine_labels=False
-                    )
-                    summary = score(reference, result, stop)
-                    if summary["ref"] != expected:
-                        raise ValueError(f"{name}: speaker count and RTTM disagree")
-                    receipt["models"][f"{variant}/{threshold:.2f}"] = {
-                        **summary,
-                        "time_s": time.monotonic() - before,
-                    }
+            for variant, path, threshold, options, balance in configurations(
+                models, args.study, expected
+            ):
+                before = time.monotonic()
+                audio = even_levels(samples) if balance else samples
+                result = diarization.detect(
+                    audio, path, threshold, refine_labels=False, **options
+                )
+                summary = score(reference, result, stop)
+                if summary["ref"] != expected:
+                    raise ValueError(f"{name}: speaker count and RTTM disagree")
+                receipt["models"][variant] = {
+                    **summary,
+                    "time_s": time.monotonic() - before,
+                }
             output.write(json.dumps(receipt) + "\n")
             output.flush()
             print(

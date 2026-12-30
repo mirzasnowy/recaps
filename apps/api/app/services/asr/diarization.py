@@ -18,7 +18,10 @@ class Turn:
 
 
 def detect(samples, directory: Path, threshold: float = 0.76, *,
-           refine_labels: bool = True) -> list[Turn]:
+           refine_labels: bool = True,
+           min_duration_on: float = 0.3,
+           min_duration_off: float = 0.3,
+           cluster_count: int = -1) -> list[Turn]:
     import sherpa_onnx as so
 
     config = so.OfflineSpeakerDiarizationConfig(
@@ -31,9 +34,9 @@ def detect(samples, directory: Path, threshold: float = 0.76, *,
         embedding=so.SpeakerEmbeddingExtractorConfig(
             model=str(directory / "embedding.onnx"), num_threads=1
         ),
-        clustering=so.FastClusteringConfig(num_clusters=-1, threshold=threshold),
-        min_duration_on=0.3,
-        min_duration_off=0.3,
+        clustering=so.FastClusteringConfig(num_clusters=cluster_count, threshold=threshold),
+        min_duration_on=min_duration_on,
+        min_duration_off=min_duration_off,
     )
     if not config.validate():
         raise ValueError("invalid speaker model configuration")
