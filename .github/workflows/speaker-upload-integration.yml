@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   integration:
-    name: Real upload with optional diarization on ${{ matrix.fixture }}
+    name: Real upload with optional diarization on ${{ matrix.fixture }} (${{ matrix.profile }})
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -22,6 +22,10 @@ jobs:
       fail-fast: false
       matrix:
         fixture: [indonesian, english, mixed, mixed-human, long]
+        profile: [control]
+        include:
+          - fixture: indonesian
+            profile: short-gap
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,9 +62,14 @@ jobs:
       - name: Upload, persist, rename and export without networking
         env:
           FIXTURE: ${{ matrix.fixture }}
+          PROFILE: ${{ matrix.profile }}
         run: |
           container="recaps-speaker-upload-$GITHUB_RUN_ID"
           trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          flags=()
+          if [[ "$PROFILE" == short-gap ]]; then
+            flags+=(--retry-short-gap)
+          fi
           set +e
           docker run --name "$container" --network none --read-only \
             --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 80 \
@@ -69,7 +78,7 @@ jobs:
             -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e NUMBA_CACHE_DIR=/tmp/numba \
             -v "$RUNNER_TEMP/speaker-input:/data:ro" -v "$RUNNER_TEMP/speaker-output:/tmp" \
             "recaps-speaker-upload:$GITHUB_RUN_ID" /app/.venv/bin/python -B \
-            /probe/speaker_upload_integration.py /data "$FIXTURE" --result /tmp/receipt.json
+            /probe/speaker_upload_integration.py /data "$FIXTURE" --result /tmp/receipt.json "${flags[@]}"
           status=$?
           docker inspect --format '{{json .State}}' "$container" > state.json
           if test -s "$RUNNER_TEMP/speaker-output/receipt.json"; then
@@ -79,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: speaker-upload-${{ matrix.fixture }}
+          name: speaker-upload-${{ matrix.fixture }}${{ matrix.profile == 'short-gap' && '-short-gap' || '' }}
           path: |
             receipt.json
             state.json

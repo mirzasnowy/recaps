@@ -1,6 +1,7 @@
 """Measure speaker attribution through the normal Recaps upload and export APIs."""
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -224,7 +225,7 @@ def duration_ms(path):
         return audio.getnframes() // 16
 
 
-def run_case(root, case, runtime, work):
+def run_case(root, case, runtime, work, *, retry_short_gap=False):
     from fastapi.testclient import TestClient
 
     os.environ.update(
@@ -247,11 +248,12 @@ def run_case(root, case, runtime, work):
         DIARIZATION_NEMOTRON_MODEL_DIR=str(root / "model"),
         DIARIZATION_NEMOTRON_PYTHON=runtime,
         DIARIZATION_NEMOTRON_ROTATE_ENGLISH=str(case == "english"),
+        DIARIZATION_SPEECH_RECOVERY=str(retry_short_gap),
     )
     from app.db import get_engine
     from app.main import app
     from app.models import Base
-    from app.services.asr import nemotron_upload
+    from app.services.asr import nemotron_upload, recovery
 
     Base.metadata.create_all(get_engine())
     if case in SOURCE:
@@ -281,8 +283,21 @@ def run_case(root, case, runtime, work):
         acoustic.extend(Turn(t.start, t.end, str(t.speaker)) for t in turns)
         return turns
 
+    recovery_observation = []
+    original_spans = recovery.missing_speech_spans
+
+    def short_gaps(turns, recognized, duration_ms):
+        spans = original_spans(turns, recognized, duration_ms, minimum_gap_ms=650)
+        recovery_observation.extend(end - start for start, end in spans)
+        return spans
+
     started = time.monotonic()
-    with patch.object(nemotron_upload, "predict_upload", observe_prediction):
+    retry = (
+        patch.object(recovery, "missing_speech_spans", short_gaps)
+        if retry_short_gap
+        else contextlib.nullcontext()
+    )
+    with patch.object(nemotron_upload, "predict_upload", observe_prediction), retry:
         path = upload(client, root, case)
     elapsed = time.monotonic() - started
     before = client.get(path + "/transcript").json()
@@ -352,6 +367,11 @@ def run_case(root, case, runtime, work):
     if case == "mixed-human":
         result["assembled_human_sources"] = data["sources"]
         result["assembly_windows_ms"] = data["windows_ms"]
+    if retry_short_gap:
+        result["short_gap_diagnostic"] = {
+            "min_ms": 650,
+            "selected_ms": recovery_observation,
+        }
     with (root / "meeting.wav").open("rb") as pcm:
         result["wav_sha256"] = hashlib.file_digest(pcm, "sha256").hexdigest()
     with wave.open(str(root / "meeting.wav"), "rb") as pcm:
@@ -373,12 +393,19 @@ def main():
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--runtime", default="/diar/bin/python")
     parser.add_argument("--result", type=Path)
+    parser.add_argument("--retry-short-gap", action="store_true")
     args = parser.parse_args()
     if args.prepare:
         prepare(args.root, args.case)
         return
     with tempfile.TemporaryDirectory() as tmp:
-        result = run_case(args.root, args.case, args.runtime, Path(tmp))
+        result = run_case(
+            args.root,
+            args.case,
+            args.runtime,
+            Path(tmp),
+            retry_short_gap=args.retry_short_gap,
+        )
     cgroup = Path("/sys/fs/cgroup")
     events = dict(
         line.split() for line in (cgroup / "memory.events").read_text().splitlines()
