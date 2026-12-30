@@ -8,6 +8,8 @@
 
 [PR #52](https://github.com/mirzasnowy/recaps/pull/52) sudah masuk ke main melalui squash [`0091fbe`](https://github.com/mirzasnowy/recaps/commit/0091fbe0387797a43e0cff470aad8d1e097402fd) dengan [tag `release-0091fbe`](https://github.com/mirzasnowy/recaps/tree/release-0091fbe). Staging tetap memakai `2888193f1f731c5e58ec79bab4ae7570b4efa028` dengan isi Git yang identik. [Status rilis dan evaluasi pembicara](handover.md#rilis-git-dan-evaluasi-pembicara) mencatat izin pemilik. Retest iPhone belum dikonfirmasi. [PR #98](https://github.com/mirzasnowy/recaps/pull/98) masih draf dan belum aktif.
 
+Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
+
 **Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
 **Undangan masih ditahan.** [Staging #22](https://github.com/mirzasnowy/recaps/issues/22) memerlukan alur lengkap, layanan nyata, keamanan, perangkat dan pemulihan. Target pilot 15–30 pengguna. Kapasitas live menunggu pengukuran. Lihat [bukti dan batas](handover.md#rekonsiliasi-27-desember-2026), [blocker](blockers.md) dan [kriteria rilis](release.md).

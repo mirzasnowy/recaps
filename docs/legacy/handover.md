@@ -4,7 +4,13 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [rilis Git dan evaluasi pembicara](#rilis-git-dan-evaluasi-pembicara). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [audit pembicara 50 kasus](#audit-pembicara-50-kasus). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Audit pembicara 50 kasus
+
+[Run berpasangan](https://github.com/mirzasnowy/recaps/actions/runs/52628063983) membandingkan `2dcc833` dengan `8d11aa0` pada PCM yang sama untuk setiap pasangan. Audit memuat 16 cuplikan rapat Inggris, 16 percakapan Indonesia dengan perkiraan kanal, 10 rakitan bilingual manusia dan 8 sintetis. Delapan checksum sintetis berbeda dari run terdahulu, jadi gunakan tabel perbandingan dari satu run. Jumlah speaker berlebih turun dari 28 ke 3 kasus. Ucapan dari pembicara yang jarang muncul masih sering terlewat. DER sintetis meningkat dari 21,46% ke 29,87%. DER jalur Whisper berpasangan 54,78% ke 55,04%.
+
+[Kriteria produksi](https://github.com/mirzasnowy/recaps/blob/5f6ed1b11915af645e1e2f2eeb6689e45541d58d/eval/asr/speaker-release-gate.md) menetapkan data akhir yang terpisah, batas DER, JER, ketepatan jumlah, kata dan speaker, resource serta integrasi. Audit 50 kasus menjadi data pengembangan. Pengukuran baru menguji perbaikan timestamp dan ambang clustering pada [run kalibrasi](https://github.com/mirzasnowy/recaps/actions/runs/52674453186). Eksperimen WeSpeaker dan CAM++ memakai RTTM manusia dari [Maleo](https://github.com/mirzasnowy/recaps/actions/runs/52674975761). Periksa hasil kedua run sebelum memilih model. Belum ada hasil yang meluluskan gerbang produksi. Perubahan hanya pada [draf #98](https://github.com/mirzasnowy/recaps/pull/98). Staging, main dan hitungan checklist tetap seperti rilis sebelumnya.
 
 ### Rilis Git dan evaluasi pembicara
 
