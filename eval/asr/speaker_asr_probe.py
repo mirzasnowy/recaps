@@ -15,7 +15,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from meeteval.io import SegLST
-from meeteval.wer import tcorcwer
+from meeteval.wer import tcorcwer, tcpwer
 from speaker_bench import (
     AMI_MIRROR,
     RATE,
@@ -183,7 +183,43 @@ def evaluate(hypothesis, name, reference, elapsed):
     }
 
 
+def capture_word_attribution(diarization, case):
+    observations = []
+    word_timing_ids = set()
+    align = diarization._aligned_words
+    attribute = diarization.attribute
+
+    def observe_aligned(segment, row, offset):
+        aligned = align(segment, row, offset)
+        word_timing_ids.update(id(token) for token in aligned)
+        return aligned
+
+    def observe_labels(tokens, turns):
+        attribute(tokens, turns)
+        for token in tokens:
+            normalized = normalize(token.text)
+            if not normalized or token.end_ms <= token.start_ms:
+                continue
+            observations.append(
+                (
+                    id(token) in word_timing_ids,
+                    {
+                        "session_id": case,
+                        "speaker": token.speaker or "unassigned",
+                        "words": normalized,
+                        "start_time": Decimal(token.start_ms) / 1000,
+                        "end_time": Decimal(token.end_ms) / 1000,
+                    },
+                )
+            )
+
+    return observations, patch.multiple(
+        diarization, _aligned_words=observe_aligned, attribute=observe_labels
+    )
+
+
 def app_route_results(path, pcm, case, reference, speaker_ref, models):
+    from app.services.asr import diarization
     from app.services.asr.engines import (
         FasterWhisperEngine,
         get_settings,
@@ -196,8 +232,12 @@ def app_route_results(path, pcm, case, reference, speaker_ref, models):
     engine = FasterWhisperEngine()
     results = {}
     for name, enabled in (("current", False), ("bounded_recovery", True)):
+        observations, capture = capture_word_attribution(diarization, case)
         started = time.monotonic()
-        with patch.object(get_settings(), "diarization_speech_recovery", enabled):
+        with (
+            patch.object(get_settings(), "diarization_speech_recovery", enabled),
+            capture,
+        ):
             rows = transcribe_upload(str(path), "en", engine, speakers=str(models))
         elapsed = time.monotonic() - started
         hypothesis = [
@@ -214,6 +254,26 @@ def app_route_results(path, pcm, case, reference, speaker_ref, models):
         results[name] = {
             **evaluate(hypothesis, case, reference, elapsed),
             "speaker_intervals": score_asr(speaker_ref, rows, len(pcm) // 16, elapsed),
+        }
+        # Capture values before the same segments are combined for presentation.
+        # Fallback at segment granularity is explicitly counted as such.
+        if not observations:
+            raise ValueError(f"{case}: upload has no speaker attribution observations")
+        attributed = [value for _, value in observations]
+        label_score = tcpwer(reference, SegLST(attributed), collar=Decimal("0.5"))[case]
+        words_total = sum(len(value["words"].split()) for value in attributed)
+        results[name]["speaker_word_metrics"] = {
+            "tcp_errors": int(label_score.errors),
+            "reference_words": int(label_score.length),
+            "observed_words": words_total,
+            "observed_with_word_timing": sum(
+                len(value["words"].split()) for known, value in observations if known
+            ),
+            "observed_with_label": sum(
+                len(value["words"].split())
+                for value in attributed
+                if value["speaker"] != "unassigned"
+            ),
         }
     return results
 
