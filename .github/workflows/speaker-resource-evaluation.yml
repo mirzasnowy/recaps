@@ -15,10 +15,14 @@ concurrency:
 
 jobs:
   upload:
-    name: Transcribe a 30-minute meeting on one CPU with limited RAM
+    name: Measure 30-minute ${{ matrix.stage }} on one CPU
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 39
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [asr, diarization]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,10 +45,12 @@ jobs:
             -c:a pcm_s16le -ar 16000 -ac 1 "$fixtures/meeting.wav"
           ffmpeg -nostdin -v error -threads 1 -f lavfi -i anullsrc=r=16000:cl=mono \
             -t 2 -c:a pcm_s16le "$fixtures/silence.wav"
-          fw=https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120
-          for file in config.json model.bin tokenizer.json vocabulary.txt; do
-            curl -fsSL --retry 2 --max-time 240 -o "$models/whisper/$file" "$fw/$file"
-          done
+          if [ "${{ matrix.stage }}" = asr ]; then
+            fw=https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120
+            for file in config.json model.bin tokenizer.json vocabulary.txt; do
+              curl -fsSL --retry 2 --max-time 240 -o "$models/whisper/$file" "$fw/$file"
+            done
+          fi
           release=https://github.com/k2-fsa/sherpa-onnx/releases/download
           cd "$models/speakers"
           curl -fsSL --retry 2 -o archive.tar.bz2 "$release/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
@@ -68,11 +74,11 @@ jobs:
             -v "$PWD/eval/asr/speaker_resource.py:/app/resource_probe.py:ro" \
             -v "$PWD/resource-results:/results" \
             "recaps-resource:$GITHUB_RUN_ID" python -B /app/resource_probe.py \
-            /models/speakers /fixtures /results/long-resource.jsonl
+            /models/speakers /fixtures /results/long-resource.jsonl --stage "${{ matrix.stage }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: speaker-resource
+          name: speaker-resource-${{ matrix.stage }}
           path: resource-results/long-resource.jsonl
           if-no-files-found: ignore
           retention-days: 7
