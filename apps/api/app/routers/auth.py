@@ -438,8 +438,9 @@ def forgot_password(
         raise rate_limited()
     if not hit_rate_limit(f"rl:forgot:account:{token_digest(payload.email)}", 5, 3600):
         raise rate_limited()
+    # Match the account-first lock order used when consuming reset receipts.
     user = db.execute(
-        select(User).where(User.email == payload.email)
+        select(User).where(User.email == payload.email).with_for_update()
     ).scalar_one_or_none()
     body: dict = {
         "ok": True,
