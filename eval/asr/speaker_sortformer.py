@@ -422,6 +422,7 @@ def compare(mel, step, models, samples):
                 "duration_ms": stop,
                 "sortformer_chunks": chunk_count,
                 "linked_windows": linked_windows,
+                "embedding_diagnostics": embedding_diagnostics(voices, reference, stop),
                 "baseline": {
                     **score(reference, standard, stop, speaker_details=True),
                     "time_s": baseline_time,
@@ -501,6 +502,39 @@ def compare(mel, step, models, samples):
     if sum("baseline" in row for row in examples) < 6:
         raise ValueError("Too few eligible source windows")
     return examples
+
+
+def embedding_diagnostics(voices, reference, stop):
+    """Measure embedding separation against solo reference activity for diagnosis."""
+    frames = (stop + 79) // 80
+    _, reference_mask = turn_mask(reference, frames)
+    solo = reference_mask.sum(axis=1) == 1
+    eligible = []
+    for voice in voices:
+        if voice.embedding is None:
+            continue
+        _, mask = turn_mask(voice.core_turns, frames)
+        active = mask.any(axis=1) & solo
+        if int(active.sum()) < 13:
+            continue
+        support = reference_mask[active].sum(axis=0)
+        target = int(np.argmax(support))
+        if support[target] >= 0.8 * active.sum():
+            eligible.append((voice.embedding, target))
+    bins = [-1.01, -0.5, 0, 0.2, 0.4, 0.5, 0.6, 0.69, 0.75, 0.8, 0.9, 1.01]
+    similarities = {"same": [], "different": []}
+    for i, (vector, label) in enumerate(eligible):
+        for other, other_label in eligible[:i]:
+            key = "same" if label == other_label else "different"
+            similarities[key].append(float(vector @ other))
+    return {
+        "eligible_fragments": len(eligible),
+        "bin_edges": bins,
+        "histograms": {
+            key: np.histogram(scores, bins=bins)[0].tolist()
+            for key, scores in similarities.items()
+        },
+    }
 
 
 def main():
