@@ -124,8 +124,9 @@ def paired_results(before, after):
     if before["stage"] != "upload" or after["stage"] not in (
         "windows",
         "windows-context",
+        "separate-diarization",
     ):
-        raise ValueError("Expected the full upload before the windowed upload")
+        raise ValueError("Expected the full upload before the experimental upload")
     base, trial = (row["word_diagnostic"] for row in (before, after))
     ref_words = base["corpus_reference_words"]
     if ref_words <= 0 or ref_words != trial["corpus_reference_words"]:
@@ -170,6 +171,8 @@ def paired_results(before, after):
         "recording": before["recording"],
         "wav_sha256": before["wav_sha256"],
         "seed": before.get("seed"),
+        "trial_stage": after["stage"],
+        "same_segment_sha256": before["segment_sha256"] == after["segment_sha256"],
         "reference_words": ref_words,
         "baseline": metrics(before),
         "windowed": metrics(after),

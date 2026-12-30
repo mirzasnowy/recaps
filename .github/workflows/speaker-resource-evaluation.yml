@@ -17,30 +17,15 @@ concurrency:
 
 jobs:
   upload:
-    name: Measure ${{ matrix.meeting }} ${{ matrix.stage }} at five minutes with seed ${{ matrix.seed }}
+    name: Measure ${{ matrix.meeting }} ${{ matrix.stage }} with seed 42 on one CPU
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 39
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - meeting: TS3003c
-            stage: upload
-            window_seconds: 300
-            seed: 42
-          - meeting: TS3003c
-            stage: windows
-            window_seconds: 300
-            seed: 42
-          - meeting: TS3003c
-            stage: upload
-            window_seconds: 300
-            seed: 100
-          - meeting: TS3003c
-            stage: windows
-            window_seconds: 300
-            seed: 100
+        meeting: [EN2002c, TS3003c]
+        stage: [upload, separate-diarization]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,11 +84,11 @@ jobs:
             "recaps-resource:$GITHUB_RUN_ID" python -B /app/resource_probe.py \
             /models/speakers /fixtures /results/long-resource.jsonl --stage "${{ matrix.stage }}" \
             --gold /fixtures/ami-words.zip --meeting "${{ matrix.meeting }}" \
-            --window-seconds "${{ matrix.window_seconds }}" --seed "${{ matrix.seed }}"
+            --window-seconds 300 --seed 42
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: speaker-resource-${{ matrix.meeting }}-${{ matrix.stage }}-${{ matrix.window_seconds }}-seed-${{ matrix.seed }}
+          name: speaker-resource-${{ matrix.meeting }}-${{ matrix.stage }}-seed-42
           path: resource-results/long-resource.jsonl
           if-no-files-found: ignore
           retention-days: 7

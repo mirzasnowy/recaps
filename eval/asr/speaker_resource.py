@@ -4,11 +4,14 @@ import argparse
 import hashlib
 import json
 import resource
+import subprocess
+import sys
 import time
 from collections import deque
 from contextlib import nullcontext
 from itertools import pairwise
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from app.services.asr.engines import (
@@ -85,6 +88,44 @@ class WhisperWithRecentContext:
         return remember(), info
 
 
+def precompute_turns(fixtures, models):
+    """Exit the acoustic process before Whisper starts in the same container."""
+    from app.services.asr.diarization import Turn
+
+    program = """
+import json
+import sys
+import time
+from pathlib import Path
+
+from app.services.asr.diarization import detect
+from app.services.asr.engines import _read_samples
+
+fixtures, models, output = map(Path, sys.argv[1:])
+results = {}
+for case in ("silence", "meeting"):
+    started = time.monotonic()
+    audio = _read_samples(str(fixtures / (case + ".wav")))
+    turns = detect(audio, models)
+    results[case] = {
+        "turns": [vars(turn) for turn in turns],
+        "seconds": time.monotonic() - started,
+    }
+output.write_text(json.dumps(results), encoding="utf8")
+"""
+    with TemporaryDirectory(prefix="recaps-speakers-") as tmp:
+        target = Path(tmp) / "turns.json"
+        subprocess.run(
+            [sys.executable, "-B", "-c", program, str(fixtures), models, str(target)],
+            check=True,
+        )
+        results = json.loads(target.read_text(encoding="utf8"))
+    return {
+        case: ([Turn(**turn) for turn in info["turns"]], info["seconds"])
+        for case, info in results.items()
+    }
+
+
 def transcribe_in_windows(path, engine, models, window_seconds, carry_context=False):
     from app.services.asr import long_upload
 
@@ -149,6 +190,7 @@ def main():
             "handoff",
             "windows",
             "windows-context",
+            "separate-diarization",
         ),
         default="upload",
     )
@@ -161,6 +203,11 @@ def main():
     )
     args = parser.parse_args()
     windowed = args.stage in ("windows", "windows-context")
+    prepared = {}
+    acoustic_peak = None
+    if args.stage == "separate-diarization":
+        prepared = precompute_turns(args.fixtures, args.models)
+        acoustic_peak = cgroup("memory.peak")
 
     engine = FasterWhisperEngine()
     with args.results.open("w", encoding="utf8") as output:
@@ -178,6 +225,7 @@ def main():
             handoffs = []
             windows = []
             prompted_windows = 0
+            precompute_seconds = 0
             words, capture = (
                 capture_word_times()
                 if args.gold and name == "meeting"
@@ -203,13 +251,28 @@ def main():
                         carry_context=args.stage == "windows-context",
                     )
                     labeled = sum(bool(s.speaker) for s in segments)
+                elif prepared:
+                    from app.services.asr import diarization
+
+                    turns, precompute_seconds = prepared[name]
+                    with patch.object(
+                        diarization, "detect", return_value=turns
+                    ) as detect_call:
+                        segments = transcribe_upload(
+                            str(path), "en", engine, speakers=args.models
+                        )
+                    if name == "meeting" and not detect_call.called:
+                        raise ValueError(
+                            "The upload did not consume the precomputed speaker turns"
+                        )
+                    labeled = sum(bool(s.speaker) for s in segments)
                 else:
                     models = args.models if args.stage == "upload" else ""
                     segments = transcribe_upload(
                         str(path), "en", engine, speakers=models
                     )
                     labeled = sum(bool(s.speaker) for s in segments)
-            elapsed = time.monotonic() - started
+            elapsed = time.monotonic() - started + precompute_seconds
             if name == "silence" and segments:
                 raise ValueError("Silence generated transcription")
             if name == "meeting" and not segments:
@@ -259,6 +322,8 @@ def main():
                 "asr_window_count": len(windows),
                 "prompted_windows": prompted_windows,
                 "seed": args.seed,
+                "precomputed_diarization_seconds": precompute_seconds,
+                "precomputed_diarization_peak_bytes": acoustic_peak,
             }
             if args.gold and name == "meeting":
                 from speaker_long_quality import (
