@@ -129,7 +129,13 @@ Overlay ini tidak menerbitkan port host. Pertahankan kedua opsi `-f` untuk setia
 staging privat. Jangan gabungkan dengan overlay small. Konfigurasi ini memerlukan image
 yang mendukung `REGISTRATION_ENABLED`. Buktikan penolakan akun baru sebelum mengizinkan akses.
 
-Staging Oracle masih perlu artefak ARM64, DNS staging yang disetujui, env privat terpisah, bucket dan DB uji. Pakai `COMPOSE_PROJECT_NAME=recaps-staging` dan direktori terpisah. Jalur publik masih ditahan. Di staging yang sudah memiliki rilis dan file env tervalidasi, urutan operasi:
+Staging Oracle masih perlu artefak ARM64, DNS staging yang disetujui, env privat terpisah, bucket dan DB uji. Pakai `COMPOSE_PROJECT_NAME=recaps-staging` dan direktori terpisah. Jalur publik masih ditahan.
+
+Untuk dua proyek Compose di host yang sama, jalankan `python3 -B scripts/check-environment-isolation.py --production NAMA_PROYEK_PRODUKSI --staging NAMA_PROYEK_STAGING` lewat jalur operator baca saja. Skrip memeriksa jaringan dan volume, konsistensi konfigurasi layanan, nama bucket serta penggunaan ulang kredensial. Keluaran hanya berisi status pemeriksaan. Host berbeda atau basis data eksternal memerlukan bukti identitas dan cakupan izin secara privat.
+
+Setelah konfigurasi dipastikan terpisah, gunakan akun sintetis khusus per lingkungan. Pastikan sesi sendiri diterima dan sesi dari lingkungan lain ditolak di kedua arah. Periksa izin bucket dengan objek sintetis, termasuk penolakan saat objek diakses identitas lingkungan lain. Laporan hanya memuat hasil uji tanpa cookie, URL bertanda tangan, DSN atau secret.
+
+Di staging yang sudah memiliki rilis dan file env tervalidasi, urutan operasi:
 
 ```bash
 export COMPOSE_PROJECT_NAME=recaps-staging
