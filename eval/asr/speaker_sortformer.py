@@ -392,6 +392,14 @@ def compare(mel, step, models, samples):
         calibrated_links = link_recording(voices, identity_threshold=0.60)
         calibrated_time = linked_time + time.monotonic() - before
         before = time.monotonic()
+        calibrated_nonoverlap = link_recording(
+            voices,
+            identity_threshold=0.60,
+            merge_nonoverlap=True,
+            same_window_threshold=0.60,
+        )
+        calibrated_nonoverlap_time = linked_time + time.monotonic() - before
+        before = time.monotonic()
         _, _, short_voices, _ = chunk_linked_diarization(
             pcm,
             extractor,
@@ -465,6 +473,12 @@ def compare(mel, step, models, samples):
                 "linked_calibrated": {
                     **score(reference, calibrated_links, stop, speaker_details=True),
                     "time_s": calibrated_time,
+                },
+                "linked_calibrated_nonoverlap": {
+                    **score(
+                        reference, calibrated_nonoverlap, stop, speaker_details=True
+                    ),
+                    "time_s": calibrated_nonoverlap_time,
                 },
                 "linked_ten_seconds": {
                     **score(reference, short_links, stop),

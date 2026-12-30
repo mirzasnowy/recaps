@@ -122,7 +122,12 @@ def consolidate_profiles(turns, anchors, witnesses):
 
 
 def link_recording(
-    speakers, *, core_frames=CORE, merge_nonoverlap=False, identity_threshold=0.69
+    speakers,
+    *,
+    core_frames=CORE,
+    merge_nonoverlap=False,
+    identity_threshold=0.69,
+    same_window_threshold=0.75,
 ):
     """Link the strongest agreements while keeping each window's voices distinct."""
     edges = []
@@ -178,7 +183,11 @@ def link_recording(
             if shared_window and (
                 not vectors[a]
                 or not vectors[b]
-                or any(float(x @ y) < 0.75 for x in vectors[a] for y in vectors[b])
+                or any(
+                    float(x @ y) < same_window_threshold
+                    for x in vectors[a]
+                    for y in vectors[b]
+                )
             ):
                 continue
         if confidence < 2 and any(
@@ -216,6 +225,17 @@ def check_nonoverlap_linking():
     assert len({t.speaker for t in link_recording(pieces, merge_nonoverlap=True)}) == 2
     pieces[1] = LocalSpeaker(0, second, second, np.array([0.7, np.sqrt(0.51)]))
     assert len({t.speaker for t in link_recording(pieces, merge_nonoverlap=True)}) == 2
+    assert (
+        len(
+            {
+                t.speaker
+                for t in link_recording(
+                    pieces, merge_nonoverlap=True, same_window_threshold=0.60
+                )
+            }
+        )
+        == 1
+    )
     pieces[1] = LocalSpeaker(2, second, second, np.array([0.62, np.sqrt(1 - 0.62**2)]))
     assert len({t.speaker for t in link_recording(pieces)}) == 2
     assert (
