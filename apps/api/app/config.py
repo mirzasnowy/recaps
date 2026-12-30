@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     asr_cpu_threads: int = Field(default=0, ge=0, le=64)
     diarization_model_dir: str = ""
     diarization_speech_recovery: bool = False
+    diarization_asr_window_seconds: int = Field(default=0, ge=0, le=480)
     sherpa_model_dir: str = ""
     silero_vad_model: str = ""
     embed_model_dir: str = ""

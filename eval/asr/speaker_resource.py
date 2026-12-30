@@ -5,7 +5,7 @@ import hashlib
 import json
 import resource
 import time
-from dataclasses import replace
+from contextlib import nullcontext
 from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
@@ -14,6 +14,7 @@ from app.services.asr.engines import (
     FasterWhisperEngine,
     _get_fw_model,
     _read_samples,
+    get_settings,
     transcribe_upload,
     wav_duration_sec,
 )
@@ -54,67 +55,41 @@ def transcribe_with_model_handoff(path, engine, models):
     return rows, activity
 
 
-def bounded_windows(audio, limit_seconds=240):
-    import numpy as np
-
-    maximum = limit_seconds * 16000
-    start = 0
-    while start + maximum < len(audio):
-        target = start + maximum
-        # Prefer the quietest 100 ms near the end of each window.
-        tail = audio[target - 24000 : target].reshape(-1, 1600)
-        frames = np.mean(np.square(tail), axis=1)
-        candidate = int(np.argmin(frames))
-        end = target - 24000 + candidate * 1600 + 800
-        yield start, end
-        start = end
-    if start < len(audio):
-        yield start, len(audio)
-
-
-class BoundedWhisper:
-    def __init__(self, recognizer):
-        self.recognizer = recognizer
-        self.windows = []
-
-    def transcribe(self, audio, **kwargs):
-        ranges = list(bounded_windows(audio))
-        self.windows.extend((a // 16, b // 16) for a, b in ranges)
-        if len(ranges) <= 1:
-            return self.recognizer.transcribe(audio, **kwargs)
-
-        first, last = ranges[0]
-        rows, info = self.recognizer.transcribe(audio[first:last], **kwargs)
-        # Finish each generator before opening the next one to avoid holding
-        # several Whisper input feature arrays at the same time.
-        return self._remaining(rows, ranges[1:], audio, kwargs), info
-
-    def _remaining(self, first_rows, ranges, audio, kwargs):
-        yield from first_rows
-        for start, end in ranges:
-            rows, _ = self.recognizer.transcribe(audio[start:end], **kwargs)
-            offset = start / 16000
-            for row in rows:
-                words = (
-                    None
-                    if row.words is None
-                    else [
-                        replace(w, start=w.start + offset, end=w.end + offset)
-                        for w in row.words
-                    ]
-                )
-                yield replace(
-                    row, start=row.start + offset, end=row.end + offset, words=words
-                )
-
-
 def transcribe_in_windows(path, engine, models):
-    from app.services.asr import engines
+    from app.services.asr import long_upload
 
-    recognizer = BoundedWhisper(_get_fw_model())
-    with patch.object(engines, "_get_fw_model", return_value=recognizer):
+    quiet_windows = long_upload.quiet_windows
+    windows = []
+
+    def capture(audio, seconds):
+        for start, end in quiet_windows(audio, seconds):
+            windows.append((start // 16, end // 16))
+            yield start, end
+
+    with (
+        patch.object(get_settings(), "diarization_asr_window_seconds", 240),
+        patch.object(long_upload, "quiet_windows", capture),
+    ):
         rows = transcribe_upload(str(path), "en", engine, speakers=models)
-    return rows, recognizer.windows
+    if not windows:
+        windows = [(0, round(wav_duration_sec(str(path)) * 1000))]
+    return rows, windows
+
+
+def capture_word_times():
+    from app.services.asr import diarization
+    from speaker_long_quality import tokens
+
+    words = []
+    attribute = diarization.attribute
+
+    def collect(segments, turns):
+        attribute(segments, turns)
+        for segment in segments:
+            middle = (segment.start_ms + segment.end_ms) // 2
+            words.extend((middle, t) for t in tokens(segment.text))
+
+    return words, patch.object(diarization, "attribute", collect)
 
 
 def main():
@@ -127,6 +102,7 @@ def main():
         choices=("upload", "asr", "diarization", "handoff", "windows"),
         default="upload",
     )
+    parser.add_argument("--gold", type=Path)
     args = parser.parse_args()
 
     engine = FasterWhisperEngine()
@@ -140,23 +116,31 @@ def main():
             started = time.monotonic()
             handoffs = []
             windows = []
-            if args.stage == "diarization":
-                from app.services.asr.diarization import detect
+            words, capture = (
+                capture_word_times()
+                if args.gold and name == "meeting"
+                else ([], nullcontext())
+            )
+            with capture:
+                if args.stage == "diarization":
+                    from app.services.asr.diarization import detect
 
-                segments = detect(_read_samples(str(path)), Path(args.models))
-                labeled = len(segments)
-            elif args.stage == "handoff":
-                segments, handoffs = transcribe_with_model_handoff(
-                    path, engine, args.models
-                )
-                labeled = sum(bool(s.speaker) for s in segments)
-            elif args.stage == "windows":
-                segments, windows = transcribe_in_windows(path, engine, args.models)
-                labeled = sum(bool(s.speaker) for s in segments)
-            else:
-                models = args.models if args.stage == "upload" else ""
-                segments = transcribe_upload(str(path), "en", engine, speakers=models)
-                labeled = sum(bool(s.speaker) for s in segments)
+                    segments = detect(_read_samples(str(path)), Path(args.models))
+                    labeled = len(segments)
+                elif args.stage == "handoff":
+                    segments, handoffs = transcribe_with_model_handoff(
+                        path, engine, args.models
+                    )
+                    labeled = sum(bool(s.speaker) for s in segments)
+                elif args.stage == "windows":
+                    segments, windows = transcribe_in_windows(path, engine, args.models)
+                    labeled = sum(bool(s.speaker) for s in segments)
+                else:
+                    models = args.models if args.stage == "upload" else ""
+                    segments = transcribe_upload(
+                        str(path), "en", engine, speakers=models
+                    )
+                    labeled = sum(bool(s.speaker) for s in segments)
             elapsed = time.monotonic() - started
             if name == "silence" and segments:
                 raise ValueError("Silence generated transcription")
@@ -206,6 +190,17 @@ def main():
                 "handoffs": handoffs,
                 "asr_window_count": len(windows),
             }
+            if args.gold and name == "meeting":
+                from speaker_long_quality import diagnostic_word_errors, reference_words
+
+                reference = reference_words(args.gold, "EN2002c", 180, expected_s)
+                if not reference or not words:
+                    raise ValueError(
+                        "No manual reference or upload word timing was captured"
+                    )
+                receipt["word_diagnostic"] = diagnostic_word_errors(
+                    reference, words, windows, expected_s
+                )
             output.write(json.dumps(receipt) + "\n")
             output.flush()
             print(json.dumps(receipt), flush=True)

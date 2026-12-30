@@ -19,8 +19,13 @@ def transcribe_upload(path: str, language: str | None, engine: AsrEngine, *,
     if language == "mixed" and isinstance(engine, FasterWhisperEngine):
         return engine.transcribe_mixed_upload(path, speakers)
     if speakers and isinstance(engine, FasterWhisperEngine):
-        if get_settings().diarization_speech_recovery:
-            return engine.transcribe(path, language, speakers=speakers, recover_speech=True)
+        settings = get_settings()
+        if settings.diarization_speech_recovery or settings.diarization_asr_window_seconds:
+            return engine.transcribe(
+                path, language, speakers=speakers,
+                recover_speech=settings.diarization_speech_recovery,
+                window_seconds=settings.diarization_asr_window_seconds,
+            )
         return engine.transcribe(path, language, speakers=speakers)
     return engine.transcribe(path, language)
 
@@ -158,13 +163,13 @@ class FasterWhisperEngine:
             raise AsrError(str(exc)) from exc
 
     def transcribe(self, wav_path: str, language: str | None, *,
-                   speakers: str = "", recover_speech: bool = False) -> list[AsrSegment]:
+                   speakers: str = "", recover_speech: bool = False,
+                   window_seconds: int = 0) -> list[AsrSegment]:
         try:
             mixed = language == "mixed"
             audio = _read_samples(wav_path)
             model = _get_fw_model()
-            segs, _info = model.transcribe(
-                audio,
+            options = dict(
                 word_timestamps=bool(speakers),
                 language=None if mixed else language,
                 multilingual=mixed,
@@ -172,6 +177,14 @@ class FasterWhisperEngine:
                 vad_filter=True,
                 beam_size=5,
             )
+            if speakers and language in {"id", "en"} and window_seconds:
+                from app.services.asr.long_upload import transcribe_in_windows
+
+                segs, _info = transcribe_in_windows(
+                    model, audio, max(60, window_seconds), **options
+                )
+            else:
+                segs, _info = model.transcribe(audio, **options)
             detected = getattr(_info, "language", None)
             rows = list(segs)
             segments = [

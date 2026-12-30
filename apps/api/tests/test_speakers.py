@@ -241,7 +241,7 @@ def test_untimed_punctuation_preserves_the_two_word_clocks():
 
 
 def test_upload_recovers_only_words_inside_the_gap_and_preserves_original_on_error(monkeypatch):
-    settings = SimpleNamespace(diarization_speech_recovery=True)
+    settings = SimpleNamespace(diarization_speech_recovery=True, diarization_asr_window_seconds=0)
     monkeypatch.setattr(engines, "get_settings", lambda: settings)
     monkeypatch.setattr(engines, "_read_samples", lambda _: [0.0] * 128000)
     turns = []

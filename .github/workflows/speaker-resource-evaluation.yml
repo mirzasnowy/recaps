@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'eval/asr/speaker_resource.py'
+      - 'eval/asr/speaker_long_quality.py'
+      - 'apps/api/app/services/asr/long_upload.py'
       - '.github/workflows/speaker-resource-evaluation.yml'
 
 permissions:
@@ -22,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [windows]
+        stage: [upload, windows]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +43,8 @@ jobs:
           mkdir -p "$fixtures" "$models/whisper" "$models/speakers"
           base=https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/sdm
           curl -fsSL --retry 2 --max-time 150 -o "$fixtures/source.wav" "$base/EN2002c.Mix-Headset.wav"
+          annotations=https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/annotations
+          curl -fsSL --retry 2 --max-time 150 -o "$fixtures/ami-words.zip" "$annotations/ami_public_manual_1.6.2.zip"
           ffmpeg -nostdin -v error -threads 1 -ss 180 -i "$fixtures/source.wav" -t 1800 \
             -c:a pcm_s16le -ar 16000 -ac 1 "$fixtures/meeting.wav"
           ffmpeg -nostdin -v error -threads 1 -f lavfi -i anullsrc=r=16000:cl=mono \
@@ -72,9 +76,11 @@ jobs:
             -v "$RUNNER_TEMP/long-models:/models:ro" \
             -v "$RUNNER_TEMP/long-meeting:/fixtures:ro" \
             -v "$PWD/eval/asr/speaker_resource.py:/app/resource_probe.py:ro" \
+            -v "$PWD/eval/asr/speaker_long_quality.py:/app/speaker_long_quality.py:ro" \
             -v "$PWD/resource-results:/results" \
             "recaps-resource:$GITHUB_RUN_ID" python -B /app/resource_probe.py \
-            /models/speakers /fixtures /results/long-resource.jsonl --stage "${{ matrix.stage }}"
+            /models/speakers /fixtures /results/long-resource.jsonl --stage "${{ matrix.stage }}" \
+            --gold /fixtures/ami-words.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
