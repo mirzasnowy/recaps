@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import onnxruntime as ort
 from scipy.optimize import linear_sum_assignment
-from speaker_chunk_link import chunk_linked_diarization
+from speaker_chunk_link import chunk_linked_diarization, link_recording
 from speaker_scores import Turn, score
 
 
@@ -337,13 +337,16 @@ def compare(mel, step, models, samples):
         candidate_time = time.monotonic() - before
         preferred = prefer_additional_supported_speakers(standard, candidate)
         before = time.monotonic()
-        linked, consolidated, linked_windows = chunk_linked_diarization(
+        linked, consolidated, voices, linked_windows = chunk_linked_diarization(
             pcm,
             extractor,
             lambda clip: streaming_predictions(mel, step, clip),
             sortformer_turns,
         )
         linked_time = time.monotonic() - before
+        before = time.monotonic()
+        global_links = link_recording(voices)
+        global_time = linked_time + time.monotonic() - before
         examples.append(
             {
                 "id": path.stem,
@@ -370,6 +373,10 @@ def compare(mel, step, models, samples):
                 "linked_consolidated": {
                     **score(reference, consolidated, stop),
                     "time_s": linked_time,
+                },
+                "linked_global": {
+                    **score(reference, global_links, stop),
+                    "time_s": global_time,
                 },
                 "thresholds": {
                     f"{onset:.2f}/{frames}": score(

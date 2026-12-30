@@ -1,5 +1,7 @@
 """Experimental linking of short local diarization windows inside one recording."""
 
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from speaker_scores import Turn
@@ -9,6 +11,14 @@ SAMPLES_PER_FRAME = 1280
 CORE = 250
 CONTEXT = 25
 MAX_SPEAKERS = 12
+
+
+@dataclass
+class LocalSpeaker:
+    window: int
+    full_turns: list[Turn]
+    core_turns: list[Turn]
+    embedding: np.ndarray | None
 
 
 def temporal_overlap(a, b, left, right):
@@ -111,11 +121,69 @@ def consolidate_profiles(turns, anchors, witnesses):
     return [Turn(t.start, t.end, merged.get(t.speaker, t.speaker)) for t in turns]
 
 
+def link_recording(speakers):
+    """Link the strongest agreements while keeping each window's voices distinct."""
+    edges = []
+    for i, first in enumerate(speakers):
+        for j, second in enumerate(speakers[:i]):
+            distance = first.window - second.window
+            if distance == 0:
+                continue
+            both = first.embedding is not None and second.embedding is not None
+            identity = float(first.embedding @ second.embedding) if both else 0.0
+            if distance == 1:
+                boundary = first.window * CORE * FRAME_MS
+                context = CONTEXT * FRAME_MS
+                shared, iou = temporal_overlap(
+                    first.full_turns,
+                    second.full_turns,
+                    boundary - context,
+                    boundary + context,
+                )
+                if shared >= 320 and iou >= 0.38 and (not both or identity >= 0.45):
+                    edges.append((2 + iou, i, j))
+                    continue
+            if identity >= 0.69:
+                edges.append((identity, i, j))
+
+    parents = list(range(len(speakers)))
+    windows = [{speaker.window} for speaker in speakers]
+    vectors = [[s.embedding] if s.embedding is not None else [] for s in speakers]
+
+    def root(node):
+        while parents[node] != node:
+            node = parents[node]
+        return node
+
+    for confidence, i, j in sorted(edges, reverse=True):
+        a, b = root(i), root(j)
+        if windows[a] & windows[b]:
+            continue
+        if confidence < 2 and any(
+            float(left @ right) < 0.53 for left in vectors[a] for right in vectors[b]
+        ):
+            continue
+        a, b = sorted((a, b))
+        parents[b] = a
+        windows[a].update(windows[b])
+        vectors[a].extend(vectors[b])
+
+    return sorted(
+        (
+            Turn(turn.start, turn.end, f"speaker-{root(i) + 1}")
+            for i, speaker in enumerate(speakers)
+            for turn in speaker.core_turns
+        ),
+        key=lambda turn: (turn.start, turn.end, turn.speaker),
+    )
+
+
 def chunk_linked_diarization(pcm, extractor, predict, decode):
     anchors = {}
     witnesses = {}
     previous = {}
     output = []
+    pieces = []
     window_count = 0
     total = (len(pcm) + SAMPLES_PER_FRAME - 1) // SAMPLES_PER_FRAME
     for start in range(0, total, CORE):
@@ -157,6 +225,10 @@ def chunk_linked_diarization(pcm, extractor, predict, decode):
                 for t in turns
                 if t.start < end * FRAME_MS and t.end > start * FRAME_MS
             ]
+            if core:
+                pieces.append(
+                    LocalSpeaker(window_count - 1, turns, core, vectors[slot])
+                )
             speaker = matches.get(slot)
             if speaker is None:
                 if not core or len(anchors) >= MAX_SPEAKERS:
@@ -176,4 +248,9 @@ def chunk_linked_diarization(pcm, extractor, predict, decode):
             output.extend(
                 Turn(t.start, t.end, speaker) for t in core if t.end > t.start
             )
-    return output, consolidate_profiles(output, anchors, witnesses), window_count
+    return (
+        output,
+        consolidate_profiles(output, anchors, witnesses),
+        pieces,
+        window_count,
+    )
