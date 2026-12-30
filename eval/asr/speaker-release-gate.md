@@ -29,6 +29,8 @@ Tekan trade-off terhadap pembanding per bahasa, suasana, durasi, dan jumlah oran
 
 ## Manifest uji akhir
 
+Sebelum menetapkan set uji, cocokkan sumber dengan daftar data latih model dasar dan pengembangan Recaps. [NVIDIA](https://huggingface.co/nvidia/Nemotron-3-Diarization#training-and-evaluation-datasets) mencantumkan seluruh ICSI untuk pelatihan Nemotron. Semua 24 rapat ICSI dikeluarkan dari uji independen untuk model tersebut. Inventaris ICSI hanya untuk diagnostik. [Protokol transfer](speaker-transfer-v1.md) menetapkan kelompok uji terpisah. Uji transfer belum menggantikan audit rilis.
+
 Jalankan `python -B eval/asr/speaker_holdout.py /path/private/manifest.json`. Manifest JSON versi 1 memiliki daftar `holdout` dan objek `development` dengan daftar `session_groups` dan `speaker_pools`. Setiap kasus memiliki ID, `language` (`id`, `en`, atau `mixed`), `speech` (`natural`), `condition`, `source_uri`, `license`, `reference_kind` (`human`), dan kelompok sesi serta pembicara anonim. Sertakan jalur relatif `audio`, `rttm`, `stm` dengan SHA-256 untuk masing-masing berkas. Isi `review` dengan `independently-reviewed` setelah peninjau kedua memeriksa anotasi. Catatan tertinjau membutuhkan bukti peninjauan dari sumber atau operator.
 
 Referensi STM dan RTTM memakai ID kasus dan label pembicara yang sama. Setiap kasus berisi satu rapat tanpa sesi yang dipakai ulang di holdout. Hitungan contoh overlap memerlukan tumpang tindih sedikitnya satu detik. Validator memeriksa data dan cakupan. Skor kualitas, resource, CI dan integrasi tetap harus dilaporkan dari hasil ukur.

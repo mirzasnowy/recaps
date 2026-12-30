@@ -1,6 +1,7 @@
 {
   "version": 1,
-  "status": "candidate_references_pending_independent_review",
+  "status": "excluded_from_nemotron_holdout_full_corpus_used_in_training",
+  "exclusion_source": "https://huggingface.co/nvidia/Nemotron-3-Diarization#training-and-evaluation-datasets",
   "language": "en",
   "source_uri": "https://groups.inf.ed.ac.uk/ami/icsi/download/",
   "mirror_revision": "e0cf8ffbd8d4e6a876378e68bdba0119b382c9c8",

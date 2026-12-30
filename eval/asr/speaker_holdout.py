@@ -79,6 +79,10 @@ def validate(manifest_path):
         raise ValueError("Freeze the development session and speaker groups first")
     for row in manifest["holdout"]:
         case = row["id"]
+        if manifest.get("frozen", {}).get("model_sha256") == (
+            "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6"
+        ):
+            reject_icsi(row)
         if not case or case in seen_ids:
             raise ValueError("Duplicate or missing recording ID")
         seen_ids.add(case)
@@ -161,6 +165,18 @@ def validate(manifest_path):
         "independently_reviewed": double_review,
         "audio_seconds_by_case": audio_seconds_by_case,
     }
+
+
+def reject_icsi(row):
+    """Exclude known pretraining data even if the local file is renamed."""
+    inventory = Path(__file__).with_name("speaker-icsi-candidates.json")
+    cases = json.loads(inventory.read_text(encoding="utf8"))["cases"]
+    if "icsi" in row["source_uri"].lower() or any(
+        row[field] == item[field]
+        for item in cases
+        for field in ("audio_sha256", "rttm_sha256", "stm_sha256")
+    ):
+        raise ValueError("ICSI was used to train Nemotron")
 
 
 if __name__ == "__main__":
