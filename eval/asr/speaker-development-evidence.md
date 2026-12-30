@@ -85,4 +85,8 @@ Uji pengurai ICSI pada dua jendela masing-masing 15 menit memakai XML dari rilis
 
 [Fingerprint ICSI](https://github.com/mirzasnowy/recaps/actions/runs/52724021899) menyelesaikan 24 jendela tersebut. [Daftar calon kelompok Inggris](speaker-icsi-candidates.json) menyimpan hash audio, RTTM dan STM. Belum ada putusan peninjau independen atau hasil inferensi pada 24 jendela itu.
 
+## Skrining bilingual pada podcast Maleo
+
+[Skrining semua 45 klip podcast Maleo](https://github.com/mirzasnowy/recaps/actions/runs/52737393604) memakai segmen pembicara tunggal dari RTTM manusia. Satu klip, POD_005, punya prioritas tinggi dengan estimasi 24 detik Indonesia dan 2,391 detik Inggris pada label pembicara yang berbeda. Empat klip meragukan dan 40 memiliki prioritas rendah. Untuk PCM POD_005 yang sama, DER Sherpa 44,38% dan Sortformer 25,63%. Kedua model salah menghitung jumlah pembicara. Kata Inggris singkat bisa luput dari skrining. Pemeriksaan silang SpeechBrain dan peninjauan acuan belum selesai. Hasil skrining tidak masuk audit holdout.
+
 Pada [audit 50 kasus](https://github.com/mirzasnowy/recaps/actions/runs/52628063983), bootstrap yang mengelompokkan sumber yang sama menghasilkan sembilan kelompok sumber. Penurunan DER 21,17 poin memiliki interval bootstrap 95% dari 9,26 sampai 33,02 poin. Perubahan jumlah tepat naik 12 poin dengan interval dari turun 9,26 sampai naik 34,78 poin. Interval ini hanya diagnostik data pengembangan. Di luar set ini masih diperlukan rekaman manusia multibahasa yang dibekukan terpisah sesuai protokol rilis.
