@@ -282,6 +282,9 @@ def app_route_results(path, pcm, case, reference, speaker_ref, models):
         words_total = sum(len(value["words"].split()) for value in attributed)
         results[name]["speaker_word_metrics"] = {
             **matched_word_labels(reference, observations, speaker_ref),
+            "overlap": matched_word_labels(
+                reference, observations, speaker_ref, overlap=True
+            ),
             "tcp_errors": int(label_score.errors),
             "reference_words": int(label_score.length),
             "observed_words": words_total,

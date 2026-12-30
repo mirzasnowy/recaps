@@ -2,6 +2,8 @@
 
 import argparse
 import json
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
 
@@ -19,8 +21,47 @@ def rate(value):
     return value["errors"] / value["length"]
 
 
-def matched_word_labels(reference, observations, speaker_turns):
-    """Check labels on exact words matched one-to-one outside reference overlap."""
+def match_word_timings(gold, observed, tolerance_ms=500):
+    """Maximize exact one-to-one word matches, then minimize timing error."""
+    from scipy.sparse import csr_matrix
+    from scipy.sparse.csgraph import min_weight_full_bipartite_matching
+
+    observed_by_word = defaultdict(list)
+    for index, (word, middle, _) in enumerate(observed):
+        observed_by_word[word].append((middle, index))
+    for candidates in observed_by_word.values():
+        candidates.sort()
+    # Each reference has its own unmatched column. The cost ensures one more
+    # match always outweighs the largest possible total difference in timing.
+    unmatched = (len(gold) + 1) * (tolerance_ms + 1)
+    offsets = [0]
+    columns = []
+    costs = []
+    for index, (word, middle, _) in enumerate(gold):
+        candidates = observed_by_word[word]
+        left = bisect_left(candidates, (middle - tolerance_ms, -1))
+        right = bisect_right(candidates, (middle + tolerance_ms, len(observed)))
+        for position, hypothesis in candidates[left:right]:
+            columns.append(hypothesis)
+            costs.append(abs(position - middle) + 1)
+        columns.append(len(observed) + index)
+        costs.append(unmatched)
+        offsets.append(len(costs))
+    if not gold:
+        return []
+    problem = csr_matrix(
+        (costs, columns, offsets), shape=(len(gold), len(observed) + len(gold))
+    )
+    rows, matched = min_weight_full_bipartite_matching(problem)
+    return [
+        (int(i), int(j))
+        for i, j in zip(rows, matched, strict=True)
+        if j < len(observed)
+    ]
+
+
+def matched_word_labels(reference, observations, speaker_turns, *, overlap=False):
+    """Check exact word matches in a single reference activity group."""
     import numpy as np
     from scipy.optimize import linear_sum_assignment
 
@@ -29,35 +70,22 @@ def matched_word_labels(reference, observations, speaker_turns):
             if len(row["words"].split()) != 1:
                 continue
             middle = round(500 * (row["start_time"] + row["end_time"]))
-            if (
-                isolated
-                and len(
+            if isolated:
+                active_count = len(
                     {
                         turn.speaker
                         for turn in speaker_turns
                         if turn.start <= middle < turn.end
                     }
                 )
-                != 1
-            ):
-                continue
+                if not active_count or (active_count >= 2) != overlap:
+                    continue
             yield row["words"], middle, row["speaker"]
 
     gold = list(timed_words(reference, isolated=True))
     observed = list(timed_words(row for aligned, row in observations if aligned))
-    matches = np.zeros((len(gold), len(observed)), dtype=np.int32)
-    for i, (word, middle, _) in enumerate(gold):
-        for j, (recognized, position, _) in enumerate(observed):
-            distance = abs(middle - position)
-            if word == recognized and distance <= 500:
-                # The larger base weight prioritizes matching more words over
-                # smaller timing differences among equally large assignments.
-                matches[i, j] = (len(gold) + 1) * 501 - distance
-    gold_ids, observed_ids = linear_sum_assignment(matches, maximize=True)
     pairs = [
-        (gold[i][2], observed[j][2])
-        for i, j in zip(gold_ids, observed_ids, strict=True)
-        if matches[i, j]
+        (gold[i][2], observed[j][2]) for i, j in match_word_timings(gold, observed)
     ]
     gold_speakers = {name: i for i, name in enumerate(sorted({v[2] for v in gold}))}
     observed_speakers = {
@@ -72,7 +100,7 @@ def matched_word_labels(reference, observations, speaker_turns):
             labeled += 1
     true_ids, predicted_ids = linear_sum_assignment(votes, maximize=True)
     return {
-        "eligible_nonoverlap_words": len(gold),
+        "eligible_overlap_words" if overlap else "eligible_nonoverlap_words": len(gold),
         "matched_exact_words": len(pairs),
         "matched_with_label": labeled,
         "matched_with_correct_label": int(votes[true_ids, predicted_ids].sum()),

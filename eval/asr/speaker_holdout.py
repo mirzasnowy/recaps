@@ -71,6 +71,7 @@ def validate(manifest_path):
     dev = manifest["development"]
     seen_ids, seen_audio = set(), set()
     holdout_sessions = set()
+    audio_seconds_by_case = {}
     members = Counter()
     overlap_cases = long_cases = noisy_cases = many_cases = 0
     used = {key: set(dev[key]) for key in ("session_groups", "speaker_pools")}
@@ -117,6 +118,7 @@ def validate(manifest_path):
             duration = file.getnframes() / 16000
         if not 2 <= duration <= 1800:
             raise ValueError(f"{case}: duration is outside the release profile")
+        audio_seconds_by_case[case] = duration
         speakers, overlap = read_reference(rttm, case, duration)
         if (
             not 2 <= len(speakers) <= 6
@@ -157,6 +159,7 @@ def validate(manifest_path):
         "noisy": noisy_cases,
         "four_or_more": many_cases,
         "independently_reviewed": double_review,
+        "audio_seconds_by_case": audio_seconds_by_case,
     }
 
 
