@@ -50,8 +50,9 @@ def cohort(part):
     return meetings[int(part[-1]) :: 5]
 
 
-def prepare(root, cases):
-    prepare_model(root)
+def prepare(root, cases, *, model_cache=True):
+    if model_cache:
+        prepare_model(root)
     with TemporaryDirectory() as tmp:
         for case in cases:
             if case.startswith("MTG_"):
