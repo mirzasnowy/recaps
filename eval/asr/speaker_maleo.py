@@ -24,7 +24,7 @@ RELEASE = (
 )
 
 
-def development_cases(directory):
+def development_cases(directory, size=12):
     """Freeze the development subset without looking at model scores."""
     specification = download(
         directory, "dataset_specification.csv", f"{SOURCE}/dataset_specification.csv"
@@ -41,12 +41,12 @@ def development_cases(directory):
     selected = []
     for files in by_speaker_count.values():
         files.sort()
-    while len(selected) < 12 and any(by_speaker_count.values()):
+    while len(selected) < size and any(by_speaker_count.values()):
         for count in sorted(by_speaker_count):
-            if by_speaker_count[count] and len(selected) < 12:
+            if by_speaker_count[count] and len(selected) < size:
                 selected.append((by_speaker_count[count].pop(0), count))
-    if len(selected) != 12:
-        raise ValueError("Expected 12 development recordings")
+    if len(selected) != size:
+        raise ValueError(f"Expected {size} development recordings")
     return selected
 
 
@@ -109,7 +109,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("results", type=Path)
     parser.add_argument(
-        "--study", choices=("embeddings", "segmentation"), default="embeddings"
+        "--study",
+        choices=("embeddings", "segmentation", "reassignment"),
+        default="embeddings",
     )
     args = parser.parse_args()
     check_scorer()
@@ -119,14 +121,14 @@ def main():
         args.results.open("w", encoding="utf8") as output,
     ):
         root = Path(tmp)
-        selected = development_cases(root)
+        selected = development_cases(root, 28 if args.study == "reassignment" else 12)
         models = (
             control_models(root)
             if args.study == "embeddings"
             else {"wespeaker": model_directory(root)}
         )
         print("Development cases:", ", ".join(name for name, _ in selected), flush=True)
-        for name, expected in selected:
+        for position, (name, expected) in enumerate(selected):
             wav = download(root, name + ".wav", f"{SOURCE}/AUDIO/{name}.wav")
             rttm = download(root, name + ".rttm", f"{SOURCE}/RTTM_REF/{name}.rttm")
             signal = read_audio(wav, 90)[:, 0]
@@ -136,6 +138,7 @@ def main():
             receipt = {
                 "id": name,
                 "study": args.study,
+                "development_subset": "initial" if position < 12 else "additional",
                 "human_reference": "Maleo RTTM_REF",
                 "dataset_revision": REVISION,
                 "signal_sha256": hashlib.sha256(signal.tobytes()).hexdigest(),
@@ -143,9 +146,40 @@ def main():
                 "duration_ms": stop,
                 "models": {},
             }
-            for variant, path, threshold, options, balance in configurations(
-                models, args.study, expected
-            ):
+            if args.study == "reassignment":
+                from speaker_reassignment import clean_embeddings, reassign
+
+                path = models["wespeaker"]
+                started = time.monotonic()
+                baseline = diarization.detect(samples, path)
+                base_time = time.monotonic() - started
+                receipt["models"]["default"] = {
+                    **score(reference, baseline, stop),
+                    "time_s": base_time,
+                }
+                started = time.monotonic()
+                vectors = clean_embeddings(samples, baseline, path)
+                embedding_time = time.monotonic() - started
+                for margin in (0.10, 0.18):
+                    started = time.monotonic()
+                    turns = reassign(baseline, vectors, margin)
+                    elapsed = base_time + embedding_time + time.monotonic() - started
+                    receipt["models"][f"reassigned/{margin:.2f}"] = {
+                        **score(reference, turns, stop),
+                        "time_s": elapsed,
+                        "changed_turns": sum(
+                            a.speaker != b.speaker
+                            for a, b in zip(baseline, turns, strict=True)
+                        ),
+                    }
+                if receipt["models"]["default"]["ref"] != expected:
+                    raise ValueError(f"{name}: speaker count and RTTM disagree")
+            probes = (
+                []
+                if args.study == "reassignment"
+                else configurations(models, args.study, expected)
+            )
+            for variant, path, threshold, options, balance in probes:
                 before = time.monotonic()
                 audio = even_levels(samples) if balance else samples
                 result = diarization.detect(
