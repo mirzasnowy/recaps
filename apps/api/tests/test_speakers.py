@@ -220,6 +220,26 @@ def test_exclusive_intervals_exclude_simultaneous_speakers():
     }
 
 
+def test_untimed_punctuation_preserves_the_two_word_clocks():
+    raw = SimpleNamespace(words=[
+        SimpleNamespace(start=0, end=0, word='"'),
+        SimpleNamespace(start=0, end=0.6, word="Ya"),
+        SimpleNamespace(start=0.6, end=0.6, word='."'),
+        SimpleNamespace(start=0.6, end=1, word=" Thanks"),
+    ])
+    segments = [AsrSegment(0, 1000, '"Ya." Thanks', language="id")]
+    output = diarization.label_upload(
+        [], segments, [(raw, 0)], "", turns=[Turn(0, 600, 4), Turn(600, 1000, 2)],
+    )
+    assert [(r.start_ms, r.end_ms, r.text, r.speaker, r.language) for r in output] == [
+        (0, 600, '"Ya."', "Speaker 1", "id"),
+        (600, 1000, "Thanks", "Speaker 2", "id"),
+    ]
+    raw.words[2].word = " beda"
+    segments = [AsrSegment(0, 1000, '"Ya beda Thanks', language="id")]
+    assert diarization._aligned_words(segments[0], raw, 0) == []
+
+
 def test_upload_recovers_only_words_inside_the_gap_and_preserves_original_on_error(monkeypatch):
     settings = SimpleNamespace(diarization_speech_recovery=True)
     monkeypatch.setattr(engines, "get_settings", lambda: settings)

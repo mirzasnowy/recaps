@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 
 from app.observability import get_logger
@@ -303,20 +304,29 @@ def attribute(segments: list[AsrSegment], turns: list[Turn]) -> None:
 
 
 def _aligned_words(segment: AsrSegment, row, offset: int) -> list[AsrSegment]:
-    words = [
-        AsrSegment(
-            max(segment.start_ms, offset + round(word.start * 1000)),
-            min(segment.end_ms, offset + round(word.end * 1000)),
-            word.word,
-            language=segment.language,
-        )
-        for word in getattr(row, "words", None) or ()
-    ]
-    if (
-        not words
-        or any(not w.text.strip() or w.end_ms <= w.start_ms for w in words)
-        or "".join(w.text for w in words).strip() != segment.text
-    ):
+    raw = getattr(row, "words", None) or ()
+    if not raw or "".join(word.word for word in raw).strip() != segment.text:
+        return []
+
+    words = []
+    prefix = ""
+    for word in raw:
+        finite = isfinite(word.start) and isfinite(word.end)
+        start = max(segment.start_ms, offset + round(word.start * 1000)) if finite else 0
+        end = min(segment.end_ms, offset + round(word.end * 1000)) if finite else 0
+        if end <= start or not word.word.strip():
+            if any(character.isalnum() for character in word.word):
+                return []
+            # Punctuation with no duration carries text without extending the
+            # adjacent word's timestamp or creating another speaker turn.
+            if words:
+                words[-1].text += word.word
+            else:
+                prefix += word.word
+            continue
+        words.append(AsrSegment(start, end, prefix + word.word, language=segment.language))
+        prefix = ""
+    if not words:
         return []
 
     for first, second in zip(words, words[1:], strict=False):
