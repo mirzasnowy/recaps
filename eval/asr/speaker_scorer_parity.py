@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
 from speaker_scores import Turn, score
 
 
@@ -88,6 +89,20 @@ def compare(dscore):
         )
         if external.returncode:
             raise RuntimeError(external.stderr)
+    # dscore computes DER on exact RTTM intervals and JER on a frame grid.
+    # A floating-point frame boundary can move an interval by 1 ms.
+    grid = 0.001 * np.arange(3000)
+
+    def quantize(turns):
+        return [
+            Turn(
+                int(np.searchsorted(grid, turn.start / 1000)),
+                int(np.searchsorted(grid, turn.end / 1000)),
+                turn.speaker,
+            )
+            for turn in turns
+        ]
+
     report = {}
     for line in external.stdout.splitlines():
         fields = line.split()
@@ -95,11 +110,25 @@ def compare(dscore):
             continue
         case, der, jer = fields[:3]
         measured = score(reference[case], predicted[case], 3000)
+        rounded_ref, rounded_hyp = (
+            quantize(rows[case]) for rows in (reference, predicted)
+        )
+        rounded = score(rounded_ref, rounded_hyp, 3000)
+        shift = max(
+            max(abs(raw.start - q.start), abs(raw.end - q.end))
+            for raw, q in zip(
+                reference[case] + predicted[case],
+                rounded_ref + rounded_hyp,
+                strict=True,
+            )
+        )
         report[case] = {
             "ours_der_pct": 100 * measured["der"],
             "ours_jer_pct": 100 * measured["jer"],
             "official_der_pct": float(der),
             "official_jer_pct": float(jer),
+            "ours_grid_jer_pct": 100 * rounded["jer"],
+            "boundary_shift_ms": shift,
         }
     if set(report) != alternatives.keys():
         raise ValueError("dscore did not report all fixture cases")
@@ -113,10 +142,12 @@ def main():
     report = compare(args.dscore)
     print(json.dumps(report, indent=2))
     if any(
-        not math.isfinite(row[f"official_{metric}_pct"])
-        or abs(row[f"ours_{metric}_pct"] - row[f"official_{metric}_pct"]) > 0.01
+        row["boundary_shift_ms"] > 1
+        or not math.isfinite(row["official_der_pct"])
+        or not math.isfinite(row["official_jer_pct"])
+        or abs(row["ours_der_pct"] - row["official_der_pct"]) > 0.01
+        or abs(row["ours_grid_jer_pct"] - row["official_jer_pct"]) > 0.01
         for row in report.values()
-        for metric in ("der", "jer")
     ):
         raise SystemExit(
             "DER or JER differs from dscore by more than 0.01 percentage points"
