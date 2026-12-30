@@ -1,0 +1,85 @@
+name: Offline speaker upload integration
+
+on:
+  pull_request:
+    paths:
+      - 'apps/api/app/services/asr/nemotron_*.py'
+      - 'eval/asr/speaker_upload_integration.py'
+      - '.github/workflows/speaker-upload-integration.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Real upload with optional diarization on ${{ matrix.fixture }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [indonesian, english, mixed, long]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Build the app and independent CPU inference environment
+        run: |
+          docker build -t "recaps-speaker-upload:$GITHUB_RUN_ID" -f - . <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg espeak-ng \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir uv
+          WORKDIR /app
+          COPY apps/api/pyproject.toml apps/api/uv.lock apps/api/prices.yaml ./
+          RUN uv sync --frozen --extra ml --no-dev \
+            && uv pip install --python /app/.venv/bin/python scipy==1.15.3
+          RUN python -m venv /diar \
+            && /diar/bin/pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu \
+            && /diar/bin/pip install --no-cache-dir transformers==5.23.0 numpy==2.2.6 scipy==1.15.3
+          COPY apps/api/app /app/app
+          COPY eval/asr /probe
+          EOF
+      - name: Fetch only pinned public fixtures and models
+        env:
+          FIXTURE: ${{ matrix.fixture }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/speaker-input" "$RUNNER_TEMP/speaker-output"
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 80 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e HF_HOME=/tmp/hf -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/speaker-input:/data" \
+            "recaps-speaker-upload:$GITHUB_RUN_ID" /diar/bin/python -B /probe/speaker_upload_integration.py /data "$FIXTURE" --prepare
+      - name: Upload, persist, rename and export without networking
+        env:
+          FIXTURE: ${{ matrix.fixture }}
+        run: |
+          container="recaps-speaker-upload-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          set +e
+          docker run --name "$container" --network none --read-only \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 80 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e PYTHONPATH=/app -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e NUMBA_CACHE_DIR=/tmp/numba \
+            -v "$RUNNER_TEMP/speaker-input:/data:ro" -v "$RUNNER_TEMP/speaker-output:/tmp" \
+            "recaps-speaker-upload:$GITHUB_RUN_ID" /app/.venv/bin/python -B \
+            /probe/speaker_upload_integration.py /data "$FIXTURE" --result /tmp/receipt.json
+          status=$?
+          docker inspect --format '{{json .State}}' "$container" > state.json
+          if test -s "$RUNNER_TEMP/speaker-output/receipt.json"; then
+            cp "$RUNNER_TEMP/speaker-output/receipt.json" receipt.json
+          fi
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-upload-${{ matrix.fixture }}
+          path: |
+            receipt.json
+            state.json
+          if-no-files-found: error
+          retention-days: 30

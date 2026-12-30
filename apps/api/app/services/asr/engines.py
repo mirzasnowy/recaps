@@ -15,18 +15,28 @@ log = get_logger("recaps.asr")
 
 
 def transcribe_upload(path: str, language: str | None, engine: AsrEngine, *,
-                       speakers: str = "") -> list[AsrSegment]:
+                       speakers: str = "", nemotron: bool = False) -> list[AsrSegment]:
+    turns = None
+    if nemotron and isinstance(engine, FasterWhisperEngine):
+        from app.services.asr.nemotron_upload import predict_upload
+
+        try:
+            # Complete the acoustic child process before loading Whisper.
+            turns = predict_upload(path, round(wav_duration_sec(path) * 1000),
+                                   get_settings(), language=language)
+        except Exception:
+            log.warning("nemotron_upload_unavailable")
     if language == "mixed" and isinstance(engine, FasterWhisperEngine):
-        return engine.transcribe_mixed_upload(path, speakers)
-    if speakers and isinstance(engine, FasterWhisperEngine):
+        return engine.transcribe_mixed_upload(path, speakers, acoustic_turns=turns)
+    if (speakers or turns) and isinstance(engine, FasterWhisperEngine):
         settings = get_settings()
         if settings.diarization_speech_recovery or settings.diarization_asr_window_seconds:
             return engine.transcribe(
-                path, language, speakers=speakers,
+                path, language, speakers=speakers, acoustic_turns=turns,
                 recover_speech=settings.diarization_speech_recovery,
                 window_seconds=settings.diarization_asr_window_seconds,
             )
-        return engine.transcribe(path, language, speakers=speakers)
+        return engine.transcribe(path, language, speakers=speakers, acoustic_turns=turns)
     return engine.transcribe(path, language)
 
 
@@ -135,27 +145,31 @@ def _speaker_regions(regions, turns):
 class FasterWhisperEngine:
     name = "faster_whisper"
 
-    def transcribe_mixed_upload(self, wav_path: str, speakers: str = "") -> list[AsrSegment]:
+    def transcribe_mixed_upload(
+        self, wav_path: str, speakers: str = "", *, acoustic_turns=None,
+    ) -> list[AsrSegment]:
         # Run language detection per speech region, including for clips under 30 seconds.
         try:
             model = _get_fw_model()
             audio = _read_samples(wav_path)
             segments = []
             aligned = []
-            turns = []
-            if speakers:
+            turns = acoustic_turns
+            if speakers and turns is None:
                 from app.services.asr.diarization import detect
 
                 try:
                     turns = detect(audio, Path(speakers))
                 except Exception:
                     log.warning("speakers_unavailable")
-            for start, end in _speaker_regions(_mixed_regions(audio), turns):
+            boundaries = turns if acoustic_turns is None and turns else []
+            for start, end in _speaker_regions(_mixed_regions(audio), boundaries):
                 for left, right, language in _mixed_language_windows(model, audio, start, end):
                     rows, _ = model.transcribe(
                         audio[left:right], language=language, task="transcribe",
                         vad_filter=False, condition_on_previous_text=False,
-                        beam_size=5, no_repeat_ngram_size=3, word_timestamps=bool(speakers),
+                        beam_size=5, no_repeat_ngram_size=3,
+                        word_timestamps=bool(turns or speakers),
                     )
                     for row in rows:
                         text = row.text.strip()
@@ -163,7 +177,7 @@ class FasterWhisperEngine:
                         until = min(right // 16, int(left / 16 + row.end * 1000))
                         if text and 0 <= offset < until:
                             segments.append(AsrSegment(offset, until, text, language=language))
-                            if speakers:
+                            if turns:
                                 aligned.append((row, left // 16))
             if aligned and turns:
                 from app.services.asr.diarization import label_upload
@@ -175,20 +189,21 @@ class FasterWhisperEngine:
 
     def transcribe(self, wav_path: str, language: str | None, *,
                    speakers: str = "", recover_speech: bool = False,
-                   window_seconds: int = 0) -> list[AsrSegment]:
+                   window_seconds: int = 0, acoustic_turns=None) -> list[AsrSegment]:
         try:
             mixed = language == "mixed"
             audio = _read_samples(wav_path)
             model = _get_fw_model()
+            label_speakers = bool(speakers or acoustic_turns)
             options = dict(
-                word_timestamps=bool(speakers),
+                word_timestamps=label_speakers,
                 language=None if mixed else language,
                 multilingual=mixed,
                 condition_on_previous_text=not mixed,
                 vad_filter=True,
                 beam_size=5,
             )
-            if speakers and language in {"id", "en"} and window_seconds:
+            if label_speakers and language in {"id", "en"} and window_seconds:
                 from app.services.asr.long_upload import transcribe_in_windows
 
                 segs, _info = transcribe_in_windows(
@@ -206,18 +221,18 @@ class FasterWhisperEngine:
                 for s in rows
                 if s.text.strip()
             ]
-            if speakers and (segments or recover_speech):
+            if label_speakers and (segments or recover_speech):
                 from app.services.asr.diarization import detect, label_upload
 
                 text_rows = [row for row in rows if row.text.strip()]
                 aligned = [(row, 0) for row in text_rows]
-                turns = None
+                turns = acoustic_turns
                 if recover_speech and detected in {"id", "en"} and not mixed:
                     from app.services.asr.recovery import recover_missed_speech
 
-                    turns = []
                     try:
-                        turns = detect(audio, Path(speakers))
+                        if turns is None:
+                            turns = detect(audio, Path(speakers))
                         additions = recover_missed_speech(
                             audio, model, detected, segments, text_rows, turns
                         )
@@ -231,6 +246,8 @@ class FasterWhisperEngine:
                             aligned = [timing for _, timing in ordered]
                             log.info("speech_recovery_finished", segments=len(additions))
                     except Exception:
+                        if turns is None:
+                            turns = []
                         log.warning("speech_recovery_unavailable")
                 if turns is None:
                     return label_upload(audio, segments, aligned, speakers)

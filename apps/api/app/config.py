@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     asr_model: str = "small"
     asr_cpu_threads: int = Field(default=0, ge=0, le=64)
     diarization_model_dir: str = ""
+    diarization_nemotron_model_dir: str = ""
+    diarization_nemotron_python: str = ""
+    diarization_nemotron_rotate_english: bool = False
     diarization_speech_recovery: bool = False
     diarization_asr_window_seconds: int = Field(default=0, ge=0, le=480)
     asr_blocked_features: bool = False
