@@ -153,6 +153,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--samples-only", action="store_true")
+    parser.add_argument("--retain-turns", action="store_true")
     parser.add_argument(
         "--context",
         choices=("standard", "whole_90", "ensemble_90", "long_ensemble"),
@@ -173,7 +174,10 @@ def main():
     assert decode(fixture, 0.4)[1] == {"start": 0.0, "end": 0.01, "speaker": "1"}
     np.testing.assert_allclose(align_predictions(fixture, fixture[:, ::-1]), fixture)
     rows = evaluate(
-        Nemotron(args.root / "model", args.context), args.root / "samples", "nemotron"
+        Nemotron(args.root / "model", args.context),
+        args.root / "samples",
+        "nemotron",
+        retain_turns=args.retain_turns,
     )
     expected = {"six": 6, "maleo": 28, "maleo-validation": 17, "maleo-talkshow": 20}[
         args.cohort

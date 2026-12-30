@@ -433,6 +433,14 @@ def compare(mel, step, models, samples):
                 "duration_ms": stop,
                 "sortformer_chunks": chunk_count,
                 "linked_windows": linked_windows,
+                "prediction_turns": {
+                    name: [[t.start, t.end, t.speaker] for t in turns]
+                    for name, turns in (
+                        ("baseline", standard),
+                        ("sortformer", candidate),
+                        ("linked_global", global_links),
+                    )
+                },
                 "embedding_diagnostics": embedding_diagnostics(voices, reference, stop),
                 "baseline": {
                     **score(reference, standard, stop, speaker_details=True),

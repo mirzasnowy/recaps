@@ -12,7 +12,7 @@ from speaker_bench import RATE, read_rttm
 from speaker_scores import Turn, check_scorer, score
 
 
-def evaluate(pipeline, samples, model_name="polyvoice"):
+def evaluate(pipeline, samples, model_name="polyvoice", *, retain_turns=False):
     rows = []
     for annotation in sorted(samples.glob("*.rttm")):
         with wave.open(str(annotation.with_suffix(".wav")), "rb") as audio:
@@ -62,6 +62,14 @@ def evaluate(pipeline, samples, model_name="polyvoice"):
                     "time_s": elapsed,
                 }
                 for name, alternative in result["alternatives"].items()
+            }
+        if retain_turns:
+            rows[-1]["prediction_turns"] = {
+                model_name: result["turns"],
+                **{
+                    f"{model_name}_{name}": turns
+                    for name, turns in result.get("alternatives", {}).items()
+                },
             }
     return rows
 

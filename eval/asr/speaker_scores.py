@@ -130,6 +130,7 @@ def score(
                 "solo_covered_ms": solo_covered[label],
                 "solo_correct_ms": matched[label, assigned.get(label)]
                 - matched_overlap[label, assigned.get(label)],
+                "correct_ms": matched[label, assigned.get(label)],
                 "best_track_ms": max(
                     (matched[label, track] for track in hyp), default=0
                 ),
@@ -159,5 +160,6 @@ def check_scorer():
         "solo_ms": 200,
         "solo_covered_ms": 100,
         "solo_correct_ms": 0,
+        "correct_ms": 0,
         "best_track_ms": 600,
     }

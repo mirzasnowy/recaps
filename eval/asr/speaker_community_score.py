@@ -27,6 +27,9 @@ def main():
         assert hashlib.sha256(raw).hexdigest() == row["signal_sha256"]
         stop = len(raw) // 32
         reference = read_rttm(path.with_suffix(".rttm"))
+        row["reference_sha256"] = hashlib.sha256(
+            path.with_suffix(".rttm").read_bytes()
+        ).hexdigest()
         turns = [
             Turn(round(t["start"] * 1000), round(t["end"] * 1000), t["speaker"])
             for t in row.pop("segments")
