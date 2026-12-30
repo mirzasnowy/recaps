@@ -14,7 +14,11 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import onnxruntime as ort
 from scipy.optimize import linear_sum_assignment
-from speaker_chunk_link import chunk_linked_diarization, link_recording
+from speaker_chunk_link import (
+    check_nonoverlap_linking,
+    chunk_linked_diarization,
+    link_recording,
+)
 from speaker_fragment_alignment import (
     align_fragments,
     recover_novel_speakers,
@@ -329,6 +333,7 @@ def compare(mel, step, models, samples):
     import sherpa_onnx as so
 
     check_scorer()
+    check_nonoverlap_linking()
     baseline = sherpa_engine(models)
     extractor = so.SpeakerEmbeddingExtractor(
         so.SpeakerEmbeddingExtractorConfig(
@@ -380,6 +385,9 @@ def compare(mel, step, models, samples):
         before = time.monotonic()
         global_links = link_recording(voices)
         global_time = linked_time + time.monotonic() - before
+        before = time.monotonic()
+        constrained_links = link_recording(voices, merge_nonoverlap=True)
+        constrained_time = linked_time + time.monotonic() - before
         before = time.monotonic()
         _, _, short_voices, _ = chunk_linked_diarization(
             pcm,
@@ -445,6 +453,10 @@ def compare(mel, step, models, samples):
                 "linked_global": {
                     **score(reference, global_links, stop, speaker_details=True),
                     "time_s": global_time,
+                },
+                "linked_nonoverlap": {
+                    **score(reference, constrained_links, stop, speaker_details=True),
+                    "time_s": constrained_time,
                 },
                 "linked_ten_seconds": {
                     **score(reference, short_links, stop),

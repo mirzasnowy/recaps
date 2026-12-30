@@ -121,13 +121,13 @@ def consolidate_profiles(turns, anchors, witnesses):
     return [Turn(t.start, t.end, merged.get(t.speaker, t.speaker)) for t in turns]
 
 
-def link_recording(speakers, *, core_frames=CORE):
+def link_recording(speakers, *, core_frames=CORE, merge_nonoverlap=False):
     """Link the strongest agreements while keeping each window's voices distinct."""
     edges = []
     for i, first in enumerate(speakers):
         for j, second in enumerate(speakers[:i]):
             distance = first.window - second.window
-            if distance == 0:
+            if distance == 0 and not merge_nonoverlap:
                 continue
             both = first.embedding is not None and second.embedding is not None
             identity = float(first.embedding @ second.embedding) if both else 0.0
@@ -149,6 +149,7 @@ def link_recording(speakers, *, core_frames=CORE):
     parents = list(range(len(speakers)))
     windows = [{speaker.window} for speaker in speakers]
     vectors = [[s.embedding] if s.embedding is not None else [] for s in speakers]
+    members = [{i} for i in range(len(speakers))]
 
     def root(node):
         while parents[node] != node:
@@ -157,8 +158,27 @@ def link_recording(speakers, *, core_frames=CORE):
 
     for confidence, i, j in sorted(edges, reverse=True):
         a, b = root(i), root(j)
-        if windows[a] & windows[b]:
+        if a == b:
             continue
+        shared_window = bool(windows[a] & windows[b])
+        if shared_window and not merge_nonoverlap:
+            continue
+        if merge_nonoverlap:
+            simultaneous = any(
+                max(x.start, y.start) < min(x.end, y.end)
+                for left in members[a]
+                for right in members[b]
+                for x in speakers[left].core_turns
+                for y in speakers[right].core_turns
+            )
+            if simultaneous:
+                continue
+            if shared_window and (
+                not vectors[a]
+                or not vectors[b]
+                or any(float(x @ y) < 0.75 for x in vectors[a] for y in vectors[b])
+            ):
+                continue
         if confidence < 2 and any(
             float(left @ right) < 0.53 for left in vectors[a] for right in vectors[b]
         ):
@@ -167,6 +187,7 @@ def link_recording(speakers, *, core_frames=CORE):
         parents[b] = a
         windows[a].update(windows[b])
         vectors[a].extend(vectors[b])
+        members[a].update(members[b])
 
     return sorted(
         (
@@ -176,6 +197,23 @@ def link_recording(speakers, *, core_frames=CORE):
         ),
         key=lambda turn: (turn.start, turn.end, turn.speaker),
     )
+
+
+def check_nonoverlap_linking():
+    first = [Turn(0, 1000, "a")]
+    second = [Turn(1000, 2000, "b")]
+    voice = np.array([1.0, 0.0])
+    pieces = [
+        LocalSpeaker(0, first, first, voice),
+        LocalSpeaker(0, second, second, voice),
+    ]
+    assert len({t.speaker for t in link_recording(pieces)}) == 2
+    assert len({t.speaker for t in link_recording(pieces, merge_nonoverlap=True)}) == 1
+    overlap = [Turn(900, 2000, "b")]
+    pieces[1] = LocalSpeaker(0, overlap, overlap, voice)
+    assert len({t.speaker for t in link_recording(pieces, merge_nonoverlap=True)}) == 2
+    pieces[1] = LocalSpeaker(0, second, second, np.array([0.7, np.sqrt(0.51)]))
+    assert len({t.speaker for t in link_recording(pieces, merge_nonoverlap=True)}) == 2
 
 
 def chunk_linked_diarization(pcm, extractor, predict, decode, *, core_frames=CORE):
