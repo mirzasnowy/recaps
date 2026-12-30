@@ -1,0 +1,70 @@
+name: Confirm rotation on reserved longer meetings
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_transfer.py'
+      - 'eval/asr/speaker_confirmation.py'
+      - 'eval/asr/speaker-transfer-v1.json'
+      - '.github/workflows/speaker-confirmation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Independent rotation confirmation ${{ matrix.cohort }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [check0, check1, check2, check3, check4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify the original control and scoring protocol
+        run: |
+          test "$(git hash-object eval/asr/speaker_transfer.py)" = "052acddbb4e8f143de8bd87e512bfbfbf87c9fa2"
+          echo "12b90d3f8436ad7d2ef0a2e97737ae2f7c028c4589cc6f83fb4cbc60c671f3a5  eval/asr/speaker_nemotron.py" | sha256sum -c -
+          echo "50a71fdd41327988fdbd5a0bba04472885c21a11578e9b1cda623bc0b6e7b4aa  eval/asr/speaker_scores.py" | sha256sum -c -
+      - name: Prepare CPU-only runtime
+        run: |
+          docker build --tag "recaps-eight:$GITHUB_RUN_ID" - <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu \
+            && pip install --no-cache-dir transformers==5.23.0 numpy==2.2.6 scipy==1.15.3
+          EOF
+      - name: Prepare the matched public cohort and pinned checkpoint
+        run: |
+          mkdir -p "$RUNNER_TEMP/eight-model"
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e HF_HOME=/tmp/hf -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/eight-model:/data" -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_confirmation.py /data "${{ matrix.cohort }}" --prepare
+      - name: Measure quality and memory with networking disabled
+        run: |
+          set -o pipefail
+          docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e SOURCE_SHA=${{ github.event.pull_request.head.sha }} -e USER=benchmark -e TORCHINDUCTOR_CACHE_DIR=/tmp/torchinductor \
+            -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=1 \
+            -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
+            -v "$RUNNER_TEMP/eight-model:/data:ro" -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_confirmation.py /data "${{ matrix.cohort }}" \
+            | tee confirmation.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: confirmation-${{ matrix.cohort }}
+          path: confirmation.json
+          if-no-files-found: error
+          retention-days: 30
