@@ -52,9 +52,10 @@ def main():
     parser.add_argument("models", type=Path)
     parser.add_argument("samples", type=Path)
     parser.add_argument("--expected", type=int, required=True)
+    parser.add_argument("--clusterer", choices=("vbx", "ahc"), required=True)
     args = parser.parse_args()
     check_scorer()
-    pipeline = Pipeline.balanced(models_cache=str(args.models), clusterer="vbx")
+    pipeline = Pipeline.balanced(models_cache=str(args.models), clusterer=args.clusterer)
     rows = evaluate(pipeline, args.samples)
     if (
         len(rows) != args.expected
@@ -71,7 +72,7 @@ def main():
     print(
         json.dumps(
             {
-                "model": "polyvoice==1.0.0 balanced vbx",
+                "model": f"polyvoice==1.0.0 balanced {args.clusterer}",
                 "container_peak_bytes": peak,
                 "container_cap_bytes": cap,
                 "memory_events": memory_events,

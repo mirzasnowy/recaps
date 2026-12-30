@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   compare:
-    name: Polyvoice on ${{ matrix.cohort }}
+    name: Polyvoice AHC on ${{ matrix.cohort }}
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 17
@@ -48,7 +48,7 @@ jobs:
             -v "$RUNNER_TEMP/polyvoice-models:/models" \
             -v "$RUNNER_TEMP/polyvoice-samples:/samples" -v "$PWD/eval/asr:/probe:ro" \
             "recaps-polyvoice:$GITHUB_RUN_ID" sh -ec '
-              python -B -c "from polyvoice import Pipeline; Pipeline.balanced(models_cache=\"/models\", clusterer=\"vbx\")"
+              python -B -c "from polyvoice import Pipeline; Pipeline.balanced(models_cache=\"/models\", clusterer=\"ahc\")"
               python -B /probe/speaker_sortformer.py --prepare /samples --cohort "$1"
             ' sh "${{ matrix.cohort }}"
       - name: Measure overlap, labels, latency and memory offline
@@ -61,7 +61,8 @@ jobs:
             -v "$RUNNER_TEMP/polyvoice-models:/models:ro" \
             -v "$RUNNER_TEMP/polyvoice-samples:/samples:ro" -v "$PWD/eval/asr:/probe:ro" \
             "recaps-polyvoice:$GITHUB_RUN_ID" \
-            python -B /probe/speaker_polyvoice.py /models /samples --expected "${{ matrix.expected }}" \
+            python -B /probe/speaker_polyvoice.py /models /samples \
+              --expected "${{ matrix.expected }}" --clusterer ahc \
             | tee polyvoice-probe.json
       - uses: actions/upload-artifact@v4
         if: always()
