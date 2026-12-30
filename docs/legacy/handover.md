@@ -4,7 +4,17 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil lanjutan kualitas dan memori pembicara](#hasil-lanjutan-kualitas-dan-memori-pembicara). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [uji pemotongan rapat dan label pembicara](#uji-pemotongan-rapat-dan-label-pembicara). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Uji pemotongan rapat dan label pembicara
+
+Pada EN2002c, eksperimen empat menit menurunkan puncak kontainer dari 2.297 ke 1.429 MiB pada satu CPU dengan batas 2.300 MiB, tanpa OOM. Proses naik dari 550 ke 631 detik. Pada 6.982 kata acuan, kesalahan jarak edit per interval tetap 30 detik turun dari 2.920 ke 2.447. Skor ini memakai posisi segmen ASR sebagai perkiraan posisi kata. [Run berpasangan](https://github.com/mirzasnowy/recaps/actions/runs/52688338000).
+
+Penggabungan jendela bilingual sudah dikeluarkan dari aplikasi. Pada tiga sampel rakitan, DER setelah ASR naik dari 42,57% ke 46,06% walau rasio waktu turun dari 1,922 ke 1,491. Pada 28 rekaman Indonesia dengan RTTM manusia, dua ambang koreksi label tidak memindahkan label. DER 36,40%, JER per pembicara 62,34%, dan hitungan tepat 7/28. Sebanyak 16 rekaman tambahan memiliki DER 38,82% dan hitungan tepat 2/16. [Uji jendela bilingual](https://github.com/mirzasnowy/recaps/actions/runs/52689409967) dan [uji Indonesia](https://github.com/mirzasnowy/recaps/actions/runs/52716319139).
+
+[Draf #98](https://github.com/mirzasnowy/recaps/pull/98) berada di `2fe8aa1` saat catatan ini dibuat. [Protokol rilis](https://github.com/mirzasnowy/recaps/blob/2fe8aa1788be78804acf2c6ccd8dc67a836a5305/eval/asr/speaker-release-gate.md) mensyaratkan uji akhir manusia terpisah untuk Indonesia, Inggris dan bilingual alami. [Probe dua rekaman panjang](https://github.com/mirzasnowy/recaps/actions/runs/52715771229) membandingkan kesalahan di sambungan dan model lama pada audio identik. [Sortformer 28 rekaman Indonesia](https://github.com/mirzasnowy/recaps/actions/runs/52717283639) dan studi WeSpeaker, CAM++ serta ERes2Net memakai set pengembangan. Periksa kesalahan label, jumlah orang, waktu, dan kasus yang memburuk sebelum memilih konfigurasi.
+
+Checklist tetap 32/51. Inferensi dilakukan di GitHub Actions dengan audio publik. Tidak ada aktivasi diarization, merge, perubahan staging, atau PAYG pada batch ini. Kekurangan bukti saat ini mencakup uji akhir bilingual alami, jumlah pembicara, dan P95 memori serta waktu.
 
 ### Hasil lanjutan kualitas dan memori pembicara
 
