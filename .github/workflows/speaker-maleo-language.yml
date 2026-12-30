@@ -11,14 +11,14 @@ permissions:
 
 jobs:
   screen:
-    name: Screen Maleo podcast shard ${{ matrix.shard }} of three
+    name: Screen Maleo talkshow shard ${{ matrix.shard }} of two
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,11 +46,11 @@ jobs:
           HF_HUB_OFFLINE: '1'
         run: |
           apps/api/.venv/bin/python -B eval/asr/speaker_maleo_language.py maleo-candidates.jsonl \
-            --shard "${{ matrix.shard }}" --model "$RUNNER_TEMP/maleo-whisper"
+            --category TSH --shard "${{ matrix.shard }}" --model "$RUNNER_TEMP/maleo-whisper"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: maleo-language-${{ matrix.shard }}
+          name: maleo-talkshow-language-${{ matrix.shard }}
           path: maleo-candidates.jsonl
           if-no-files-found: ignore
           retention-days: 14

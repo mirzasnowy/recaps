@@ -1,4 +1,4 @@
-"""Find candidates for human language review in Maleo's annotated podcasts."""
+"""Find candidates for human language review in Maleo's annotated conversations."""
 
 import argparse
 import hashlib
@@ -71,9 +71,13 @@ def scan_clip(model, samples, turns):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
-    parser.add_argument("--shard", type=int, choices=(0, 1, 2), required=True)
+    parser.add_argument("--shard", type=int, required=True)
+    parser.add_argument("--category", choices=("POD", "TSH"), default="POD")
     parser.add_argument("--model", type=Path, required=True)
     args = parser.parse_args()
+    count, shards = (45, 3) if args.category == "POD" else (20, 2)
+    if not 0 <= args.shard < shards:
+        parser.error("Shard index is outside the selected category")
 
     from faster_whisper import WhisperModel
 
@@ -87,13 +91,13 @@ def main():
         args.output.open("w", encoding="utf8") as output,
     ):
         root = Path(tmp)
-        clips = sorted(development_cases(root, 45))[args.shard :: 3]
-        for case, count in clips:
+        clips = sorted(development_cases(root, count, category=args.category))
+        for case, speaker_count in clips[args.shard :: shards]:
             wav = download(root, f"{case}.wav", f"{SOURCE}/AUDIO/{case}.wav")
             rttm = download(root, f"{case}.rttm", f"{SOURCE}/RTTM_REF/{case}.rttm")
             signal = read_audio(wav, 90)[:, 0]
             turns = read_rttm(rttm)
-            if len({turn.speaker for turn in turns}) != count:
+            if len({turn.speaker for turn in turns}) != speaker_count:
                 raise ValueError(
                     f"{case}: reference speaker count differs from the dataset card"
                 )
@@ -102,7 +106,8 @@ def main():
                 "source_audio_sha256": sha256(wav),
                 "signal_sha256": hashlib.sha256(signal.tobytes()).hexdigest(),
                 "reference_sha256": sha256(rttm),
-                "rttm_speakers": count,
+                "rttm_speakers": speaker_count,
+                "category": args.category,
                 "language_review": "pending",
                 **scan_clip(model, signal.astype(np.float32) / 32768, turns),
             }

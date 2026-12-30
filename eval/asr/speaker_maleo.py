@@ -26,7 +26,7 @@ RELEASE = (
 )
 
 
-def development_cases(directory, size=12):
+def development_cases(directory, size=12, *, category="POD"):
     """Freeze the development subset without looking at model scores."""
     specification = download(
         directory, "dataset_specification.csv", f"{SOURCE}/dataset_specification.csv"
@@ -34,7 +34,7 @@ def development_cases(directory, size=12):
     by_speaker_count = defaultdict(list)
     with specification.open(encoding="utf-8-sig", newline="") as file:
         for row in csv.DictReader(file):
-            if row["Category Code"] != "POD":
+            if row["Category Code"] != category:
                 continue
             count = int(row["Unique Speakers"])
             if 2 <= count <= 6 and 10 <= float(row["Duration (Seconds)"]) <= 90:

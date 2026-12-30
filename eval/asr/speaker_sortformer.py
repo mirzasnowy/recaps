@@ -39,16 +39,20 @@ def prepare_development_samples(samples):
                         )
 
 
-def prepare_annotated_indonesian(samples, validation=False):
+def prepare_annotated_indonesian(samples, cohort):
     from speaker_bench import download, read_audio
     from speaker_maleo import SOURCE, development_cases
 
     samples.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="sortformer-maleo-") as tmp:
         root = Path(tmp)
-        selected = development_cases(root, 45 if validation else 28)
-        if validation:
+        if cohort == "maleo-talkshow":
+            selected = development_cases(root, 20, category="TSH")
+        elif cohort == "maleo-validation":
+            selected = development_cases(root, 45)
             selected = selected[28:]
+        else:
+            selected = development_cases(root, 28)
         for name, _ in selected:
             audio = download(root, f"{name}.wav", f"{SOURCE}/AUDIO/{name}.wav")
             reference = download(root, f"{name}.rttm", f"{SOURCE}/RTTM_REF/{name}.rttm")
@@ -462,15 +466,13 @@ def main():
     parser.add_argument("--prepare", type=Path)
     parser.add_argument(
         "--cohort",
-        choices=("multilingual", "maleo", "maleo-validation"),
+        choices=("multilingual", "maleo", "maleo-validation", "maleo-talkshow"),
         default="multilingual",
     )
     args = parser.parse_args()
     if args.prepare:
         if args.cohort.startswith("maleo"):
-            prepare_annotated_indonesian(
-                args.prepare, validation=args.cohort == "maleo-validation"
-            )
+            prepare_annotated_indonesian(args.prepare, args.cohort)
         else:
             prepare_development_samples(args.prepare)
         return
