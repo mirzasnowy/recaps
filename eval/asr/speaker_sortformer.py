@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 import onnxruntime as ort
+from scipy.optimize import linear_sum_assignment
 from speaker_scores import Turn, score
 
 
@@ -175,6 +176,89 @@ def sherpa_engine(directory):
     )
 
 
+def speaker_runs(active, minimum=1):
+    edges = np.flatnonzero(np.diff(np.r_[False, active, False]))
+    for start, end in zip(edges[::2], edges[1::2], strict=True):
+        if end - start >= minimum:
+            yield int(start), int(end)
+
+
+def acoustic_hybrid(standard, probabilities, *, correct_single_speaker=False):
+    """Keep the Sherpa timeline as the anchor and admit only confident repairs."""
+    labels = sorted({turn.speaker for turn in standard})
+    if not labels or len(labels) > 4:
+        return standard
+    frames = len(probabilities)
+    active = np.zeros((frames, len(labels)), dtype=bool)
+    clock = 80 * np.arange(frames) + 40
+    for turn in standard:
+        active[:, labels.index(turn.speaker)] |= (clock >= turn.start) & (
+            clock < turn.end
+        )
+
+    neural = probabilities >= 0.5
+    intersection = active.astype(np.int32).T @ neural.astype(np.int32)
+    union = active.sum(axis=0)[:, None] + neural.sum(axis=0)[None, :] - intersection
+    iou = intersection / np.maximum(1, union)
+    ai, ni = linear_sum_assignment(iou, maximize=True)
+    matched = {
+        int(j): int(i)
+        for i, j in zip(ai, ni, strict=True)
+        if iou[i, j] >= 0.25 and intersection[i, j] >= 10
+    }
+    if not matched:
+        return standard
+
+    original_count = active.sum(axis=1)
+    result = list(standard)
+    replacements = []
+    for channel in range(4):
+        confidence = probabilities[:, channel]
+        rivals = np.max(np.delete(probabilities, channel, axis=1), axis=1)
+        strong = (confidence >= 0.82) & (confidence - rivals >= 0.25)
+        target = matched.get(channel)
+        label = labels[target] if target is not None else f"extra-{channel}"
+
+        if target is None:
+            support = list(speaker_runs(strong, minimum=7))
+            if len(support) < 2 or sum(b - a for a, b in support) < 20:
+                continue
+        for a, b in speaker_runs(strong & (original_count == 0), minimum=7):
+            result.append(Turn(a * 80, b * 80, label))
+        if correct_single_speaker and target is None:
+            # Only cut a matched anchor when its own neural score is low. A
+            # short or ambiguous audio gap leaves the incumbent untouched.
+            for incumbent_channel, incumbent in matched.items():
+                contradicted = (
+                    strong
+                    & (confidence >= 0.92)
+                    & (original_count == 1)
+                    & active[:, incumbent]
+                    & (probabilities[:, incumbent_channel] < 0.15)
+                )
+                for a, b in speaker_runs(contradicted, minimum=10):
+                    replacements.append(
+                        (labels[incumbent], Turn(a * 80, b * 80, label))
+                    )
+
+    for old_label, new in replacements:
+        retained = []
+        for turn in result:
+            if (
+                turn.speaker != old_label
+                or turn.end <= new.start
+                or turn.start >= new.end
+            ):
+                retained.append(turn)
+                continue
+            if turn.start < new.start:
+                retained.append(Turn(turn.start, new.start, old_label))
+            if turn.end > new.end:
+                retained.append(Turn(new.end, turn.end, old_label))
+        result = [*retained, new]
+    return result
+
+
 def compare(mel, step, models, samples):
     baseline = sherpa_engine(models)
     examples = []
@@ -230,6 +314,16 @@ def compare(mel, step, models, samples):
                         reference, sortformer_turns(probabilities, onset, frames), stop
                     )
                     for onset, frames in ((0.42, 1), (0.50, 2), (0.50, 3), (0.58, 2))
+                },
+                "hybrids": {
+                    mode: score(
+                        reference,
+                        acoustic_hybrid(
+                            standard, probabilities, correct_single_speaker=replace
+                        ),
+                        stop,
+                    )
+                    for mode, replace in (("fill", False), ("correct", True))
                 },
             }
         )
