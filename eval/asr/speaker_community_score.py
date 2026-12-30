@@ -11,6 +11,14 @@ from speaker_nemotron import CASES
 from speaker_scores import Turn, check_scorer, score
 
 
+def measure(reference, segments, stop, seconds):
+    turns = [
+        Turn(round(t["start"] * 1000), round(t["end"] * 1000), t["speaker"])
+        for t in segments
+    ]
+    return {**score(reference, turns, stop, speaker_details=True), "time_s": seconds}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
@@ -30,14 +38,15 @@ def main():
         row["reference_sha256"] = hashlib.sha256(
             path.with_suffix(".rttm").read_bytes()
         ).hexdigest()
-        turns = [
-            Turn(round(t["start"] * 1000), round(t["end"] * 1000), t["speaker"])
-            for t in row.pop("segments")
-        ]
         row["duration_ms"] = stop
-        row["community"] = {
-            **score(reference, turns, stop, speaker_details=True),
-            "time_s": row["time_s"],
+        row["community"] = measure(reference, row.pop("segments"), stop, row["time_s"])
+        variants = row.pop("alternatives", {})
+        for name, alternative in variants.items():
+            row[f"community_{name}"] = measure(
+                reference, alternative["segments"], stop, alternative["time_s"]
+            )
+        row["variant_metrics"] = {
+            name: alternative["metrics"] for name, alternative in variants.items()
         }
     cgroup = Path("/sys/fs/cgroup")
     data["peak_bytes"] = int((cgroup / "memory.peak").read_text())

@@ -34,7 +34,7 @@ const runtime = {
     }),
   },
 };
-const pipeline = await DiarizationPipeline.create({
+const configuration = {
   ort: runtime,
   segmentationModel: readFileSync(join(modelDirectory, "segmentation-3.0.onnx")),
   embeddingModel: readFileSync(join(modelDirectory, "embedding-resnet34.onnx")),
@@ -45,7 +45,12 @@ const pipeline = await DiarizationPipeline.create({
   minFbankFrames: 50,
   embeddingBatchSize: 1,
   segmentationBatchSize: 1,
-});
+};
+const pipeline = await DiarizationPipeline.create({ ...configuration, vbxFa: 0.07 });
+const variants = [];
+for (const scale of [0.14, 0.28]) {
+  variants.push({ name: `fa_${scale}`, pipeline: await DiarizationPipeline.create({ ...configuration, vbxFa: scale }) });
+}
 const examples = [];
 for (const name of readdirSync(join(root, "samples")).filter(name => name.endsWith(".wav")).sort()) {
   const started = performance.now();
@@ -57,14 +62,29 @@ for (const name of readdirSync(join(root, "samples")).filter(name => name.endsWi
   if (samples.length > 16000 * 90) throw new Error("Unexpected fixture duration");
   const pcm = Buffer.alloc(samples.length * 2);
   for (let i = 0; i < samples.length; i++) pcm.writeInt16LE(Math.round(samples[i] * 32768), i * 2);
-  const { result, metrics } = await pipeline.run(samples, 16000);
+  const decodeSeconds = (performance.now() - started) / 1000;
+  const { result, metrics } = await pipeline.run(new Float32Array(samples), 16000);
+  const primarySeconds = (performance.now() - started) / 1000;
+  const alternatives = {};
+  for (const variant of variants) {
+    const before = performance.now();
+    const other = await variant.pipeline.run(new Float32Array(samples), 16000);
+    if (other.metrics.numAhcClusters !== metrics.numAhcClusters) throw new Error("Initial clustering changed across VBx-only variants");
+    alternatives[variant.name] = {
+      segments: other.result.segments,
+      time_s: (performance.now() - before) / 1000 + decodeSeconds,
+      metrics: other.metrics,
+      reported_speakers: other.result.numSpeakers,
+    };
+  }
   examples.push({
     id: name.slice(0, -4),
     signal_sha256: createHash("sha256").update(pcm).digest("hex"),
-    time_s: (performance.now() - started) / 1000,
+    time_s: primarySeconds,
     segments: result.segments,
     reported_speakers: result.numSpeakers,
     metrics,
+    alternatives,
   });
 }
 writeFileSync(output, JSON.stringify({
