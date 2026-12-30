@@ -3,17 +3,22 @@
 from dataclasses import replace
 
 
-def quiet_windows(audio, seconds):
+def quiet_boundary_offset(samples):
     import numpy as np
 
+    blocks = samples.reshape(-1, 1600)
+    quietest = int(np.argmin(np.mean(np.square(blocks), axis=1)))
+    return quietest * 1600 + 800
+
+
+def quiet_windows(audio, seconds):
     maximum = seconds * 16000
     start = 0
     while start + maximum < len(audio):
         target = start + maximum
-        tail = audio[target - 24000 : target].reshape(-1, 1600)
-        candidate = int(np.argmin(np.mean(np.square(tail), axis=1)))
+        lookback = target - 24000
         # Keep every sample. Boundaries can move by at most 1.45 seconds.
-        end = target - 24000 + candidate * 1600 + 800
+        end = lookback + quiet_boundary_offset(audio[lookback:target])
         yield start, end
         start = end
     if start < len(audio):

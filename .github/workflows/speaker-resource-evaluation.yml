@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   upload:
-    name: Measure 30-minute ${{ matrix.stage }} on one CPU
+    name: Measure ${{ matrix.meeting }} ${{ matrix.stage }} on one CPU
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 39
@@ -25,6 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         stage: [upload, windows]
+        meeting: [EN2002c, TS3003c]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,6 +34,8 @@ jobs:
       - name: Build the Recaps worker image locally in CI
         run: docker build -t "recaps-resource:$GITHUB_RUN_ID" apps/api
       - name: Prepare public audio and pinned offline model files
+        env:
+          MEETING: ${{ matrix.meeting }}
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
@@ -42,7 +45,7 @@ jobs:
           models="$RUNNER_TEMP/long-models"
           mkdir -p "$fixtures" "$models/whisper" "$models/speakers"
           base=https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/sdm
-          curl -fsSL --retry 2 --max-time 150 -o "$fixtures/source.wav" "$base/EN2002c.Mix-Headset.wav"
+          curl -fsSL --retry 2 --max-time 150 -o "$fixtures/source.wav" "$base/$MEETING.Mix-Headset.wav"
           annotations=https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/annotations
           curl -fsSL --retry 2 --max-time 150 -o "$fixtures/ami-words.zip" "$annotations/ami_public_manual_1.6.2.zip"
           ffmpeg -nostdin -v error -threads 1 -ss 180 -i "$fixtures/source.wav" -t 1800 \
@@ -80,11 +83,11 @@ jobs:
             -v "$PWD/resource-results:/results" \
             "recaps-resource:$GITHUB_RUN_ID" python -B /app/resource_probe.py \
             /models/speakers /fixtures /results/long-resource.jsonl --stage "${{ matrix.stage }}" \
-            --gold /fixtures/ami-words.zip
+            --gold /fixtures/ami-words.zip --meeting "${{ matrix.meeting }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: speaker-resource-${{ matrix.stage }}
+          name: speaker-resource-${{ matrix.meeting }}-${{ matrix.stage }}
           path: resource-results/long-resource.jsonl
           if-no-files-found: ignore
           retention-days: 7

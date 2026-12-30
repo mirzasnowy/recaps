@@ -55,7 +55,7 @@ def transcribe_with_model_handoff(path, engine, models):
     return rows, activity
 
 
-def transcribe_in_windows(path, engine, models):
+def transcribe_in_windows(path, engine, models, window_seconds):
     from app.services.asr import long_upload
 
     quiet_windows = long_upload.quiet_windows
@@ -67,7 +67,7 @@ def transcribe_in_windows(path, engine, models):
             yield start, end
 
     with (
-        patch.object(get_settings(), "diarization_asr_window_seconds", 240),
+        patch.object(get_settings(), "diarization_asr_window_seconds", window_seconds),
         patch.object(long_upload, "quiet_windows", capture),
     ):
         rows = transcribe_upload(str(path), "en", engine, speakers=models)
@@ -103,6 +103,11 @@ def main():
         default="upload",
     )
     parser.add_argument("--gold", type=Path)
+    parser.add_argument("--meeting", default="EN2002c")
+    parser.add_argument("--offset", type=int, default=180)
+    parser.add_argument(
+        "--window-seconds", type=int, choices=(180, 240, 300), default=240
+    )
     args = parser.parse_args()
 
     engine = FasterWhisperEngine()
@@ -133,7 +138,9 @@ def main():
                     )
                     labeled = sum(bool(s.speaker) for s in segments)
                 elif args.stage == "windows":
-                    segments, windows = transcribe_in_windows(path, engine, args.models)
+                    segments, windows = transcribe_in_windows(
+                        path, engine, args.models, args.window_seconds
+                    )
                     labeled = sum(bool(s.speaker) for s in segments)
                 else:
                     models = args.models if args.stage == "upload" else ""
@@ -191,15 +198,33 @@ def main():
                 "asr_window_count": len(windows),
             }
             if args.gold and name == "meeting":
-                from speaker_long_quality import diagnostic_word_errors, reference_words
+                from speaker_long_quality import (
+                    diagnostic_word_errors,
+                    reference_words,
+                    seam_boundaries,
+                )
 
-                reference = reference_words(args.gold, "EN2002c", 180, expected_s)
+                reference = reference_words(
+                    args.gold, args.meeting, args.offset, expected_s
+                )
                 if not reference or not words:
                     raise ValueError(
                         "No manual reference or upload word timing was captured"
                     )
+                boundaries = seam_boundaries(path, args.window_seconds)
+                if windows and boundaries != [end for _, end in windows[:-1]]:
+                    raise ValueError(
+                        "The scorer and upload pipeline disagree on seam positions"
+                    )
+                receipt["recording"] = args.meeting
+                receipt["offset_seconds"] = args.offset
+                receipt["window_seconds"] = args.window_seconds
+                with path.open("rb") as signal:
+                    receipt["wav_sha256"] = hashlib.file_digest(
+                        signal, "sha256"
+                    ).hexdigest()
                 receipt["word_diagnostic"] = diagnostic_word_errors(
-                    reference, words, windows, expected_s
+                    reference, words, boundaries, expected_s
                 )
             output.write(json.dumps(receipt) + "\n")
             output.flush()

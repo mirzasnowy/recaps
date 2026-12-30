@@ -1,6 +1,7 @@
 """Measure word drift against AMI word annotations without saving transcript text."""
 
 import re
+import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
@@ -8,6 +9,32 @@ from zipfile import ZipFile
 
 def tokens(text):
     return re.findall(r"[^\W_]+(?:'[^\W_]+)*", text.casefold().replace("’", "'"))
+
+
+def seam_boundaries(path, seconds):
+    """Calculate the same cuts for both arms without decoding the whole file."""
+    import numpy as np
+    from app.services.asr.long_upload import quiet_boundary_offset
+
+    cuts = []
+    start = 0
+    with wave.open(str(path), "rb") as audio:
+        if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (
+            1,
+            2,
+            16000,
+        ):
+            raise ValueError("Seam benchmark requires normalized mono PCM16")
+        while start + seconds * 16000 < audio.getnframes():
+            lookback = start + seconds * 16000 - 24000
+            audio.setpos(lookback)
+            samples = np.frombuffer(audio.readframes(24000), dtype="<i2").astype(
+                np.float32
+            )
+            samples /= 32768
+            start = lookback + quiet_boundary_offset(samples)
+            cuts.append(start // 16)
+    return cuts
 
 
 def reference_words(archive, meeting, offset_seconds, duration_seconds):
@@ -47,8 +74,8 @@ def edit_distance(ref, hyp):
     return prior[-1]
 
 
-def diagnostic_word_errors(reference, hypothesis, windows, duration_seconds):
-    n = duration_seconds // 30
+def diagnostic_word_errors(reference, hypothesis, boundaries, duration_seconds):
+    n = (duration_seconds + 29) // 30
     ref_buckets = [[] for _ in range(n)]
     hyp_buckets = [[] for _ in range(n)]
     for items, buckets in ((reference, ref_buckets), (hypothesis, hyp_buckets)):
@@ -56,7 +83,7 @@ def diagnostic_word_errors(reference, hypothesis, windows, duration_seconds):
             if 0 <= ms < duration_seconds * 1000:
                 buckets[ms // 30000].append(text)
     near_boundary = []
-    for _, boundary in windows[:-1]:
+    for boundary in boundaries:
         ref = [word for ms, word in reference if abs(ms - boundary) <= 5000]
         hyp = [word for ms, word in hypothesis if abs(ms - boundary) <= 5000]
         near_boundary.append(
