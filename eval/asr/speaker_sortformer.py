@@ -15,7 +15,11 @@ import numpy as np
 import onnxruntime as ort
 from scipy.optimize import linear_sum_assignment
 from speaker_chunk_link import chunk_linked_diarization, link_recording
-from speaker_fragment_alignment import align_fragments, turn_mask
+from speaker_fragment_alignment import (
+    align_fragments,
+    recover_novel_speakers,
+    turn_mask,
+)
 from speaker_scores import Turn, score
 
 
@@ -390,6 +394,11 @@ def compare(mel, step, models, samples):
             pcm, extractor, candidate, global_links, len(probabilities)
         )
         aligned_time = candidate_time + global_time + time.monotonic() - before
+        before = time.monotonic()
+        novel_speakers = recover_novel_speakers(
+            pcm, extractor, candidate, global_links, len(probabilities)
+        )
+        novel_time = candidate_time + global_time + time.monotonic() - before
         linked_count = len({t.speaker for t in global_links})
         baseline_count = len({t.speaker for t in standard})
         sortformer_count = len({t.speaker for t in candidate})
@@ -447,6 +456,11 @@ def compare(mel, step, models, samples):
                 "fragments_temporal_acoustic": {
                     **score(reference, acoustic_merge, stop),
                     "time_s": aligned_time,
+                },
+                "novel_speakers": {
+                    **score(reference, novel_speakers, stop),
+                    "time_s": novel_time,
+                    "changed": novel_speakers is not candidate,
                 },
                 "linked_supported_by_baseline": {
                     **score(reference, selected_turns, stop),
