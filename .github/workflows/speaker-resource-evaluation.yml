@@ -1,0 +1,78 @@
+name: Speaker upload resource probe
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_resource.py'
+      - '.github/workflows/speaker-resource-evaluation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speaker-resource-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  upload:
+    name: Transcribe a 30-minute meeting on one CPU with limited RAM
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 39
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Build the Recaps worker image locally in CI
+        run: docker build -t "recaps-resource:$GITHUB_RUN_ID" apps/api
+      - name: Prepare public audio and pinned offline model files
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          fixtures="$RUNNER_TEMP/long-meeting"
+          models="$RUNNER_TEMP/long-models"
+          mkdir -p "$fixtures" "$models/whisper" "$models/speakers"
+          base=https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/sdm
+          curl -fsSL --retry 2 --max-time 150 -o "$fixtures/source.wav" "$base/EN2002c.Mix-Headset.wav"
+          ffmpeg -nostdin -v error -threads 1 -ss 180 -i "$fixtures/source.wav" -t 1800 \
+            -c:a pcm_s16le -ar 16000 -ac 1 "$fixtures/meeting.wav"
+          ffmpeg -nostdin -v error -threads 1 -f lavfi -i anullsrc=r=16000:cl=mono \
+            -t 2 -c:a pcm_s16le "$fixtures/silence.wav"
+          fw=https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120
+          for file in config.json model.bin tokenizer.json vocabulary.txt; do
+            curl -fsSL --retry 2 --max-time 240 -o "$models/whisper/$file" "$fw/$file"
+          done
+          release=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          cd "$models/speakers"
+          curl -fsSL --retry 2 -o archive.tar.bz2 "$release/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+          tar -xOf archive.tar.bz2 sherpa-onnx-pyannote-segmentation-3-0/model.onnx > segmentation.onnx
+          curl -fsSL --retry 2 -o embedding.onnx "$release/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx"
+          printf '%s\n' \
+            '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079  segmentation.onnx' \
+            '6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  embedding.onnx' \
+            | sha256sum -c -
+      - name: Run with offline models and a hard memory cap
+        run: |
+          mkdir -p "$PWD/resource-results"
+          docker run --rm --network none --read-only --tmpfs /tmp:size=32m --no-healthcheck \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 100 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e APP_ENV=test -e HF_HUB_OFFLINE=1 -e PYTHONDONTWRITEBYTECODE=1 \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e ASR_CPU_THREADS=1 \
+            -e ASR_MODEL=/models/whisper \
+            -v "$RUNNER_TEMP/long-models:/models:ro" \
+            -v "$RUNNER_TEMP/long-meeting:/fixtures:ro" \
+            -v "$PWD/eval/asr/speaker_resource.py:/app/resource_probe.py:ro" \
+            -v "$PWD/resource-results:/results" \
+            "recaps-resource:$GITHUB_RUN_ID" python -B /app/resource_probe.py \
+            /models/speakers /fixtures /results/long-resource.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-resource
+          path: resource-results/long-resource.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
