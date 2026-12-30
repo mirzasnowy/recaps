@@ -142,7 +142,13 @@ export default function SettingsPage() {
   );
 }
 
-type AccountSession = { id: string; created_at: string; expires_at: string; current: boolean };
+type AccountSession = {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  current: boolean;
+  device_label?: string | null;
+};
 
 function AccountSessions() {
   const qc = useQueryClient();
@@ -150,9 +156,12 @@ function AccountSessions() {
     queryKey: ['account-sessions'],
     queryFn: () => apiFetch<{ sessions: AccountSession[] }>('/auth/sessions'),
   });
-  const [target, setTarget] = React.useState<AccountSession | null>(null);
+  const [target, setTarget] = React.useState<AccountSession | 'others' | null>(null);
   const revoke = useMutation({
-    mutationFn: (id: string) => apiFetch('/auth/sessions/' + id, { method: 'DELETE' }),
+    mutationFn: (session: AccountSession | 'others') => apiFetch(
+      session === 'others' ? '/auth/sessions' : '/auth/sessions/' + session.id,
+      { method: 'DELETE' },
+    ),
     onSuccess: async () => {
       setTarget(null);
       await qc.invalidateQueries({ queryKey: ['account-sessions'] });
@@ -165,10 +174,18 @@ function AccountSessions() {
       {sessions.isPending && <Skeleton rows={2} />}
       {sessions.isError && <ErrorState error={sessions.error} onRetry={() => void sessions.refetch()} />}
       {revoke.isError && <Alert kind="error">{messageForError(revoke.error)}</Alert>}
+      {sessions.data?.sessions.some((session) => !session.current) && (
+        <div>
+          <button className={btnSecondary} onClick={() => { revoke.reset(); setTarget('others'); }}>
+            Keluarkan semua sesi lain
+          </button>
+        </div>
+      )}
       {sessions.data?.sessions.map((session) => (
         <div className="flex flex-wrap items-center justify-between gap-2" key={session.id}>
           <div>
             <strong>{session.current ? 'Browser ini' : 'Sesi lain'}</strong>
+            <p>{session.device_label || 'Perangkat tidak dikenal'}</p>
             <p className="muted">Masuk {formatDate(session.created_at)}</p>
             <p className="muted">Berakhir {formatDate(session.expires_at)}</p>
           </div>
@@ -180,11 +197,13 @@ function AccountSessions() {
         </div>
       ))}
       <ConfirmDialog
-        open={!!target} title="Keluarkan sesi ini?"
-        body="Browser tersebut harus masuk lagi untuk membuka ruang kerja."
-        confirmLabel="Keluarkan sesi" busy={revoke.isPending}
+        open={!!target} title={target === 'others' ? 'Keluarkan semua sesi lain?' : 'Keluarkan sesi ini?'}
+        body={target === 'others'
+          ? 'Browser ini tetap masuk. Browser lain harus masuk lagi.'
+          : 'Browser tersebut harus masuk lagi untuk membuka ruang kerja.'}
+        confirmLabel={target === 'others' ? 'Keluarkan semua sesi lain' : 'Keluarkan sesi'} busy={revoke.isPending}
         onCancel={() => setTarget(null)}
-        onConfirm={() => { if (target) revoke.mutate(target.id); }}
+        onConfirm={() => { if (target) revoke.mutate(target); }}
       />
     </section>
   );

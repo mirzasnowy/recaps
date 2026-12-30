@@ -133,7 +133,9 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
     await login(changed);
   });
   await test.step('verification status and remote session revocation', async () => {
-    const context = await browser.newContext();
+    const context = await browser.newContext({
+      userAgent: 'Mozilla/5.0 (iPhone) Version/18.0 Safari/604.1',
+    });
     const second = await context.newPage();
     try {
       await second.goto(origin + '/verify-email');
@@ -149,8 +151,9 @@ test('disposable SMTP inbox and Groq transport with real browser and API', async
       await page.goto('/app/settings?tab=account');
       const sessions = page.getByRole('region', { name: 'Sesi masuk' });
       await expect(sessions.getByText('Browser ini')).toBeVisible();
-      await sessions.getByRole('button', { name: 'Keluarkan sesi', exact: true }).click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Keluarkan sesi', exact: true }).click();
+      await expect(sessions.getByText('Safari di iPhone', { exact: true })).toBeVisible();
+      await sessions.getByRole('button', { name: 'Keluarkan semua sesi lain', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Keluarkan semua sesi lain', exact: true }).click();
       await expect(sessions.getByText('Sesi lain', { exact: true })).toHaveCount(0);
       expect((await second.request.get(api + '/me')).status()).toBe(401);
       expect((await page.request.get(api + '/me')).status()).toBe(200);

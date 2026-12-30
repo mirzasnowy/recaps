@@ -219,9 +219,72 @@ def test_active_sessions_are_scoped_and_a_revoked_browser_is_signed_out(client, 
     first_id = next(row["id"] for row in first_sessions if row["current"])
     second_id = next(row["id"] for row in first_sessions if not row["current"])
     assert {row["id"] for row in first_sessions} == {first_id, second_id}
-    assert set(first_sessions[0]) == {"id", "created_at", "expires_at", "current"}
+    assert set(first_sessions[0]) == {"id", "created_at", "expires_at", "current", "device_label"}
     assert other.delete(f"{sessions}/{second_id}").status_code == 404
     assert first.delete(f"{sessions}/{first_id}").status_code == 409
     assert first.delete(f"{sessions}/{second_id}").status_code == 204
     assert client.get("/api/v1/me").status_code == 401
     assert first.get("/api/v1/me").status_code == 200
+
+
+def test_repeated_login_replaces_cookie_and_caps_distinct_sessions(user_a, monkeypatch):
+    from app.routers import auth
+
+    first, account = user_a
+    monkeypatch.setattr(auth, "MAX_BROWSER_SESSIONS", 3)
+    sessions = "/api/v1/auth/sessions"
+    login = {"email": account["email"], "password": "kata-sandi-kuat-123"}
+    first_id = first.get(sessions).json()["sessions"][0]["id"]
+    assert first.post("/api/v1/auth/login", json=login).status_code == 200
+    active = first.get(sessions).json()["sessions"]
+    assert len(active) == 1 and active[0]["id"] != first_id
+    oldest = first
+    for _ in range(3):
+        latest = TestClient(app)
+        assert latest.post("/api/v1/auth/login", json=login).status_code == 200
+    assert oldest.get("/api/v1/me").status_code == 401
+    assert len(latest.get(sessions).json()["sessions"]) == 3
+
+
+def test_bulk_revocation_keeps_the_current_session_and_other_accounts(user_a, user_b):
+    first, account = user_a
+    second = TestClient(app)
+    third = TestClient(app)
+    sessions = "/api/v1/auth/sessions"
+    login = {"email": account["email"], "password": "kata-sandi-kuat-123"}
+    headers = {"User-Agent": "Mozilla/5.0 (iPhone) Version/18.0 Safari/604.1 personal-detail"}
+    assert second.post("/api/v1/auth/login", json=login, headers=headers).status_code == 200
+    assert third.post("/api/v1/auth/login", json=login).status_code == 200
+    listed = first.get(sessions).json()["sessions"]
+    assert len(listed) == 3
+    assert any(row["device_label"] == "Safari di iPhone" for row in listed)
+    assert first.delete(sessions).status_code == 204
+    assert first.delete(sessions).status_code == 204
+    remaining = first.get(sessions).json()["sessions"]
+    assert len(remaining) == 1 and remaining[0]["current"]
+    assert second.get("/api/v1/me").status_code == 401
+    assert third.get("/api/v1/me").status_code == 401
+    assert user_b[0].get("/api/v1/me").status_code == 200
+
+
+def test_change_password_rotates_current_session_and_reset_revokes_all_browsers(user_a):
+    first, account = user_a
+    second = TestClient(app)
+    old = "kata-sandi-kuat-123"
+    changed = "kata-sandi-baru-456"
+    assert second.post("/api/v1/auth/login", json={"email": account["email"], "password": old}).status_code == 200
+    sessions = "/api/v1/auth/sessions"
+    previous = next(row["id"] for row in first.get(sessions).json()["sessions"] if row["current"])
+    response = first.post("/api/v1/auth/change-password", json={"current_password": old, "password": changed})
+    assert response.status_code == 200
+    active = first.get(sessions).json()["sessions"]
+    assert len(active) == 1 and active[0]["current"] and active[0]["id"] != previous
+    assert second.get("/api/v1/me").status_code == 401
+    assert second.post("/api/v1/auth/login", json={"email": account["email"], "password": old}).status_code == 401
+    assert second.post("/api/v1/auth/login", json={"email": account["email"], "password": changed}).status_code == 200
+    reset = second.post("/api/v1/auth/forgot-password", json={"email": account["email"]})
+    payload = {"token": reset.json()["dev_reset_token"], "password": "kata-sandi-reset-789"}
+    assert second.post("/api/v1/auth/reset-password", json=payload).status_code == 200
+    assert first.get("/api/v1/me").status_code == 401
+    assert second.get("/api/v1/me").status_code == 401
+    assert second.post("/api/v1/auth/reset-password", json=payload).status_code == 400

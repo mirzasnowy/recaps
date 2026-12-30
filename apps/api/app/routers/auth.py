@@ -8,7 +8,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,7 @@ from app.deps import (
     get_current_user,
     user_out,
 )
-from app.errors import ApiError, not_found, rate_limited
+from app.errors import ApiError, not_found, rate_limited, unauthorized
 from app.models import ApiToken, Consent, EmailToken, PlanMeter, SessionRow, User
 from app.observability import new_request_id, request_id_ctx
 from app.plans import PLANS
@@ -50,6 +50,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 VERIFICATION_COOKIE = "recaps_email_receipt"
 WAITING_MARKER = "recaps_email_pending"
 WAITING_COOKIE_TTL = 365 * 24 * 3600
+MAX_BROWSER_SESSIONS = 10
 
 
 def _waiting_receipt(db: Session, request: Request) -> EmailToken | None:
@@ -164,14 +165,58 @@ def _clear_verification_receipt(response: Response) -> None:
     response.delete_cookie(WAITING_MARKER, secure=secure, samesite="lax")
 
 
-def create_session(db: Session, user: User, response: Response) -> None:
+def _device_label(user_agent: str) -> str:
+    """Derive a display label from a bounded header and store only the label."""
+    agent = user_agent[:512].lower()
+    browser = next(
+        (name for markers, name in (
+            (("edg/", "edga/", "edgios/"), "Edge"),
+            (("firefox/", "fxios/"), "Firefox"),
+            (("opr/", "opios/"), "Opera"),
+            (("chrome/", "crios/"), "Chrome"),
+            (("safari/",), "Safari"),
+        ) if any(value in agent for value in markers)),
+        "Browser",
+    )
+    device = next(
+        (name for marker, name in (
+            ("iphone", "iPhone"), ("ipad", "iPad"), ("android", "Android"),
+            ("windows", "Windows"), ("macintosh", "Mac"), ("linux", "Linux"),
+        ) if marker in agent),
+        None,
+    )
+    return f"{browser} di {device}" if device else browser
+
+
+def _lock_user(db: Session, user_id: UUID) -> User | None:
+    # Lock the account row before changing passwords, reset receipts or sessions.
+    return db.scalar(select(User).where(User.id == user_id).with_for_update()
+                     .execution_options(populate_existing=True))
+
+
+def create_session(
+    db: Session, user: User, response: Response, request: Request | None = None,
+) -> None:
+    user_id = user.id
+    # All issuers, including Google and local preview, serialize per account.
+    db.execute(select(User.id).where(User.id == user_id).with_for_update()).scalar_one()
+    now = datetime.now(UTC)
+    filters = [SessionRow.expires_at <= now]
+    previous = request.cookies.get(get_settings().session_cookie_name) if request else None
+    if previous:
+        filters.append(SessionRow.token_hash == token_digest(previous))
+    db.execute(delete(SessionRow).where(SessionRow.user_id == user_id, or_(*filters)))
+    excess = (select(SessionRow.id).where(SessionRow.user_id == user_id)
+              .order_by(SessionRow.created_at.desc(), SessionRow.id.desc())
+              .offset(MAX_BROWSER_SESSIONS - 1))
+    db.execute(delete(SessionRow).where(SessionRow.id.in_(excess)))
     raw = new_token()
     db.add(
         SessionRow(
-            user_id=user.id,
+            user_id=user_id,
             token_hash=token_digest(raw),
-            expires_at=datetime.now(UTC)
-            + timedelta(days=get_settings().session_ttl_days),
+            device_label=_device_label(request.headers.get("user-agent", "")) if request else None,
+            expires_at=now + timedelta(days=get_settings().session_ttl_days),
         )
     )
     db.commit()
@@ -250,7 +295,7 @@ def register(
     if verification_required:
         _remember_verification(response, receipt, pending=True)
     else:
-        create_session(db, user, response)
+        create_session(db, user, response, request)
     body = {"user": user_out(user), "verification_required": verification_required,
             "verification_sent": bool(verification_sent)}
     if get_settings().expose_dev_tokens and get_settings().is_dev:
@@ -269,7 +314,7 @@ def login(
     if not hit_rate_limit(key, 5, 60):
         raise rate_limited()
     user = db.execute(
-        select(User).where(User.email == payload.email)
+        select(User).where(User.email == payload.email).with_for_update()
     ).scalar_one_or_none()
     if user is None or expired(user) or not verify_password(user.password_hash, payload.password):
         raise ApiError(401, "invalid_credentials", "Email atau kata sandi salah.")
@@ -287,7 +332,7 @@ def login(
             _remember_verification(waiting, token, pending=True)
         return waiting
     clear_rate_limit(key)
-    create_session(db, user, response)
+    create_session(db, user, response, request)
     return {"user": user_out(user)}
 
 
@@ -315,9 +360,35 @@ def list_sessions(
     ).order_by(SessionRow.created_at.desc()))
     return {"sessions": [
         {"id": row.id, "created_at": row.created_at, "expires_at": row.expires_at,
+         "device_label": row.device_label,
          "current": row.id == request.state.session_id}
         for row in rows
     ]}
+
+
+def _require_current_session(db: Session, request: Request, user_id: UUID) -> UUID:
+    # Rechecking after the account lock prevents a concurrently revoked session
+    # from changing the account or revoking the replacement session.
+    row_id = getattr(request.state, "session_id", None)
+    if row_id is None or db.scalar(select(SessionRow.id).where(
+        SessionRow.id == row_id, SessionRow.user_id == user_id,
+        SessionRow.expires_at > datetime.now(UTC),
+    )) is None:
+        raise unauthorized()
+    return row_id
+
+
+@router.delete("/sessions", status_code=204)
+def revoke_other_sessions(
+    request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    _lock_user(db, user.id)
+    current = _require_current_session(db, request, user.id)
+    db.execute(delete(SessionRow).where(
+        SessionRow.user_id == user.id, SessionRow.id != current,
+    ))
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.delete("/sessions/{session_id}", status_code=204)
@@ -325,7 +396,8 @@ def revoke_session(
     session_id: UUID, request: Request,
     user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    if session_id == request.state.session_id:
+    _lock_user(db, user.id)
+    if session_id == _require_current_session(db, request, user.id):
         raise ApiError(409, "current_session", "Gunakan Keluar untuk menutup sesi ini.")
     removed = db.execute(delete(SessionRow).where(
         SessionRow.id == session_id, SessionRow.user_id == user.id,
@@ -366,8 +438,9 @@ def forgot_password(
         raise rate_limited()
     if not hit_rate_limit(f"rl:forgot:account:{token_digest(payload.email)}", 5, 3600):
         raise rate_limited()
+    # Match the account-first lock order used when consuming reset receipts.
     user = db.execute(
-        select(User).where(User.email == payload.email)
+        select(User).where(User.email == payload.email).with_for_update()
     ).scalar_one_or_none()
     body: dict = {
         "ok": True,
@@ -383,11 +456,15 @@ def forgot_password(
 
 @router.post("/reset-password")
 def reset_password(payload: ResetPasswordIn, db: Session = Depends(get_db)):
-    row = _consume_email_token(db, payload.token, "reset")
-    user = db.get(User, row.user_id)
+    owner = db.scalar(select(EmailToken.user_id).where(
+        EmailToken.token_hash == token_digest(payload.token), EmailToken.kind == "reset",
+    ))
+    user = _lock_user(db, owner) if owner is not None else None
     if user is None or expired(user):
         raise ApiError(400, "invalid_token", "Tautan tidak valid atau sudah kedaluwarsa.")
+    _consume_email_token(db, payload.token, "reset")
     _replace_password(db, user, payload.password)
+    db.commit()
     return {"ok": True}
 
 
@@ -403,7 +480,6 @@ def _replace_password(db: Session, user: User, password: str):
     db.execute(
         delete(EmailToken).where(EmailToken.user_id == user.id, EmailToken.kind == "reset")
     )
-    db.commit()
 
 
 @router.post("/change-password")
@@ -411,14 +487,16 @@ def change_password(
     payload: ChangePasswordIn, request: Request, response: Response,
     user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    if not request.cookies.get(get_settings().session_cookie_name):
-        raise ApiError(403, "forbidden", "Masuk kembali melalui browser.")
     if not hit_rate_limit(f"rl:change-password:{user.id}", 5, 300):
         raise rate_limited()
+    user = _lock_user(db, user.id)
+    if user is None:
+        raise unauthorized()
+    _require_current_session(db, request, user.id)
     if not verify_password(user.password_hash, payload.current_password):
         raise ApiError(403, "invalid_credentials", "Kata sandi saat ini salah.")
     _replace_password(db, user, payload.password)
-    create_session(db, user, response)
+    create_session(db, user, response, request)
     return {"ok": True}
 
 
@@ -547,7 +625,7 @@ def google_callback(
         status_code=302,
     )
     response.delete_cookie("recaps_oauth_state", path="/")
-    create_session(db, user, response)
+    create_session(db, user, response, request)
     return response
 
 
