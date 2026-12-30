@@ -5,6 +5,7 @@
   "source_uri": "https://groups.inf.ed.ac.uk/ami/icsi/download/",
   "mirror_revision": "e0cf8ffbd8d4e6a876378e68bdba0119b382c9c8",
   "license": "CC BY 4.0",
+  "credit": "The ICSI Meeting Corpus, Janin et al., ICASSP 2003. Public release distributed by the University of Edinburgh.",
   "inventory_run": "https://github.com/mirzasnowy/recaps/actions/runs/52724021899",
   "cases": [
     {
