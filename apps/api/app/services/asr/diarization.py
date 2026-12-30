@@ -111,7 +111,7 @@ def _voice(extractor, clip):
 
 
 def _exclusive_turns(turns: list[Turn]) -> dict[int, list[Turn]]:
-    """Keep speaker prototype clips free of simultaneous detected voices."""
+    """Return intervals containing exactly one detected speaker."""
     events = [
         event for turn in turns if turn.end > turn.start
         for event in ((turn.start, turn.speaker, 1), (turn.end, turn.speaker, -1))
@@ -262,14 +262,11 @@ def refine(samples, directory: Path, turns: list[Turn]) -> list[Turn]:
         if revised is not turns:
             return revised
     vectors = {}
-    for label, exclusive in _exclusive_turns(turns).items():
-        group = sorted(
-            (t for t in exclusive if t.end - t.start >= 400), key=lambda t: t.start - t.end
-        )[:6]
-        if not group:
-            continue
+    for label in sorted(labels):
+        group = sorted((t for t in turns if t.speaker == label),
+                       key=lambda t: t.start - t.end)
         voice = np.concatenate([
-            samples[t.start * 16:min(t.end, t.start + 4800) * 16] for t in group
+            samples[t.start * 16:min(t.end, t.start + 4800) * 16] for t in group[:6]
         ])
         if len(voice) < 16000:
             continue

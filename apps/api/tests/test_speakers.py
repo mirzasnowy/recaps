@@ -208,7 +208,7 @@ def test_fully_covered_short_word_is_labeled_without_bridging_silence():
     ]
 
 
-def test_speaker_prototypes_use_only_exclusive_intervals():
+def test_exclusive_intervals_exclude_simultaneous_speakers():
     observed = [
         Turn(0, 1000, 1), Turn(700, 1700, 2), Turn(900, 1100, 1),
         Turn(2000, 2400, 2), Turn(2400, 2600, 2), Turn(3200, 3800, 3),
