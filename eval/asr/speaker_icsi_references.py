@@ -5,9 +5,11 @@ import io
 import json
 import math
 import re
+import subprocess
 import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
@@ -54,6 +56,44 @@ def audio_header(uri, stop):
             "source_audio_channels": audio.getnchannels(),
             "source_window_available": duration >= stop,
         }
+
+
+def fingerprint_audio(uri, offset, duration):
+    with TemporaryDirectory(prefix="recaps-icsi-audio-") as tmp:
+        output = Path(tmp) / "normalized.wav"
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-loglevel",
+                "error",
+                "-threads",
+                "1",
+                "-ss",
+                str(offset),
+                "-i",
+                uri,
+                "-t",
+                str(duration),
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-c:a",
+                "pcm_s16le",
+                "-map_metadata",
+                "-1",
+                "-fflags",
+                "+bitexact",
+                str(output),
+            ],
+            check=True,
+            timeout=160,
+        )
+        with wave.open(str(output), "rb") as audio:
+            if audio.getparams()[:4] != (1, 2, 16000, duration * 16000):
+                raise ValueError("Normalized PCM does not cover the annotated window")
+        return sha256(output)
 
 
 def clipped_rows(document, kind, start, stop):
@@ -133,6 +173,7 @@ def main():
     parser.add_argument("--offset", type=int, default=180)
     parser.add_argument("--duration", type=int, default=900)
     parser.add_argument("--check-audio-header", action="store_true")
+    parser.add_argument("--fingerprint-audio", action="store_true")
     args = parser.parse_args()
     cases = set(args.cases)
     if len(cases) != len(args.cases) or not all(
@@ -157,8 +198,17 @@ def main():
                 args.offset,
                 args.duration,
             )
-            if args.check_audio_header:
+            if args.check_audio_header or args.fingerprint_audio:
                 row.update(audio_header(row["audio_uri"], args.offset + args.duration))
+            if (
+                args.fingerprint_audio
+                and row["source_window_available"]
+                and row["labels_agree"]
+                and 2 <= row["turn_speakers"] <= 6
+            ):
+                row["audio_sha256"] = fingerprint_audio(
+                    row["audio_uri"], args.offset, args.duration
+                )
         except (
             URLError,
             ValueError,
@@ -166,6 +216,8 @@ def main():
             EOFError,
             TimeoutError,
             ET.ParseError,
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
         ) as error:
             row = {"id": case, "intake_error": str(error)}
         report.append(row)

@@ -206,18 +206,22 @@ def speaker_runs(active, minimum=1):
             yield int(start), int(end)
 
 
-def acoustic_hybrid(standard, probabilities, *, correct_single_speaker=False):
-    """Keep the Sherpa timeline as the anchor and admit only confident repairs."""
-    labels = sorted({turn.speaker for turn in standard})
-    if not labels or len(labels) > 4:
-        return standard
-    frames = len(probabilities)
-    active = np.zeros((frames, len(labels)), dtype=bool)
+def turn_mask(turns, frames):
+    labels = sorted({turn.speaker for turn in turns})
     clock = 80 * np.arange(frames) + 40
-    for turn in standard:
+    active = np.zeros((frames, len(labels)), dtype=bool)
+    for turn in turns:
         active[:, labels.index(turn.speaker)] |= (clock >= turn.start) & (
             clock < turn.end
         )
+    return labels, active
+
+
+def acoustic_hybrid(standard, probabilities, *, correct_single_speaker=False):
+    """Keep the Sherpa timeline as the anchor and admit only confident repairs."""
+    labels, active = turn_mask(standard, len(probabilities))
+    if not labels or len(labels) > 4:
+        return standard
 
     neural = probabilities >= 0.5
     intersection = active.astype(np.int32).T @ neural.astype(np.int32)
@@ -294,6 +298,33 @@ def prefer_additional_supported_speakers(baseline, candidate):
     ):
         return candidate
     return baseline
+
+
+def fill_sortformer_speech_gaps(candidate, other_turns, probabilities, floor):
+    """Supplement silent Sortformer frames when the two models agree on identity."""
+    _, other = turn_mask(other_turns, len(probabilities))
+    neural = probabilities >= 0.5
+    intersections = other.astype(np.int32).T @ neural.astype(np.int32)
+    union = other.sum(axis=0)[:, None] + neural.sum(axis=0)[None, :] - intersections
+    agreement = intersections / np.maximum(union, 1)
+    other_ids, slots = linear_sum_assignment(agreement, maximize=True)
+    gap = ~neural.any(axis=1) & (other.sum(axis=1) == 1)
+    strongest = np.argmax(probabilities, axis=1)
+    extras = []
+    for other_id, slot in zip(other_ids, slots, strict=True):
+        if agreement[other_id, slot] < 0.25 or intersections[other_id, slot] < 15:
+            continue
+        supported = (
+            gap
+            & other[:, other_id]
+            & (strongest == slot)
+            & (probabilities[:, slot] >= floor)
+        )
+        extras.extend(
+            Turn(start * 80, end * 80, str(slot))
+            for start, end in speaker_runs(supported, minimum=4)
+        )
+    return sorted([*candidate, *extras], key=lambda t: (t.start, t.end, t.speaker))
 
 
 def compare(mel, step, models, samples):
@@ -376,6 +407,16 @@ def compare(mel, step, models, samples):
                     **score(reference, preferred, stop),
                     "selected_sortformer": preferred is candidate,
                     "time_s": baseline_time + candidate_time,
+                },
+                "sortformer_gap_fill": {
+                    f"{floor:.2f}": score(
+                        reference,
+                        fill_sortformer_speech_gaps(
+                            candidate, standard, probabilities, floor
+                        ),
+                        stop,
+                    )
+                    for floor in (0.20, 0.30, 0.40)
                 },
                 "linked": {**score(reference, linked, stop), "time_s": linked_time},
                 "linked_consolidated": {
