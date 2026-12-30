@@ -44,7 +44,7 @@ jobs:
             '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079  segmentation.onnx' \
             '6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  embedding.onnx' \
             | sha256sum -c -
-      - name: Prepare fixed windows from the two-to-four-speaker development set
+      - name: Prepare full recordings from the two-to-four-speaker development set
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
@@ -57,7 +57,7 @@ jobs:
             curl -fsSL --retry 2 --max-time 45 -o "$folder/$case-source.wav" "$base/AUDIO/$case.wav"
             curl -fsSL --retry 2 --max-time 15 -o "$folder/$case.rttm" "$base/RTTM_REF/$case.rttm"
             ffmpeg -nostdin -v error -threads 1 -i "$folder/$case-source.wav" \
-              -t 24 -ar 16000 -ac 1 -c:a pcm_s16le "$folder/$case.wav"
+              -t 61 -ar 16000 -ac 1 -c:a pcm_s16le "$folder/$case.wav"
           done
       - name: Prepare isolated CPU runtime
         run: |

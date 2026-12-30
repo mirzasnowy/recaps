@@ -37,30 +37,86 @@ def load(path):
     )
 
 
-def sortformer_turns(mel, step, pcm):
-    features, lengths = mel.run(None, {"audio": pcm[None, :]})
-    if lengths[0] > 340 * 8:
-        raise ValueError(
-            "Single-window probe accepts at most one 340-frame encoder chunk"
+def refresh_cache(history, scores, retained):
+    """Keep representative clean frames per slot and a silence profile."""
+    if len(history) <= 188:
+        return history, scores
+    present = np.log(np.maximum(scores, 0.25))
+    absent = np.log(np.maximum(1 - scores, 0.25))
+    affinity = present - absent + absent.sum(axis=1, keepdims=True)
+    affinity[retained:] += 0.05
+    quiet = history[scores.sum(axis=1) < 0.2]
+    silence = quiet.mean(axis=0) if len(quiet) else None
+    parts, labels = [], []
+    single_speaker = (scores >= 0.5).sum(axis=1) == 1
+    for speaker in range(4):
+        indices = np.flatnonzero((scores[:, speaker] >= 0.5) & single_speaker)
+        best = np.sort(
+            indices[np.argsort(-affinity[indices, speaker], kind="stable")[:44]]
         )
-    empty = np.zeros((1, 0, 512), dtype=np.float32)
-    probabilities, _, valid = step.run(
-        None,
-        {
-            "chunk": np.ascontiguousarray(features.transpose(0, 2, 1)),
-            "chunk_lengths": lengths,
-            "spkcache": empty,
-            "fifo": empty,
-        },
-    )
-    expected = (len(pcm) + 1279) // 1280
-    if (
-        probabilities.ndim != 3
-        or probabilities.shape[2] != 4
-        or abs(int(valid[0]) - expected) > 2
-    ):
-        raise ValueError("Unexpected prediction clock or speaker count")
-    probabilities = probabilities[0, : int(valid[0]), :]
+        parts.append(history[best])
+        labels.append(scores[best])
+        if silence is not None:
+            parts.append(np.tile(silence, (3, 1)))
+            labels.append(np.zeros((3, 4), dtype=np.float32))
+    if not any(len(part) for part in parts):
+        return history[-188:], scores[-188:]
+    return np.concatenate(parts), np.concatenate(labels)
+
+
+def streaming_predictions(mel, step, pcm):
+    features, lengths = mel.run(None, {"audio": pcm[None, :]})
+    frames = int(lengths[0])
+    frame_features = np.ascontiguousarray(features.transpose(0, 2, 1))
+    total = (frames + 7) // 8
+    cache = fifo = np.zeros((0, 512), dtype=np.float32)
+    cache_scores = np.zeros((0, 4), dtype=np.float32)
+    output = []
+    # NeMo predicts [cache + FIFO + chunk]. Discard the context on
+    # both sides of each core. Cache selection here is an approximation
+    # for testing the exported graph, not a claim of parity with NeMo.
+    for offset in range(0, total, 340):
+        left = 1 if offset else 0
+        core = min(340, total - offset)
+        right = min(40, total - offset - core)
+        chunk = frame_features[:, (offset - left) * 8 : (offset + core + right) * 8, :]
+        predictions, embeddings, valid = step.run(
+            None,
+            {
+                "chunk": np.ascontiguousarray(chunk),
+                "chunk_lengths": np.array([chunk.shape[1]], dtype=np.int64),
+                "spkcache": cache[None, :, :],
+                "fifo": fifo[None, :, :],
+            },
+        )
+        if (
+            predictions.ndim != 3
+            or predictions.shape[2] != 4
+            or abs(int(valid[0]) - (left + core + right)) > 1
+        ):
+            raise ValueError("Unexpected Sortformer frame axis")
+        prefix = len(cache) + len(fifo)
+        usable = min(core, int(valid[0]) - left)
+        speech = predictions[0, prefix + left : prefix + left + usable]
+        required = core if offset + core < total else max(1, core - 1)
+        if len(speech) != usable or usable < required:
+            raise ValueError("Sortformer output does not align to the core chunk")
+        output.append(speech)
+        fifo_scores = predictions[0, len(cache) : prefix]
+        fifo = np.concatenate([fifo, embeddings[0, left : left + usable]])
+        fifo_scores = np.concatenate([fifo_scores, speech])
+        if len(fifo) > 40:
+            removed = min(len(fifo), max(300, len(fifo) - 40))
+            combined = np.concatenate([cache, fifo[:removed]])
+            combined_scores = np.concatenate([cache_scores, fifo_scores[:removed]])
+            cache, cache_scores = refresh_cache(combined, combined_scores, len(cache))
+            fifo = fifo[removed:]
+
+    return np.concatenate(output), len(output)
+
+
+def sortformer_turns(mel, step, pcm):
+    probabilities, chunk_count = streaming_predictions(mel, step, pcm)
     if (
         not np.isfinite(probabilities).all()
         or probabilities.min() < 0
@@ -73,7 +129,7 @@ def sortformer_turns(mel, step, pcm):
         edges = np.flatnonzero(np.diff(np.r_[False, active, False]))
         for a, b in zip(edges[::2], edges[1::2], strict=True):
             output.append(Turn(int(a) * 80, int(b) * 80, str(speaker)))
-    return output
+    return output, chunk_count
 
 
 def sherpa_engine(directory):
@@ -128,13 +184,14 @@ def compare(mel, step, models, samples):
         ]
         baseline_time = time.monotonic() - before
         before = time.monotonic()
-        candidate = sortformer_turns(mel, step, pcm)
+        candidate, chunk_count = sortformer_turns(mel, step, pcm)
         candidate_time = time.monotonic() - before
         examples.append(
             {
                 "id": path.stem,
                 "signal_sha256": hashlib.sha256(raw).hexdigest(),
                 "duration_ms": stop,
+                "sortformer_chunks": chunk_count,
                 "baseline": {
                     **score(reference, standard, stop),
                     "time_s": baseline_time,
