@@ -303,7 +303,7 @@ def compare(mel, step, models, samples):
         candidate = sortformer_turns(probabilities)
         candidate_time = time.monotonic() - before
         before = time.monotonic()
-        linked, linked_windows = chunk_linked_diarization(
+        linked, consolidated, linked_windows = chunk_linked_diarization(
             pcm,
             extractor,
             lambda clip: streaming_predictions(mel, step, clip),
@@ -328,6 +328,10 @@ def compare(mel, step, models, samples):
                     "time_s": candidate_time,
                 },
                 "linked": {**score(reference, linked, stop), "time_s": linked_time},
+                "linked_consolidated": {
+                    **score(reference, consolidated, stop),
+                    "time_s": linked_time,
+                },
                 "thresholds": {
                     f"{onset:.2f}/{frames}": score(
                         reference, sortformer_turns(probabilities, onset, frames), stop

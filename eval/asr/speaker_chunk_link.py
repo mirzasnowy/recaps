@@ -77,8 +77,43 @@ def match_window(local, vectors, anchors, previous, shared_start, shared_end):
     }
 
 
+def consolidate_profiles(turns, anchors, witnesses):
+    """Join separated fragments only when no local window heard both identities."""
+    duration = {}
+    for turn in turns:
+        duration[turn.speaker] = duration.get(turn.speaker, 0) + turn.end - turn.start
+    ranked = sorted(duration, key=lambda label: (-duration[label], label))
+    merged = {}
+    for label in ranked:
+        vector = anchors[label]
+        if vector is None:
+            continue
+        candidates = []
+        for earlier, canonical in merged.items():
+            if canonical != earlier:
+                continue
+            prototype = anchors[earlier]
+            if prototype is None or witnesses[label] & witnesses[earlier]:
+                continue
+            similarity = float(vector @ prototype)
+            threshold = 0.61 if duration[label] <= 4000 else 0.72
+            if similarity >= threshold:
+                candidates.append((similarity, earlier))
+        candidates.sort(reverse=True)
+        if candidates and (
+            len(candidates) < 2 or candidates[0][0] - candidates[1][0] >= 0.08
+        ):
+            _, winner = candidates[0]
+            merged[label] = winner
+            witnesses[winner].update(witnesses[label])
+        else:
+            merged[label] = label
+    return [Turn(t.start, t.end, merged.get(t.speaker, t.speaker)) for t in turns]
+
+
 def chunk_linked_diarization(pcm, extractor, predict, decode):
     anchors = {}
+    witnesses = {}
     previous = {}
     output = []
     window_count = 0
@@ -128,6 +163,7 @@ def chunk_linked_diarization(pcm, extractor, predict, decode):
                     continue
                 speaker = f"sp-{len(anchors) + 1:02d}"
                 anchors[speaker] = None
+                witnesses[speaker] = set()
             vector, profile = vectors[slot], anchors[speaker]
             if vector is not None:
                 if profile is None:
@@ -136,7 +172,8 @@ def chunk_linked_diarization(pcm, extractor, predict, decode):
                     average = 0.75 * profile + 0.25 * vector
                     anchors[speaker] = average / np.linalg.norm(average)
             previous[speaker] = turns
+            witnesses[speaker].add(window_count)
             output.extend(
                 Turn(t.start, t.end, speaker) for t in core if t.end > t.start
             )
-    return output, window_count
+    return output, consolidate_profiles(output, anchors, witnesses), window_count
