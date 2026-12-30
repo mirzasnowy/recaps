@@ -188,9 +188,14 @@ def process_meeting(meeting_id: str) -> None:
 
         engine = get_asr_engine()
         asr_started = time.perf_counter()
-        models = get_settings().diarization_model_dir if 2 <= duration <= 1800 else ""
-        if models:
-            segments = transcribe_upload(wav, language_for(language), engine, speakers=models)
+        settings = get_settings()
+        eligible = 2 <= duration <= 1800
+        models = settings.diarization_model_dir if eligible else ""
+        nemotron = eligible and bool(settings.diarization_nemotron_model_dir)
+        if models or nemotron:
+            segments = transcribe_upload(
+                wav, language_for(language), engine, speakers=models, nemotron=nemotron,
+            )
         else:
             segments = transcribe_upload(wav, language_for(language), engine)
         if duration > 0:
