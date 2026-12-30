@@ -6,7 +6,7 @@ Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-priva
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Pada satu rapat 30 menit, pemrosesan per potongan menghemat RAM 37,8%. Audit 28 rekaman Indonesia masih memiliki DER 36,40% dan jumlah tepat 7/28. Gerbang produksi pembicara tetap terbuka. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Dua pasangan rapat 30 menit lulus batas RAM 2.300 MiB dan selesai tanpa OOM. Pemrosesan per potongan memperburuk teks pada satu rapat. Ketepatan jumlah pembicara dan uji akhir manusia tetap terbuka. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 ## Rilis closed beta pertama
 
