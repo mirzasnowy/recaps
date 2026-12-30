@@ -288,6 +288,7 @@ def main():
         "--prior", type=Path, help="Previous refinement for paired comparison"
     )
     parser.add_argument("--asr", action="store_true")
+    parser.add_argument("--mixed-window-study", action="store_true")
     parser.add_argument(
         "--sweep", action="store_true", help="Compare clustering on development data"
     )
@@ -374,6 +375,19 @@ def main():
                     str(path), lang, asr_engine, speakers=str(models)
                 )
                 receipt["asr"] = score_asr(ref, words, stop, time.monotonic() - started)
+                if args.mixed_window_study and lang == "mixed":
+                    from app.services.asr.engines import get_settings
+
+                    before = time.monotonic()
+                    with patch.object(
+                        get_settings(), "diarization_group_mixed_windows", True
+                    ):
+                        grouped = transcribe_upload(
+                            str(path), lang, asr_engine, speakers=str(models)
+                        )
+                    receipt["asr_grouped"] = score_asr(
+                        ref, grouped, stop, time.monotonic() - before
+                    )
                 if prior:
                     started = time.monotonic()
                     with patch.multiple(

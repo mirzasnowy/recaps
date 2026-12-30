@@ -52,7 +52,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$prior_sha"
           git show "$prior_sha:apps/api/app/services/asr/diarization.py" > "$RUNNER_TEMP/prior_diarization.py"
           apps/api/.venv/bin/python -B eval/asr/speaker_bench.py "$GROUP" "speaker-$GROUP.jsonl" \
-            --asr --prior "$RUNNER_TEMP/prior_diarization.py"
+            --asr --mixed-window-study --prior "$RUNNER_TEMP/prior_diarization.py"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

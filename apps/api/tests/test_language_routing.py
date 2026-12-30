@@ -54,6 +54,16 @@ def test_short_bilingual_upload_uses_language_boundaries_and_original_timestamps
     ]
 
 
+def test_window_grouping_keeps_language_switches_and_large_gaps():
+    windows = [
+        (0, 32000, "id"), (35000, 58000, "id"), (60000, 95000, "en"),
+        (96000, 160000, "en"), (166000, 180000, "en"),
+    ]
+    assert list(engines._group_language_windows(iter(windows))) == [
+        (0, 58000, "id"), (60000, 160000, "en"), (166000, 180000, "en"),
+    ]
+
+
 def test_short_pause_can_separate_languages_inside_one_vad_region():
     np = pytest.importorskip("numpy")
 

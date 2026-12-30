@@ -121,6 +121,20 @@ def _speaker_regions(regions, turns):
         yield start, end
 
 
+def _group_language_windows(windows):
+    pending = None
+    for left, right, language in windows:
+        if pending:
+            start, end, code = pending
+            if language == code and end <= left <= end + 4800 and right - start <= 384000:
+                pending = (start, right, code)
+                continue
+            yield pending
+        pending = (left, right, language)
+    if pending:
+        yield pending
+
+
 class FasterWhisperEngine:
     name = "faster_whisper"
 
@@ -139,21 +153,27 @@ class FasterWhisperEngine:
                     turns = detect(audio, Path(speakers))
                 except Exception:
                     log.warning("speakers_unavailable")
-            for start, end in _speaker_regions(_mixed_regions(audio), turns):
-                for left, right, language in _mixed_language_windows(model, audio, start, end):
-                    rows, _ = model.transcribe(
-                        audio[left:right], language=language, task="transcribe",
-                        vad_filter=False, condition_on_previous_text=False,
-                        beam_size=5, no_repeat_ngram_size=3, word_timestamps=bool(speakers),
-                    )
-                    for row in rows:
-                        text = row.text.strip()
-                        offset = max(left // 16, int(left / 16 + row.start * 1000))
-                        until = min(right // 16, int(left / 16 + row.end * 1000))
-                        if text and 0 <= offset < until:
-                            segments.append(AsrSegment(offset, until, text, language=language))
-                            if speakers:
-                                aligned.append((row, left // 16))
+            windows = (
+                window
+                for start, end in _speaker_regions(_mixed_regions(audio), turns)
+                for window in _mixed_language_windows(model, audio, start, end)
+            )
+            if speakers and turns and get_settings().diarization_group_mixed_windows:
+                windows = _group_language_windows(windows)
+            for left, right, language in windows:
+                rows, _ = model.transcribe(
+                    audio[left:right], language=language, task="transcribe",
+                    vad_filter=False, condition_on_previous_text=False,
+                    beam_size=5, no_repeat_ngram_size=3, word_timestamps=bool(speakers),
+                )
+                for row in rows:
+                    text = row.text.strip()
+                    offset = max(left // 16, int(left / 16 + row.start * 1000))
+                    until = min(right // 16, int(left / 16 + row.end * 1000))
+                    if text and 0 <= offset < until:
+                        segments.append(AsrSegment(offset, until, text, language=language))
+                        if speakers:
+                            aligned.append((row, left // 16))
             if aligned and turns:
                 from app.services.asr.diarization import label_upload
 

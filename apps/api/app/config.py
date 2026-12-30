@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     diarization_model_dir: str = ""
     diarization_speech_recovery: bool = False
     diarization_asr_window_seconds: int = Field(default=0, ge=0, le=480)
+    diarization_group_mixed_windows: bool = False
     sherpa_model_dir: str = ""
     silero_vad_model: str = ""
     embed_model_dir: str = ""
