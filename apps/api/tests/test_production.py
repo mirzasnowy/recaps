@@ -77,15 +77,11 @@ def test_settings_factory_rejects_omitted_storage_secret(monkeypatch):
 
     monkeypatch.delenv("STORAGE_SIGNING_SECRET", raising=False)
     values = production().model_dump(exclude={"storage_signing_secret"})
-    # Exercise the cached settings factory used by API, stream and worker startup.
+    # Run the startup factory without disturbing the test application's cache.
     monkeypatch.setattr(config, "Settings", lambda: Settings(_env_file=None, **values))
-    config.get_settings.cache_clear()
-    try:
-        with pytest.raises(RuntimeError) as error:
-            config.get_settings()
-        assert str(error.value) == "Konfigurasi produksi belum siap: STORAGE_SIGNING_SECRET"
-    finally:
-        config.get_settings.cache_clear()
+    with pytest.raises(RuntimeError) as error:
+        config.get_settings.__wrapped__()
+    assert str(error.value) == "Konfigurasi produksi belum siap: STORAGE_SIGNING_SECRET"
 
 
 
