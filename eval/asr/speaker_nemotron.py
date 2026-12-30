@@ -137,7 +137,9 @@ class Nemotron:
             return {
                 "turns": decode((scores + whole) / 2, 0.45),
                 "alternatives": {
+                    "standard_040": decode(scores, 0.40),
                     "standard_045": decode(scores, 0.45),
+                    "whole_040": decode(whole, 0.40),
                     "whole_045": decode(whole, 0.45),
                     "union_045": decode(np.maximum(scores, whole), 0.45),
                 },

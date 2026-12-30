@@ -48,7 +48,7 @@ const configuration = {
 };
 const pipeline = await DiarizationPipeline.create({ ...configuration, vbxFa: 0.07 });
 const variants = [];
-for (const scale of [0.14, 0.28]) {
+for (const scale of [0.10, 0.14]) {
   variants.push({ name: `fa_${scale}`, pipeline: await DiarizationPipeline.create({ ...configuration, vbxFa: scale }) });
 }
 const examples = [];
