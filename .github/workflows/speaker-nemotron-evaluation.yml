@@ -43,7 +43,8 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
             --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
             --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
-            -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=1 \
+            -e HOME=/tmp -e USER=benchmark -e TORCHINDUCTOR_CACHE_DIR=/tmp/torchinductor \
+            -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=1 \
             -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
             -v "$RUNNER_TEMP/eight-model:/data:ro" -v "$PWD/eval/asr:/probe:ro" \
             "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron.py /data \
