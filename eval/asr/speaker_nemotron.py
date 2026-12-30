@@ -32,8 +32,9 @@ def prepare_model(root):
     )
 
 
-def prepare(root, cohort):
-    prepare_model(root)
+def prepare(root, cohort, *, model_cache=True):
+    if model_cache:
+        prepare_model(root)
     samples = root / "samples"
     samples.mkdir(exist_ok=True)
     with TemporaryDirectory() as tmp:
@@ -151,6 +152,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--samples-only", action="store_true")
     parser.add_argument(
         "--context",
         choices=("standard", "whole_90", "ensemble_90", "long_ensemble"),
@@ -163,7 +165,7 @@ def main():
     )
     args = parser.parse_args()
     if args.prepare:
-        prepare(args.root, args.cohort)
+        prepare(args.root, args.cohort, model_cache=not args.samples_only)
         return
     check_scorer()
     fixture = np.array([[0.6, 0.41], [0.6, 0.2]])
