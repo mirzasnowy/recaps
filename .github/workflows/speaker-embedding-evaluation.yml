@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   embeddings:
-    name: Compare embeddings on 28 Indonesian recordings with human RTTM
+    name: Validate the WeSpeaker threshold on 17 unused Indonesian recordings
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 28
@@ -38,9 +38,9 @@ jobs:
           fi
           uv sync --directory apps/api --python 3.12 --frozen --extra ml
           uv pip install --python apps/api/.venv/bin/python scipy==1.15.3
-      - name: Compare WeSpeaker, CAM++ and ERes2Net on the same source PCM
+      - name: Compare two frozen WeSpeaker thresholds on the same PCM
         run: |
-          apps/api/.venv/bin/python -B eval/asr/speaker_maleo.py maleo-development.jsonl --study embeddings-expanded
+          apps/api/.venv/bin/python -B eval/asr/speaker_maleo.py maleo-development.jsonl --study threshold-validation
       - uses: actions/upload-artifact@v4
         if: always()
         with:

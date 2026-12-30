@@ -1,0 +1,45 @@
+name: ICSI English evaluation source intake
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_icsi_references.py'
+      - '.github/workflows/speaker-icsi-intake.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  references:
+    name: Verify ICSI reference group ${{ matrix.group }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: A
+            meetings: "Bdb001 Bed002 Bed003 Bed005 Bed008 Bed012 Bed013 Bed014 Bed015 Bed017"
+          - group: B
+            meetings: "Bmr001 Bmr002 Bmr003 Bmr006 Bmr008 Bmr009 Bmr014 Bmr021 Bmr022 Bmr026"
+          - group: C
+            meetings: "Bns002 Bro007 Bro008 Bro010 Bro011 Bro012 Bro013 Bro014 Bro015 Bro016"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Check human annotations and source duration without saving audio
+        env:
+          MEETINGS: ${{ matrix.meetings }}
+        run: |
+          read -ra cases <<< "$MEETINGS"
+          python3 -B eval/asr/speaker_icsi_references.py "$RUNNER_TEMP/icsi-reference" \
+            "${cases[@]}" --offset 180 --duration 900 --check-audio-header > icsi-inventory.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: icsi-reference-inventory-${{ matrix.group }}
+          path: icsi-inventory.json
+          if-no-files-found: error
+          retention-days: 7

@@ -87,6 +87,11 @@ def even_levels(samples):
 
 
 def configurations(models, study, expected):
+    if study == "threshold-validation":
+        return [
+            (f"wespeaker/{threshold:.2f}", models["wespeaker"], threshold, {}, False)
+            for threshold in (0.66, 0.76)
+        ]
     if study in ("embeddings", "embeddings-expanded"):
         thresholds = (
             (0.66, 0.76) if study == "embeddings-expanded" else (0.56, 0.66, 0.76, 0.86)
@@ -122,7 +127,13 @@ def main():
     parser.add_argument("results", type=Path)
     parser.add_argument(
         "--study",
-        choices=("embeddings", "embeddings-expanded", "segmentation", "reassignment"),
+        choices=(
+            "embeddings",
+            "embeddings-expanded",
+            "segmentation",
+            "reassignment",
+            "threshold-validation",
+        ),
         default="embeddings",
     )
     args = parser.parse_args()
@@ -134,7 +145,12 @@ def main():
     ):
         root = Path(tmp)
         expanded = args.study in ("reassignment", "embeddings-expanded")
-        selected = development_cases(root, 28 if expanded else 12)
+        validation = args.study == "threshold-validation"
+        selected = (
+            development_cases(root, 45)[28:]
+            if validation
+            else development_cases(root, 28 if expanded else 12)
+        )
         models = (
             control_models(root, expanded)
             if args.study in ("embeddings", "embeddings-expanded")
@@ -142,6 +158,9 @@ def main():
         )
         print("Development cases:", ", ".join(name for name, _ in selected), flush=True)
         for position, (name, expected) in enumerate(selected):
+            subset = "initial" if position < 12 else "additional"
+            if validation:
+                subset = "unused_clips"
             wav = download(root, name + ".wav", f"{SOURCE}/AUDIO/{name}.wav")
             rttm = download(root, name + ".rttm", f"{SOURCE}/RTTM_REF/{name}.rttm")
             signal = read_audio(wav, 90)[:, 0]
@@ -151,7 +170,7 @@ def main():
             receipt = {
                 "id": name,
                 "study": args.study,
-                "development_subset": "initial" if position < 12 else "additional",
+                "development_subset": subset,
                 "human_reference": "Maleo RTTM_REF",
                 "dataset_revision": REVISION,
                 "signal_sha256": hashlib.sha256(signal.tobytes()).hexdigest(),
