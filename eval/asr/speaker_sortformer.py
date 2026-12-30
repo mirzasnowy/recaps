@@ -15,6 +15,7 @@ import numpy as np
 import onnxruntime as ort
 from scipy.optimize import linear_sum_assignment
 from speaker_chunk_link import chunk_linked_diarization, link_recording
+from speaker_fragment_alignment import align_fragments, turn_mask
 from speaker_scores import Turn, score
 
 
@@ -210,17 +211,6 @@ def speaker_runs(active, minimum=1):
             yield int(start), int(end)
 
 
-def turn_mask(turns, frames):
-    labels = sorted({turn.speaker for turn in turns})
-    clock = 80 * np.arange(frames) + 40
-    active = np.zeros((frames, len(labels)), dtype=bool)
-    for turn in turns:
-        active[:, labels.index(turn.speaker)] |= (clock >= turn.start) & (
-            clock < turn.end
-        )
-    return labels, active
-
-
 def acoustic_hybrid(standard, probabilities, *, correct_single_speaker=False):
     """Keep the Sherpa timeline as the anchor and admit only confident repairs."""
     labels, active = turn_mask(standard, len(probabilities))
@@ -395,6 +385,11 @@ def compare(mel, step, models, samples):
         )
         short_links = link_recording(short_voices, core_frames=125)
         short_time = time.monotonic() - before
+        before = time.monotonic()
+        temporal_merge, acoustic_merge = align_fragments(
+            pcm, extractor, candidate, global_links, len(probabilities)
+        )
+        aligned_time = candidate_time + global_time + time.monotonic() - before
         linked_count = len({t.speaker for t in global_links})
         baseline_count = len({t.speaker for t in standard})
         sortformer_count = len({t.speaker for t in candidate})
@@ -444,6 +439,14 @@ def compare(mel, step, models, samples):
                 "linked_ten_seconds": {
                     **score(reference, short_links, stop),
                     "time_s": short_time,
+                },
+                "fragments_temporal": {
+                    **score(reference, temporal_merge, stop),
+                    "time_s": aligned_time,
+                },
+                "fragments_temporal_acoustic": {
+                    **score(reference, acoustic_merge, stop),
+                    "time_s": aligned_time,
                 },
                 "linked_supported_by_baseline": {
                     **score(reference, selected_turns, stop),

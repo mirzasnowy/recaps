@@ -5,6 +5,7 @@ on:
     paths:
       - 'eval/asr/speaker_sortformer.py'
       - 'eval/asr/speaker_chunk_link.py'
+      - 'eval/asr/speaker_fragment_alignment.py'
       - '.github/workflows/speaker-sortformer-evaluation.yml'
 
 permissions:
@@ -16,10 +17,14 @@ concurrency:
 
 jobs:
   probe:
-    name: Compare diarization on 20 Indonesian talkshow clips
+    name: Compare fragment alignment on ${{ matrix.cohort }}
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [maleo, maleo-validation, maleo-talkshow]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +58,7 @@ jobs:
             && rm -rf /var/lib/apt/lists/*
           RUN pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3 onnxruntime==1.31.1 sherpa-onnx==2.0.4
           EOF
-      - name: Prepare the 20 public talkshow clips with manual speaker timelines
+      - name: Prepare the public Maleo clips with manual speaker timelines
         run: |
           mkdir -p "$RUNNER_TEMP/sortformer-samples"
           docker run --rm --read-only --tmpfs /tmp:size=800m \
@@ -64,7 +69,7 @@ jobs:
             -v "$RUNNER_TEMP/sortformer-samples:/samples" \
             -v "$PWD/eval/asr:/probe:ro" \
             "recaps-sortformer:$GITHUB_RUN_ID" \
-            python -B /probe/speaker_sortformer.py --prepare /samples --cohort maleo-talkshow
+            python -B /probe/speaker_sortformer.py --prepare /samples --cohort "${{ matrix.cohort }}"
       - name: Score both models against human speaker timelines without network access
         run: |
           set -o pipefail
@@ -81,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: sortformer-probe
+          name: sortformer-probe-${{ matrix.cohort }}
           path: sortformer-probe.json
           if-no-files-found: ignore
           retention-days: 7
