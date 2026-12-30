@@ -1,0 +1,28 @@
+# Gerbang rilis label pembicara
+
+Cakupan awal adalah unggahan rapat mono berbahasa Indonesia, Inggris dan campuran dengan dua sampai enam pembicara, durasi dua detik sampai 30 menit. Nama tetap lokal per rapat. Gunakan hasil ini untuk memutuskan kesiapan PR 98. Angka berikut adalah batas produk yang ditetapkan sebelum memilih hasil eksperimen, dengan metode pengukuran mengikuti standar evaluasi diarization.
+
+## Data dan protokol
+
+- Gunakan 50 kasus audit saat ini untuk diagnosis dan tuning. Hasil pengembangan tidak dapat meluluskan rilis. Kelompokkan menurut sesi dan pembicara pada saat memisahkan data. Cuplikan dari sesi yang sama tidak boleh tersebar ke uji akhir.
+- Bekukan minimal 60 rapat manusia untuk uji akhir, minimal 20 untuk setiap kelompok Indonesia, Inggris dan bilingual alami. Sertakan sedikitnya 20 kondisi ucapan bertumpang tindih, 15 rapat dengan empat sampai enam orang, 10 kondisi mik jauh atau berisik, serta 10 rapat berdurasi 15 sampai 30 menit. Satu rapat boleh memenuhi beberapa kondisi. Pisahkan laporan sintetis, rakitan bilingual, dan referensi aktivitas kanal.
+- Acuan akhir memerlukan waktu dan ID anonim per pembicara, label tumpang tindih, serta teks berwaktu pembicara. Dua peninjau menyelesaikan ketidaksepakatan pada sebagian sampel. Simpan versi manifest, hash audio yang dinormalisasi, asal acuan dan lisensi. Hindari audio dan data identitas di Git atau Mem0.
+- Bekukan model, konfigurasi dan SHA sebelum uji akhir. Jalankan pembanding dan kandidat pada PCM yang sama, dalam run yang sama. Samakan checksum antarrun bila mengutip hasil lama. Publikasikan hasil per kasus, jumlah dan cakupan setiap kelompok, DER gabungan, P90 per rapat, JER, selisih jumlah orang, kesalahan saat overlap, serta komponen ucapan hilang, palsu, dan salah atribusi. Sertakan interval bootstrap per rapat untuk perbandingan kualitas.
+- DER utama mengikuti konvensi DIHARD dengan overlap dan toleransi batas nol. DER dengan collar 250 ms hanya sebagai diagnostik. Pemetaan untuk DER memaksimalkan perpotongan durasi. JER mencocokkan speaker menggunakan IoU dan meratakan pembicara. Lihat [rencana evaluasi DIHARD III](https://dihardchallenge.github.io/dihard3/docs/third_dihard_eval_plan_v1.2.pdf#page=5) dan [dscore](https://github.com/nryant/dscore). Uji kesetaraan scorer pada fixture acuan sebelum rilis.
+
+## Batas lulus
+
+| Aspek | Batas |
+| --- | --- |
+| DER, penuh dan dengan overlap | ≤18% gabungan dan ≤25% pada masing-masing bahasa |
+| DER P90 per rapat | ≤35% di setiap kelompok bahasa |
+| JER | ≤35% gabungan dan ≤45% per bahasa |
+| Jumlah pembicara | ≥80% tepat gabungan, ≥70% per bahasa, dan selisih rata-rata ≤0,35 orang |
+| Pembicara dengan total bicara 0,5–5 detik | ≥80% ditemukan dengan minimal setengah durasi acuan dicocokkan ke label yang sama |
+| DER khusus interval overlap | ≤40% dan tidak memburuk lebih dari 2 poin persentase dari pembanding |
+| Kata dan pembicara | Ukur WER tanpa speaker dan tcpWER dengan acuan kata berwaktu. Selisih tcpWER terhadap tolok ukur tcpWER dengan speaker oracle ≤7 poin persentase gabungan dan ≤10 per bahasa. WER kandidat maksimal 1 poin persentase lebih tinggi dari ASR tanpa diarization. |
+| Label pada kata yang bisa dipasangkan | ≥95% benar pada kata non-overlap yang cocok dengan acuan, dengan ≥95% cakupan label dan laporan terpisah untuk overlap. Kata yang hilang masuk WER. |
+| Waktu, memori, kegagalan | Pada 1 vCPU dan batas 2,3 GiB RAM, P95 rasio waktu proses terhadap durasi ≤0,40 untuk diarization dan ≤1,0 untuk jalur unggah. Tidak ada OOM atau crash. Uji edge 2 detik, 30 menit, mono/stereo, interupsi, tanpa suara dan file rusak. |
+| Integrasi | CI hijau. Periksa teks dan timestamp tetap utuh saat model opsional hilang/gagal, nama mengikuti satu rapat, ekspor dan sitasi sesuai, dan isolasi akun. Uji di lab sebelum operator memutuskan tinjauan staging. |
+
+Tekan trade-off terhadap pembanding per bahasa, suasana, durasi, dan jumlah orang. Satu metrik lulus tidak menggantikan yang lain. Simpan konfigurasi feature flag dalam keadaan nonaktif sampai gerbang dan izin operasional terpenuhi. Skor end-to-end berdasarkan interval segmen lama tetap dicatat sebagai diagnostik. Skor itu memasukkan kehilangan ucapan dan perbedaan cakupan timestamp, sehingga dipisahkan dari DER mentah dan penilaian kata.

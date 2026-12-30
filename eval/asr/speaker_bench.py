@@ -11,6 +11,7 @@ import tempfile
 import time
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from speaker_scores import Turn, check_scorer, score
@@ -287,6 +288,9 @@ def main():
         "--prior", type=Path, help="Previous refinement for paired comparison"
     )
     parser.add_argument("--asr", action="store_true")
+    parser.add_argument(
+        "--sweep", action="store_true", help="Compare clustering on development data"
+    )
     parser.add_argument("--limit", type=int, help="Local diagnostic runs only")
     args = parser.parse_args()
     check_scorer()
@@ -348,6 +352,18 @@ def main():
                     **score(ref, previous, stop),
                     "time_s": raw_s + time.monotonic() - now,
                 }
+            if args.sweep:
+                sweep = {}
+                for threshold in (0.56, 0.66, 0.86, 0.96):
+                    started = time.monotonic()
+                    turns = diarization.detect(
+                        samples, models, threshold, refine_labels=False
+                    )
+                    sweep[str(threshold)] = {
+                        **score(ref, turns, stop),
+                        "time_s": time.monotonic() - started,
+                    }
+                receipt["clustering_sweep"] = sweep
             if asr_engine and i in (0, 2, 4):
                 path = root / "probe.wav"
                 with wave.open(str(path), "wb") as file:
@@ -357,40 +373,20 @@ def main():
                 words = transcribe_upload(
                     str(path), lang, asr_engine, speakers=str(models)
                 )
-                turns = [
-                    Turn(w.start_ms, w.end_ms, w.speaker) for w in words if w.speaker
-                ]
-                receipt["asr"] = {
-                    **score(ref, turns, stop),
-                    "segments": len(words),
-                    "labeled": len(turns),
-                    "languages": sorted({w.language for w in words if w.language}),
-                    "time_s": time.monotonic() - started,
-                }
+                receipt["asr"] = score_asr(ref, words, stop, time.monotonic() - started)
                 if prior:
                     started = time.monotonic()
-                    current_refine = diarization.refine
-                    diarization.refine = prior.refine
-                    try:
+                    with patch.multiple(
+                        diarization,
+                        detect=prior.detect,
+                        label_upload=prior.label_upload,
+                    ):
                         previous_words = transcribe_upload(
                             str(path), lang, asr_engine, speakers=str(models)
                         )
-                    finally:
-                        diarization.refine = current_refine
-                    previous_turns = [
-                        Turn(w.start_ms, w.end_ms, w.speaker)
-                        for w in previous_words
-                        if w.speaker
-                    ]
-                    receipt["prior_asr"] = {
-                        **score(ref, previous_turns, stop),
-                        "segments": len(previous_words),
-                        "labeled": len(previous_turns),
-                        "languages": sorted(
-                            {w.language for w in previous_words if w.language}
-                        ),
-                        "time_s": time.monotonic() - started,
-                    }
+                    receipt["prior_asr"] = score_asr(
+                        ref, previous_words, stop, time.monotonic() - started
+                    )
             print(json.dumps(receipt), file=result, flush=True)
             print(f"{name} DER {receipt['current']['der']:.1%}", flush=True)
             tested += 1
@@ -398,6 +394,27 @@ def main():
                 break
         expected = {"en": 16, "id": 16, "mix": 10, "synth": 8}
         assert tested == (args.limit or expected[args.group])
+
+
+def score_asr(ref, rows, stop, elapsed):
+    labeled = [
+        Turn(row.start_ms, row.end_ms, row.speaker) for row in rows if row.speaker
+    ]
+    speech_reference = [Turn(turn.start, turn.end, "speech") for turn in ref]
+    speech_hypothesis = [Turn(row.start_ms, row.end_ms, "speech") for row in rows]
+    speech = score(speech_reference, speech_hypothesis, stop)
+    return {
+        **score(ref, labeled, stop),
+        "segments": len(rows),
+        "labeled": len(labeled),
+        "tokens": sum(len(row.text.split()) for row in rows),
+        "labeled_tokens": sum(len(row.text.split()) for row in rows if row.speaker),
+        "speech_reference_ms": speech["speaker_ms"],
+        "speech_miss_ms": speech["miss_ms"],
+        "speech_false_alarm_ms": speech["fa_ms"],
+        "languages": sorted({row.language for row in rows if row.language}),
+        "time_s": elapsed,
+    }
 
 
 if __name__ == "__main__":

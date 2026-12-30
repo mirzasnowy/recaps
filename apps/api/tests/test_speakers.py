@@ -176,3 +176,33 @@ def test_short_segment_clusters_without_recurrence_are_rejected(monkeypatch):
     windows = [(i * 2000, i * 2000 + 1300) for i in range(5)]
     # One isolated burst would create an extra person.
     assert not diarization._supported_resegmentation(windows, [[4], [0, 1], [2, 3]], None, original)
+
+
+def test_small_alignment_overlap_keeps_timestamps_and_both_speaker_labels():
+    row = SimpleNamespace(words=[
+        SimpleNamespace(start=0.0, end=0.52, word="Indo"),
+        SimpleNamespace(start=0.48, end=1.0, word=" English"),
+    ])
+    result = diarization.label_upload(
+        [], [AsrSegment(0, 1000, "Indo English", language="id")], [(row, 0)], "",
+        turns=[Turn(0, 500, 1), Turn(500, 1000, 2)],
+    )
+    assert [(s.start_ms, s.end_ms, s.text, s.speaker, s.language) for s in result] == [
+        (0, 500, "Indo", "Speaker 1", "id"),
+        (500, 1000, "English", "Speaker 2", "id"),
+    ]
+
+
+def test_fully_covered_short_word_is_labeled_without_bridging_silence():
+    row = SimpleNamespace(words=[
+        SimpleNamespace(start=0.0, end=0.06, word="Ya."),
+        SimpleNamespace(start=1.5, end=1.9, word=" Siap."),
+    ])
+    result = diarization.label_upload(
+        [], [AsrSegment(0, 1900, "Ya. Siap.")], [(row, 0)], "",
+        turns=[Turn(0, 300, 1), Turn(1400, 2000, 1)],
+    )
+    assert [(s.start_ms, s.end_ms, s.text, s.speaker) for s in result] == [
+        (0, 60, "Ya.", "Speaker 1"),
+        (1500, 1900, "Siap.", "Speaker 1"),
+    ]

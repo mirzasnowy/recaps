@@ -268,10 +268,41 @@ def attribute(segments: list[AsrSegment], turns: list[Turn]) -> None:
         if not scores:
             continue
         winner = max(scores, key=scores.get)
-        minimum = max(80, (seg.end_ms - seg.start_ms) * 0.35, sum(scores.values()) * 0.65)
+        duration = seg.end_ms - seg.start_ms
+        minimum = max(min(80, duration), duration * 0.35, sum(scores.values()) * 0.65)
         if scores[winner] < minimum:
             continue
         seg.speaker = names.setdefault(winner, f"Speaker {len(names) + 1}")
+
+
+def _aligned_words(segment: AsrSegment, row, offset: int) -> list[AsrSegment]:
+    words = [
+        AsrSegment(
+            max(segment.start_ms, offset + round(word.start * 1000)),
+            min(segment.end_ms, offset + round(word.end * 1000)),
+            word.word,
+            language=segment.language,
+        )
+        for word in getattr(row, "words", None) or ()
+    ]
+    if (
+        not words
+        or any(not w.text.strip() or w.end_ms <= w.start_ms for w in words)
+        or "".join(w.text for w in words).strip() != segment.text
+    ):
+        return []
+
+    for first, second in zip(words, words[1:], strict=False):
+        overlap = first.end_ms - second.start_ms
+        if overlap <= 0:
+            continue
+        # Reconcile small alignment overlaps inside the observed intervals.
+        # Ambiguous or reversed timing still falls back to the original row.
+        boundary = (first.end_ms + second.start_ms) // 2
+        if overlap > 60 or not first.start_ms < boundary < second.end_ms:
+            return []
+        first.end_ms = second.start_ms = boundary
+    return words
 
 
 def label_upload(samples, original: list[AsrSegment], aligned, directory: str, *,
@@ -285,20 +316,8 @@ def label_upload(samples, original: list[AsrSegment], aligned, directory: str, *
             return original
         groups = []
         for segment, (row, offset) in zip(original, aligned, strict=True):
-            words = [
-                AsrSegment(
-                    max(segment.start_ms, offset + round(w.start * 1000)),
-                    min(segment.end_ms, offset + round(w.end * 1000)),
-                    w.word, language=segment.language,
-                )
-                for w in getattr(row, "words", None) or ()
-            ]
-            if (
-                not words
-                or any(not w.text.strip() or w.end_ms <= w.start_ms for w in words)
-                or any(a.end_ms > b.start_ms for a, b in zip(words, words[1:], strict=False))
-                or "".join(w.text for w in words).strip() != segment.text
-            ):
+            words = _aligned_words(segment, row, offset)
+            if not words:
                 # Failed alignment must never truncate the original text or change its language.
                 words = [AsrSegment(segment.start_ms, segment.end_ms, segment.text,
                                     language=segment.language)]
@@ -307,7 +326,10 @@ def label_upload(samples, original: list[AsrSegment], aligned, directory: str, *
         result = []
         for words in groups:
             for i, word in enumerate(words):
-                if i and word.speaker == result[-1].speaker:
+                if (
+                    i and word.speaker == result[-1].speaker
+                    and word.start_ms - result[-1].end_ms <= 300
+                ):
                     result[-1].end_ms = word.end_ms
                     result[-1].text += word.text
                 else:
