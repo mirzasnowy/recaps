@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cohort: [maleo, maleo-validation, maleo-talkshow]
+        cohort: [six]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,7 +52,7 @@ jobs:
             -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=1 \
             -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
             -v "$RUNNER_TEMP/eight-model:/data:ro" -v "$PWD/eval/asr:/probe:ro" \
-            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron.py /data --cohort "${{ matrix.cohort }}" --context whole_90 \
+            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron.py /data --cohort "${{ matrix.cohort }}" --context ensemble_90 \
             | tee nemotron-probe.json
       - uses: actions/upload-artifact@v4
         if: always()

@@ -9,6 +9,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 from speaker_bench import download, read_audio
 from speaker_maleo import SOURCE, development_cases
 from speaker_polyvoice import evaluate
@@ -68,6 +69,15 @@ def decode(scores, threshold):
     return turns
 
 
+def align_predictions(first, other):
+    assert first.shape == other.shape
+    affinity = np.maximum(first - 0.25, 0).T @ np.maximum(other - 0.25, 0)
+    left, right = linear_sum_assignment(affinity, maximize=True)
+    aligned = np.empty_like(other)
+    aligned[:, left] = other[:, right]
+    return aligned
+
+
 class Nemotron:
     def __init__(self, directory, context):
         import torch
@@ -84,8 +94,9 @@ class Nemotron:
             dtype=torch.float32,
             attn_implementation="eager",
         ).eval()
-        self.whole_context = context == "whole_90"
-        if self.whole_context:
+        self.context = context
+        self.whole_context = context in ("whole_90", "ensemble_90")
+        if context == "whole_90":
             self.model.config.chunk_length = 1200
             self.model.config.chunk_right_context = 0
 
@@ -97,10 +108,34 @@ class Nemotron:
                 "The whole-context feasibility probe accepts at most 90 seconds"
             )
         inputs = self.processor(samples, sampling_rate=sample_rate, return_tensors="pt")
-        with torch.inference_mode():
-            scores = self.model(**inputs).logits.sigmoid()[0].cpu().numpy()
+
+        def predict():
+            with torch.inference_mode():
+                return self.model(**inputs).logits.sigmoid()[0].cpu().numpy()
+
+        scores = predict()
         assert scores.ndim == 2 and scores.shape[1] == 8 and np.isfinite(scores).all()
         assert abs(scores.shape[0] * 160 - len(samples)) <= 1600
+        if self.context == "ensemble_90":
+            chunk_length = self.model.config.chunk_length
+            right_context = self.model.config.chunk_right_context
+            try:
+                self.model.config.chunk_length = 1200
+                self.model.config.chunk_right_context = 0
+                whole = predict()
+            finally:
+                self.model.config.chunk_length = chunk_length
+                self.model.config.chunk_right_context = right_context
+            assert np.isfinite(whole).all()
+            whole = align_predictions(scores, whole)
+            return {
+                "turns": decode((scores + whole) / 2, 0.45),
+                "alternatives": {
+                    "standard_045": decode(scores, 0.45),
+                    "whole_045": decode(whole, 0.45),
+                    "union_045": decode(np.maximum(scores, whole), 0.45),
+                },
+            }
         return {
             "turns": decode(scores, 0.5),
             "alternatives": {str(t): decode(scores, t) for t in (0.40, 0.45)},
@@ -112,7 +147,7 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument(
-        "--context", choices=("standard", "whole_90"), default="standard"
+        "--context", choices=("standard", "whole_90", "ensemble_90"), default="standard"
     )
     parser.add_argument(
         "--cohort",
@@ -127,6 +162,7 @@ def main():
     fixture = np.array([[0.6, 0.41], [0.6, 0.2]])
     assert len(decode(fixture, 0.5)) == 1
     assert decode(fixture, 0.4)[1] == {"start": 0.0, "end": 0.01, "speaker": "1"}
+    np.testing.assert_allclose(align_predictions(fixture, fixture[:, ::-1]), fixture)
     rows = evaluate(
         Nemotron(args.root / "model", args.context), args.root / "samples", "nemotron"
     )
@@ -147,6 +183,7 @@ def main():
                 "revision": REVISION,
                 "weight_sha256": WEIGHT_SHA,
                 "context_profile": args.context,
+                "primary_threshold": 0.45 if args.context == "ensemble_90" else 0.50,
                 "peak_bytes": int((cgroup / "memory.peak").read_text()),
                 "process_peak_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                 "memory_limit_bytes": int((cgroup / "memory.max").read_text()),
