@@ -5,6 +5,7 @@ on:
     paths:
       - 'eval/asr/speaker_consensus_replay.py'
       - 'eval/asr/speaker_recovery_embeddings.py'
+      - 'eval/asr/speaker_activity_replay.py'
       - '.github/workflows/speaker-consensus-replay.yml'
 
 permissions:

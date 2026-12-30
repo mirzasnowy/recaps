@@ -6,6 +6,7 @@ import json
 import resource
 import time
 import wave
+from collections import Counter
 from pathlib import Path
 
 from speaker_consensus_replay import records, recover, spans
@@ -85,31 +86,42 @@ def verify(extractor, pcm, primary, secondary, proposals):
     # not enroll itself and then be rejected as the already established voice.
     main_regions = {label: [] for _, _, label in primary}
     other_regions = {label: [] for label in proposals}
+    joint = Counter()
     for start, end, first, other in spans(primary, secondary):
+        for label in other & proposals:
+            for main in first:
+                joint[main, label] += end - start
         if len(other) == 1:
             label = next(iter(other))
             if label in other_regions:
                 other_regions[label].append((start, end))
             elif len(first) == 1:
                 main_regions[next(iter(first))].append((start, end))
-    anchors = [
-        vector(extractor, pcm, regions, 1000) for regions in main_regions.values()
-    ]
-    complete = bool(anchors) and all(anchor is not None for anchor in anchors)
-    result = {}
+    anchors = {
+        label: vector(extractor, pcm, regions, 1000)
+        for label, regions in main_regions.items()
+    }
+    valid = {label: anchor for label, anchor in anchors.items() if anchor is not None}
+    complete = bool(anchors) and len(valid) == len(anchors)
+    result, available = {}, {}
     for label, regions in other_regions.items():
         voice = vector(extractor, pcm, regions, 500)
-        result[label] = (
-            max(float(voice @ anchor) for anchor in anchors)
-            if complete and voice is not None
+        dominant = max(main_regions, key=lambda main: (joint[main, label], main))
+        supported = len(valid) >= 2 and dominant in valid and voice is not None
+        similarity = (
+            max(float(voice @ anchor) for anchor in valid.values())
+            if valid and voice is not None
             else None
         )
-    return result
+        available[label] = similarity if supported else None
+        result[label] = similarity if complete else None
+    return result, available, {"total": len(anchors), "enrolled": len(valid)}
 
 
 def main():
     import numpy as np
     import sherpa_onnx as so
+    from speaker_activity_replay import check_activity, predictions
     from speaker_bench import read_rttm
     from speaker_scores import Turn, check_scorer, score
 
@@ -139,6 +151,7 @@ def main():
         so.SpeakerEmbeddingExtractorConfig(model=str(args.model), num_threads=1)
     )
     check_scorer()
+    check_activity()
     examples = []
     for case, row in sorted(primary.items()):
         first, other = inputs(row, secondary[case])
@@ -154,9 +167,11 @@ def main():
             if hashlib.sha256(raw).hexdigest() != row["signal_sha256"]:
                 raise ValueError("Embedding input PCM differs from predictions")
             pcm = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
-            similarities = verify(extractor, pcm, first, other, proposals)
+            similarities, available, coverage = verify(
+                extractor, pcm, first, other, proposals
+            )
         else:
-            similarities = {}
+            similarities, available, coverage = {}, {}, {}
         outputs = {"primary": first}
         for name, settings in BASES.items():
             for threshold in (0.45, 0.60):
@@ -168,6 +183,15 @@ def main():
                 outputs[f"{name}_{threshold}"] = recover(
                     first, other, allowed_tracks=accepted, **settings
                 )[0]
+                allowed = {
+                    label
+                    for label, value in available.items()
+                    if value is not None and value < threshold
+                }
+                outputs[f"{name}_available_{threshold}"] = recover(
+                    first, other, allowed_tracks=allowed, **settings
+                )[0]
+        outputs.update(predictions(row))
         elapsed = time.monotonic() - before
         refpath = args.references / (case + ".rttm")
         if hashlib.sha256(refpath.read_bytes()).hexdigest() != row["reference_sha256"]:
@@ -200,6 +224,8 @@ def main():
                 "duration_ms": row["duration_ms"],
                 "scores": scores,
                 "maximum_voice_similarity": similarities,
+                "available_voice_similarity": available,
+                "anchor_coverage": coverage,
                 "verification_seconds": elapsed,
             }
         )
