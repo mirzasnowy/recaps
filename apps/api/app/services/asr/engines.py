@@ -14,9 +14,19 @@ from app.services.asr.base import AsrEngine, AsrError, AsrSegment
 log = get_logger("recaps.asr")
 
 
-def transcribe_upload(path: str, language: str | None, engine: AsrEngine) -> list[AsrSegment]:
+def transcribe_upload(path: str, language: str | None, engine: AsrEngine, *,
+                       speakers: str = "") -> list[AsrSegment]:
     if language == "mixed" and isinstance(engine, FasterWhisperEngine):
-        return engine.transcribe_mixed_upload(path)
+        return engine.transcribe_mixed_upload(path, speakers)
+    if speakers and isinstance(engine, FasterWhisperEngine):
+        settings = get_settings()
+        if settings.diarization_speech_recovery or settings.diarization_asr_window_seconds:
+            return engine.transcribe(
+                path, language, speakers=speakers,
+                recover_speech=settings.diarization_speech_recovery,
+                window_seconds=settings.diarization_asr_window_seconds,
+            )
+        return engine.transcribe(path, language, speakers=speakers)
     return engine.transcribe(path, language)
 
 
@@ -50,10 +60,21 @@ def _get_fw_model():
     if _fw_model is None:
         from faster_whisper import WhisperModel
 
-        _fw_model = WhisperModel(
-            get_settings().asr_model, device="cpu", compute_type="int8",
-            cpu_threads=get_settings().asr_cpu_threads,
+        settings = get_settings()
+        model = WhisperModel(
+            settings.asr_model, device="cpu", compute_type="int8",
+            cpu_threads=settings.asr_cpu_threads,
         )
+        if settings.asr_blocked_features:
+            from importlib.metadata import version
+
+            if version("faster-whisper") == "1.2.1":
+                from app.services.asr.whisper_features import BlockedWhisperFeatures
+
+                model.feature_extractor = BlockedWhisperFeatures(model.feature_extractor)
+            else:
+                log.warning("blocked_whisper_features_unavailable")
+        _fw_model = model
     return _fw_model
 
 
@@ -95,22 +116,46 @@ def _mixed_language_windows(model, audio, start: int, end: int):
     yield start, end, language
 
 
+def _speaker_regions(regions, turns):
+    # Re-check language when speakers change in a shared VAD region. Do not
+    # clip overlapping speech or split off fragments too short for detection.
+    boundaries = [
+        (a.end + b.start) * 8 for a, b in zip(turns, turns[1:], strict=False)
+        if a.speaker != b.speaker and 0 <= b.start - a.end <= 600
+    ]
+    for region in regions:
+        start, end = region["start"], region["end"]
+        for point in boundaries:
+            if start + 24000 <= point <= end - 24000:
+                yield start, point
+                start = point
+        yield start, end
+
+
 class FasterWhisperEngine:
     name = "faster_whisper"
 
-    def transcribe_mixed_upload(self, wav_path: str) -> list[AsrSegment]:
+    def transcribe_mixed_upload(self, wav_path: str, speakers: str = "") -> list[AsrSegment]:
         # Run language detection per speech region, including for clips under 30 seconds.
         try:
             model = _get_fw_model()
             audio = _read_samples(wav_path)
             segments = []
-            for region in _mixed_regions(audio):
-                start, end = region["start"], region["end"]
+            aligned = []
+            turns = []
+            if speakers:
+                from app.services.asr.diarization import detect
+
+                try:
+                    turns = detect(audio, Path(speakers))
+                except Exception:
+                    log.warning("speakers_unavailable")
+            for start, end in _speaker_regions(_mixed_regions(audio), turns):
                 for left, right, language in _mixed_language_windows(model, audio, start, end):
                     rows, _ = model.transcribe(
                         audio[left:right], language=language, task="transcribe",
                         vad_filter=False, condition_on_previous_text=False,
-                        beam_size=5, no_repeat_ngram_size=3,
+                        beam_size=5, no_repeat_ngram_size=3, word_timestamps=bool(speakers),
                     )
                     for row in rows:
                         text = row.text.strip()
@@ -118,30 +163,79 @@ class FasterWhisperEngine:
                         until = min(right // 16, int(left / 16 + row.end * 1000))
                         if text and 0 <= offset < until:
                             segments.append(AsrSegment(offset, until, text, language=language))
+                            if speakers:
+                                aligned.append((row, left // 16))
+            if aligned and turns:
+                from app.services.asr.diarization import label_upload
+
+                return label_upload(audio, segments, aligned, speakers, turns=turns)
             return segments
         except Exception as exc:
             raise AsrError(str(exc)) from exc
 
-    def transcribe(self, wav_path: str, language: str | None) -> list[AsrSegment]:
+    def transcribe(self, wav_path: str, language: str | None, *,
+                   speakers: str = "", recover_speech: bool = False,
+                   window_seconds: int = 0) -> list[AsrSegment]:
         try:
             mixed = language == "mixed"
-            segs, _info = _get_fw_model().transcribe(
-                _read_samples(wav_path),
+            audio = _read_samples(wav_path)
+            model = _get_fw_model()
+            options = dict(
+                word_timestamps=bool(speakers),
                 language=None if mixed else language,
                 multilingual=mixed,
                 condition_on_previous_text=not mixed,
                 vad_filter=True,
                 beam_size=5,
             )
+            if speakers and language in {"id", "en"} and window_seconds:
+                from app.services.asr.long_upload import transcribe_in_windows
+
+                segs, _info = transcribe_in_windows(
+                    model, audio, max(60, window_seconds), **options
+                )
+            else:
+                segs, _info = model.transcribe(audio, **options)
             detected = getattr(_info, "language", None)
-            return [
+            rows = list(segs)
+            segments = [
                 AsrSegment(
                     int(s.start * 1000), int(s.end * 1000), s.text.strip(),
                     language=detected if not mixed and detected in {"id", "en"} else None,
                 )
-                for s in segs
+                for s in rows
                 if s.text.strip()
             ]
+            if speakers and (segments or recover_speech):
+                from app.services.asr.diarization import detect, label_upload
+
+                text_rows = [row for row in rows if row.text.strip()]
+                aligned = [(row, 0) for row in text_rows]
+                turns = None
+                if recover_speech and detected in {"id", "en"} and not mixed:
+                    from app.services.asr.recovery import recover_missed_speech
+
+                    turns = []
+                    try:
+                        turns = detect(audio, Path(speakers))
+                        additions = recover_missed_speech(
+                            audio, model, detected, segments, text_rows, turns
+                        )
+                        if additions:
+                            ordered = sorted(
+                                list(zip(segments, aligned, strict=True))
+                                + [(r.segment, (r, r.offset_ms)) for r in additions],
+                                key=lambda pair: pair[0].start_ms,
+                            )
+                            segments = [segment for segment, _ in ordered]
+                            aligned = [timing for _, timing in ordered]
+                            log.info("speech_recovery_finished", segments=len(additions))
+                    except Exception:
+                        log.warning("speech_recovery_unavailable")
+                if turns is None:
+                    return label_upload(audio, segments, aligned, speakers)
+                return label_upload(audio, segments, aligned, speakers, turns=turns)
+            return segments
         except Exception as exc:
             raise AsrError(str(exc)) from exc
 

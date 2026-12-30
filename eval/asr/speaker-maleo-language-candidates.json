@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "dataset_revision": "dba98a24af51b991a7bf703242a41ff266bd15b8",
+  "screened_count": 65,
+  "status": "language_review_pending",
+  "candidates": [
+    {
+      "id": "POD_005",
+      "signal_sha256": "b68e8eb9d3a4e14aab2ef35ae17635a40e5db7ef3d59eaa059c8a9efa44de4b0",
+      "reference_sha256": "a9e28f68e1e367518b73844d974ae487af77139f1763697236febe31feeba919",
+      "rttm_speakers": 5,
+      "review_priority": "high",
+      "observations": [
+        {
+          "start_ms": 0,
+          "end_ms": 3000,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.9882,
+          "p_id": 0.9882,
+          "p_en": 0.0004
+        },
+        {
+          "start_ms": 16972,
+          "end_ms": 19363,
+          "speaker": "SPEAKER_4",
+          "model_top_language": "en",
+          "confidence": 0.7634,
+          "p_id": 0.0048,
+          "p_en": 0.7634
+        },
+        {
+          "start_ms": 20154,
+          "end_ms": 23154,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.9906,
+          "p_id": 0.9906,
+          "p_en": 0.0004
+        },
+        {
+          "start_ms": 27463,
+          "end_ms": 30463,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.9904,
+          "p_id": 0.9904,
+          "p_en": 0.0008
+        }
+      ]
+    },
+    {
+      "id": "POD_017",
+      "signal_sha256": "74cb3add7bf86fe3abcf6f85d2d21184735903946362ce505b4a67ca4b6b6528",
+      "reference_sha256": "849e129badb3b2e52c2ba2898248d27e8044855c6d6e5b466ac4b517cd755648",
+      "rttm_speakers": 3,
+      "review_priority": "uncertain",
+      "observations": [
+        {
+          "start_ms": 25814,
+          "end_ms": 27963,
+          "speaker": "SPEAKER_2",
+          "model_top_language": "id",
+          "confidence": 0.9971,
+          "p_id": 0.9971,
+          "p_en": 0.0002
+        },
+        {
+          "start_ms": 32770,
+          "end_ms": 35770,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.9989,
+          "p_id": 0.9989,
+          "p_en": 0.0
+        },
+        {
+          "start_ms": 37877,
+          "end_ms": 39909,
+          "speaker": "SPEAKER_2",
+          "model_top_language": "id",
+          "confidence": 0.9964,
+          "p_id": 0.9964,
+          "p_en": 0.0004
+        },
+        {
+          "start_ms": 56039,
+          "end_ms": 58440,
+          "speaker": "SPEAKER_3",
+          "model_top_language": "en",
+          "confidence": 0.3917,
+          "p_id": 0.1219,
+          "p_en": 0.3917
+        }
+      ]
+    },
+    {
+      "id": "POD_029",
+      "signal_sha256": "a6cbf930b1ce0277cba12bd63198cf59e97053da79ddb06d3d01ec80d991a5eb",
+      "reference_sha256": "2231c991605d21142fe00a9871bef05e10acfcbbd20f5f87bb149ce5ff28c2cc",
+      "rttm_speakers": 5,
+      "review_priority": "uncertain",
+      "observations": [
+        {
+          "start_ms": 20870,
+          "end_ms": 22996,
+          "speaker": "SPEAKER_3",
+          "model_top_language": "id",
+          "confidence": 0.9579,
+          "p_id": 0.9579,
+          "p_en": 0.0027
+        },
+        {
+          "start_ms": 32682,
+          "end_ms": 35682,
+          "speaker": "SPEAKER_3",
+          "model_top_language": "id",
+          "confidence": 0.9802,
+          "p_id": 0.9802,
+          "p_en": 0.0022
+        },
+        {
+          "start_ms": 38546,
+          "end_ms": 41546,
+          "speaker": "SPEAKER_3",
+          "model_top_language": "nl",
+          "confidence": 0.3384,
+          "p_id": 0.0127,
+          "p_en": 0.2559
+        },
+        {
+          "start_ms": 42294,
+          "end_ms": 45294,
+          "speaker": "SPEAKER_2",
+          "model_top_language": "id",
+          "confidence": 0.9381,
+          "p_id": 0.9381,
+          "p_en": 0.0057
+        }
+      ]
+    },
+    {
+      "id": "POD_018",
+      "signal_sha256": "fccdebf9346e2359adcf5572abe42e25348cfa398f75c03a4ee52ba2d8f81b98",
+      "reference_sha256": "1aa28c157bdc633fac4a6614d1a71fc934787c1fbfb1b54210d2274da7832462",
+      "rttm_speakers": 3,
+      "review_priority": "uncertain",
+      "observations": [
+        {
+          "start_ms": 2121,
+          "end_ms": 5121,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "en",
+          "confidence": 0.4646,
+          "p_id": 0.1942,
+          "p_en": 0.4646
+        },
+        {
+          "start_ms": 36210,
+          "end_ms": 38838,
+          "speaker": "SPEAKER_2",
+          "model_top_language": "id",
+          "confidence": 0.9833,
+          "p_id": 0.9833,
+          "p_en": 0.0019
+        },
+        {
+          "start_ms": 44319,
+          "end_ms": 47319,
+          "speaker": "SPEAKER_2",
+          "model_top_language": "id",
+          "confidence": 0.9976,
+          "p_id": 0.9976,
+          "p_en": 0.0003
+        },
+        {
+          "start_ms": 53091,
+          "end_ms": 56091,
+          "speaker": "SPEAKER_2",
+          "model_top_language": "id",
+          "confidence": 0.9901,
+          "p_id": 0.9901,
+          "p_en": 0.0011
+        }
+      ]
+    },
+    {
+      "id": "POD_021",
+      "signal_sha256": "bcd0fe057a71a544fc8da9932304e1e0ac36834499d75b5b7e722f0bca1026c7",
+      "reference_sha256": "f41cd242553083593ec0f2a0300f2149648d630060f005be9005e435a7ae4753",
+      "rttm_speakers": 4,
+      "review_priority": "uncertain",
+      "observations": [
+        {
+          "start_ms": 5942,
+          "end_ms": 8893,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "en",
+          "confidence": 0.6118,
+          "p_id": 0.0186,
+          "p_en": 0.6118
+        },
+        {
+          "start_ms": 12084,
+          "end_ms": 14868,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "en",
+          "confidence": 0.3804,
+          "p_id": 0.0106,
+          "p_en": 0.3804
+        },
+        {
+          "start_ms": 30815,
+          "end_ms": 33452,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.8832,
+          "p_id": 0.8832,
+          "p_en": 0.0166
+        },
+        {
+          "start_ms": 51136,
+          "end_ms": 53199,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.9658,
+          "p_id": 0.9658,
+          "p_en": 0.0024
+        },
+        {
+          "start_ms": 54026,
+          "end_ms": 57026,
+          "speaker": "SPEAKER_3",
+          "model_top_language": "id",
+          "confidence": 0.7547,
+          "p_id": 0.7547,
+          "p_en": 0.0255
+        }
+      ]
+    },
+    {
+      "id": "TSH_020",
+      "signal_sha256": "1e117d2237e009bc3df8f47ea6213b6c5372ddb831dd6e8febde6235acacc83d",
+      "reference_sha256": "fae1eb4e4851020f39ee89f96ea1c5b01856d532f4ddf5ca0705ee8e1fc4c41c",
+      "rttm_speakers": 3,
+      "review_priority": "uncertain",
+      "observations": [
+        {
+          "start_ms": 640,
+          "end_ms": 3640,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "en",
+          "confidence": 0.2559,
+          "p_id": 0.2526,
+          "p_en": 0.2559
+        },
+        {
+          "start_ms": 32877,
+          "end_ms": 35452,
+          "speaker": "SPEAKER_3",
+          "model_top_language": "id",
+          "confidence": 0.9876,
+          "p_id": 0.9876,
+          "p_en": 0.0007
+        },
+        {
+          "start_ms": 42442,
+          "end_ms": 45442,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.9565,
+          "p_id": 0.9565,
+          "p_en": 0.0011
+        },
+        {
+          "start_ms": 51442,
+          "end_ms": 54090,
+          "speaker": "SPEAKER_1",
+          "model_top_language": "id",
+          "confidence": 0.9625,
+          "p_id": 0.9625,
+          "p_en": 0.0006
+        }
+      ]
+    }
+  ],
+  "source_runs": [
+    52737393604,
+    52739860572
+  ]
+}

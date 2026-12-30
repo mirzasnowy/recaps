@@ -1,0 +1,150 @@
+name: Speaker transcript coverage
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_asr_probe.py'
+      - 'eval/asr/speaker_word_metrics.py'
+      - 'eval/asr/speaker_release_audit.py'
+      - 'eval/asr/speaker_holdout.py'
+      - '.github/workflows/speaker-transcript-evaluation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speaker-transcript-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  words:
+    name: Speaker transcript coverage (AMI words)
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      APP_ENV: test
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      ASR_CPU_THREADS: '1'
+      HF_HUB_DISABLE_XET: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: astral-sh/setup-uv@v5
+      - name: Prepare CPU inference and the timed scorer
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          uv sync --directory apps/api --python 3.12 --frozen --extra ml
+          uv pip install --python apps/api/.venv/bin/python scipy==1.15.3 meeteval==0.4.3
+      - name: Check a perfect speaker assignment against the timed scorer
+        run: |
+          PYTHONPATH=eval/asr apps/api/.venv/bin/python -B - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from types import SimpleNamespace
+          from app.services.asr.recovery import missing_speech_spans
+          from speaker_release_audit import INTEGRATION, MEMORY_LIMIT, audit
+          from speaker_asr_probe import missing_spans
+          from speaker_word_metrics import match_word_timings, matched_word_labels, score_words
+          assert missing_spans(
+              [SimpleNamespace(start=0, end=3000)],
+              [{"start_time": 0, "end_time": 1}],
+              30000,
+          ) == [(1150, 3000)]
+          short_turn = [SimpleNamespace(start=0, end=900)]
+          assert missing_speech_spans(short_turn, [], 6000) == []
+          assert missing_speech_spans(short_turn, [], 6000, minimum_gap_ms=800) == [(0, 900)]
+          words = [
+              {"speaker": "a", "words": "first", "start_time": 0.2, "end_time": 0.3},
+              {"speaker": "b", "words": "second", "start_time": 1.6, "end_time": 1.7},
+              {"speaker": "b", "words": "overlap", "start_time": 0.8, "end_time": 0.9},
+          ]
+          times = [
+              SimpleNamespace(speaker="a", start=0, end=1200),
+              SimpleNamespace(speaker="b", start=700, end=2000),
+          ]
+          assert matched_word_labels(
+              words, [(True, {**row, "speaker": "one"}) for row in words], times
+          ) == {
+              "eligible_nonoverlap_words": 2,
+              "matched_exact_words": 2,
+              "matched_with_label": 2,
+              "matched_with_correct_label": 1,
+          }
+          assert matched_word_labels(
+              words, [(True, row) for row in words], times, overlap=True
+          ) == {
+              "eligible_overlap_words": 1,
+              "matched_exact_words": 1,
+              "matched_with_label": 1,
+              "matched_with_correct_label": 1,
+          }
+          assert match_word_timings(
+              [("repeat", 0, "a"), ("repeat", 400, "a"), ("later", 2000, "b")],
+              [("repeat", 350, "X"), ("later", 2501, "Y"), ("repeat", 600, "X")],
+          ) == [(0, 0), (1, 2)]
+          assert match_word_timings(
+              [("repeat", 0, "a"), ("repeat", 480, "a")],
+              [("repeat", 500, "X")],
+          ) == [(1, 0)]
+          # A long repeating stream must stay sparse and match every word.
+          long_ref = [("test", 245 * i, "a") for i in range(7200)]
+          long_hyp = [("test", 245 * i + 40, "X") for i in range(7200)]
+          assert match_word_timings(long_ref, long_hyp) == [(i, i) for i in range(7200)]
+          score = dict(ref=2, hyp=2, speaker_ms=9000, miss_ms=100, fa_ms=100,
+                       conf_ms=100, jer=.05, short_reference=1, short_found=1,
+                       overlap_speaker_ms=500, overlap_error_ms=50)
+          word_count = dict(length=100, errors=5, insertions=1, deletions=2, substitutions=2)
+          labels = dict(eligible_words=50, matched_exact_words=48, matched_with_label=48,
+                        matched_with_correct_label=47)
+          resources = dict(audio_seconds=10, diarization_seconds=2, upload_seconds=6,
+                           cpu_max="100000 100000", memory_limit_bytes=MEMORY_LIMIT,
+                           peak_bytes=900 * 1024**2, oom=0, oom_kill=0, exit_code=0)
+          cases = [dict(id=k, stm_sha256="t") for k in ("id", "en", "mixed")]
+          rows = [
+              {**case, "language": case["id"], "score": score, "control": score,
+               "words": dict(text=dict(baseline=word_count, candidate=word_count),
+                             speaker=dict(candidate=word_count, oracle=word_count),
+                             nonoverlap=labels, overlap=labels),
+               "resource": resources}
+              for case in cases
+          ]
+          frozen = dict(commit="a", model_sha256="b", configuration_sha256="c")
+          manifest = dict(frozen=frozen, holdout=cases)
+          proof = dict(manifest_sha256="d", audio_seconds_by_case=dict(id=10, en=10, mixed=10))
+          checks = {key: dict(result="pass", evidence="fixture") for key in INTEGRATION}
+          integration = dict(manifest_sha256="d", checks=checks, **frozen)
+          assert audit(rows, manifest, proof, integration)["release_audit"] == "pass"
+          checks.pop("account_isolation")
+          assert audit(rows, manifest, proof, integration)["release_audit"] == "fail"
+          rows[0]["resource"] = {**resources, "oom_kill": 1}
+          try:
+              audit(rows, manifest, proof, integration)
+          except ValueError as error:
+              assert "resource envelope" in str(error)
+          else:
+              raise AssertionError("A killed worker was accepted")
+          with TemporaryDirectory() as tmp:
+              path = Path(tmp) / "case.stm"
+              path.write_text("case 1 a 0 1 <NA> first\ncase 1 b 1.5 2.5 <NA> second\n")
+              report = score_words(path, path, path, path)
+              assert report["text"]["candidate"]["errors"] == 0
+              assert report["speaker"]["candidate"]["errors"] == 0
+          PY
+      - name: Compare VAD settings on the same annotated PCM
+        run: |
+          ASR_MODEL="$(apps/api/.venv/bin/python -c 'from huggingface_hub import snapshot_download; print(snapshot_download("Systran/faster-whisper-small", revision="536b0662742c02347bc0e980a01041f333bce120", allow_patterns=["*.json","*.txt","model.bin"]))')"
+          export ASR_MODEL
+          apps/api/.venv/bin/python -B eval/asr/speaker_asr_probe.py word-coverage.jsonl --app-route
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-word-coverage
+          path: word-coverage.jsonl
+          if-no-files-found: ignore
+          retention-days: 7

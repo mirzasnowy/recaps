@@ -217,6 +217,11 @@ test('rename, correct, export and delete a sample meeting', async ({ page }) => 
   await button(page, 'Simpan').click();
   await expect(page.getByRole('heading', { name: 'Rencana Jumat' })).toBeVisible();
   await tab(page, 'Transkrip').click();
+  await page.getByText('Ubah nama pembicara', { exact: true }).click();
+  await page.getByLabel('Pembicara saat ini').selectOption('Mira');
+  await page.getByLabel('Nama baru').fill('Dina');
+  await button(page, 'Simpan nama').click();
+  await expect(page.locator('#transkrip span').filter({ hasText: /^Dina$/ }).first()).toBeVisible();
   await button(page, 'Edit').first().click();
   await page.locator('#edit-0').fill('Kirim proposal sebelum Jumat sore.');
   await button(page, 'Simpan koreksi').click();
@@ -233,6 +238,7 @@ test('rename, correct, export and delete a sample meeting', async ({ page }) => 
     if (kind === 'JSON') {
       const data = JSON.parse(content);
       expect(data.meeting.title).toBe('Rencana Jumat');
+      expect(data.segments[0].speaker).toBe('Dina');
       expect(data.segments[0].text).toBe('Kirim proposal sebelum Jumat sore.');
     } else expect(content).toContain('Kirim proposal sebelum Jumat sore.');
   }

@@ -1,0 +1,92 @@
+name: Sortformer CPU probe
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_sortformer.py'
+      - 'eval/asr/speaker_chunk_link.py'
+      - 'eval/asr/speaker_fragment_alignment.py'
+      - '.github/workflows/speaker-sortformer-evaluation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sortformer-cpu-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Compare fragment alignment on ${{ matrix.cohort }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [maleo, maleo-validation, maleo-talkshow]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Fetch and verify published graphs on the runner
+        run: |
+          folder="$RUNNER_TEMP/sortformer-models"
+          mkdir -p "$folder"
+          base=https://huggingface.co/ardaminsin/diar_streaming_sortformer_4spk-v2.1-onnx/resolve/a274d1d4033c58f9ba508a4189ecc79995a8d55d
+          cd "$folder"
+          curl -fsSL --retry 2 --max-time 240 -o mel.onnx "$base/mel.onnx"
+          curl -fsSL --retry 2 --max-time 240 -o step.onnx "$base/step.onnx"
+          curl -fsSL --retry 2 -o LICENSE "$base/LICENSE"
+          curl -fsSL --retry 2 -o NOTICE "$base/NOTICE"
+          release=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -fsSL --retry 2 -o segmentation.tar.bz2 "$release/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+          tar -xOf segmentation.tar.bz2 sherpa-onnx-pyannote-segmentation-3-0/model.onnx > segmentation.onnx
+          curl -fsSL --retry 2 -o embedding.onnx "$release/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx"
+          printf '%s\n' \
+            'a0c233da80fcc5b7ca8b10f852f9809754e1f97d96e23fe75448adddf0980b14  mel.onnx' \
+            'e7240ce92b02cbd48063b7c15145cc1a44c7c7310b09950d303dba4245276d69  step.onnx' \
+            '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079  segmentation.onnx' \
+            '6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  embedding.onnx' \
+            | sha256sum -c -
+      - name: Prepare isolated CPU runtime
+        run: |
+          docker build --tag "recaps-sortformer:$GITHUB_RUN_ID" - <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3 onnxruntime==1.31.1 sherpa-onnx==2.0.4
+          EOF
+      - name: Prepare the public Maleo clips with manual speaker timelines
+        run: |
+          mkdir -p "$RUNNER_TEMP/sortformer-samples"
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/sortformer-samples:/samples" \
+            -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-sortformer:$GITHUB_RUN_ID" \
+            python -B /probe/speaker_sortformer.py --prepare /samples --cohort "${{ matrix.cohort }}"
+      - name: Score both models against human speaker timelines without network access
+        run: |
+          set -o pipefail
+          docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/sortformer-models:/models:ro" \
+            -v "$RUNNER_TEMP/sortformer-samples:/samples:ro" \
+            -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-sortformer:$GITHUB_RUN_ID" \
+            python -B /probe/speaker_sortformer.py /models --samples /samples | tee sortformer-probe.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sortformer-probe-${{ matrix.cohort }}
+          path: sortformer-probe.json
+          if-no-files-found: ignore
+          retention-days: 7

@@ -125,6 +125,25 @@ function MeetingDetailInner() {
     },
   });
 
+  const [speaker, setSpeaker] = React.useState('');
+  const [newName, setNewName] = React.useState('');
+  const speakers = Array.from(new Set(segments.map((s) => s.speaker).filter(Boolean)));
+  const speakerMut = useMutation({
+    mutationFn: () => apiFetch(`/meetings/${id}/speaker`, {
+      method: 'PATCH', body: { previous: speaker, name: newName.trim() },
+    }),
+    onSuccess: async () => {
+      setActionError(null);
+      setSpeaker('');
+      setNewName('');
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['transcript', id] }),
+        qc.invalidateQueries({ queryKey: ['summary', id] }),
+      ]);
+    },
+    onError: (err) => setActionError(messageForError(err)),
+  });
+
   const renameMut = useMutation({
     mutationFn: (title: string) => apiFetch(`/meetings/${id}`, { method: 'PATCH', body: { title } }),
     onSuccess: () => {
@@ -531,7 +550,36 @@ function MeetingDetailInner() {
                   </button>
                 </span>
               </div>
-              {segments.length > 0 && segments.every((segment) => !segment.speaker) && (
+              {done && speakers.length > 0 && (
+                <details className="mb-3">
+                  <summary className="cursor-pointer">Ubah nama pembicara</summary>
+                  <p className="hint">
+                    Periksa label otomatis. Perubahan berlaku untuk semua ucapan dengan label ini
+                    dan pemilik tugas yang cocok di rapat ini.
+                  </p>
+                  <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
+                    e.preventDefault();
+                    if (speaker && newName.trim() && !speakerMut.isPending) speakerMut.mutate();
+                  }}>
+                    <label>Pembicara saat ini
+                      <select className={inputCls} value={speaker} required
+                        onChange={(e) => setSpeaker(e.target.value)}>
+                        <option value="">Pilih pembicara</option>
+                        {speakers.map((name) => name && <option key={name}>{name}</option>)}
+                      </select>
+                    </label>
+                    <label>Nama baru
+                      <input className={inputCls} value={newName} required maxLength={60}
+                        onChange={(e) => setNewName(e.target.value)} />
+                    </label>
+                    <button className={btnSecondary} type="submit"
+                      disabled={!speaker || !newName.trim() || speakerMut.isPending}>
+                      Simpan nama
+                    </button>
+                  </form>
+                </details>
+              )}
+              {segments.length > 0 && !speakers.length && (
                 <p className="hint">Pemisahan pembicara otomatis belum tersedia pada transkrip ini.</p>
               )}
               {transcript.isPending ? <Skeleton rows={5} /> : null}
@@ -576,7 +624,7 @@ function MeetingDetailInner() {
                         >
                           [{formatMs(s.start_ms)}]
                         </button>
-                        <span className="text-xs font-medium text-zinc-500">{s.speaker || 'Pembicara'}</span>
+                        <span className="text-xs font-medium text-zinc-500">{s.speaker || 'Belum teridentifikasi'}</span>
                         <SegmentLanguage language={s.language} />
                         {s.edited ? <Badge>sudah diedit</Badge> : null}
                         <button

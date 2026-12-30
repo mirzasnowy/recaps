@@ -1,0 +1,67 @@
+name: Community-1 short-speaker comparison
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_community.mjs'
+      - 'eval/asr/speaker_community_score.py'
+      - '.github/workflows/speaker-community-evaluation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Prepare CPU-only Python and Node runtime
+        run: |
+          docker build --tag "recaps-community:$GITHUB_RUN_ID" - <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl nodejs npm \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3
+          RUN mkdir /runtime && cd /runtime \
+            && printf '%s\n' '{"private":true,"type":"module"}' > package.json \
+            && npm install --ignore-scripts --no-audit --no-fund diarization-js@0.1.0 onnxruntime-node@1.31.1
+          EOF
+      - name: Download pinned public weights and prepare identical PCM
+        run: |
+          mkdir -p "$RUNNER_TEMP/community/community-models" "$RUNNER_TEMP/community-results"
+          base=https://huggingface.co/briox/diarization-js-community-1/resolve/7f02c43a14eff6d4dea0a4f8099f1ca48eb163b8
+          for file in segmentation-3.0.onnx embedding-resnet34.onnx plda-params-vbx.json; do
+            curl -fsSL --retry 2 --max-time 150 -o "$RUNNER_TEMP/community/community-models/$file" "$base/$file"
+          done
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/community:/data" -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-community:$GITHUB_RUN_ID" \
+            python -B /probe/speaker_nemotron.py /data --prepare --samples-only --cohort six
+      - name: Score the six recordings offline
+        run: |
+          set -o pipefail
+          docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/community:/data:ro" -v "$RUNNER_TEMP/community-results:/results" \
+            -v "$PWD/eval/asr:/probe:ro" "recaps-community:$GITHUB_RUN_ID" \
+            sh -ec '
+              node --max-old-space-size=768 /probe/speaker_community.mjs /data /results/raw.json
+              python -B /probe/speaker_community_score.py /data /results/raw.json
+            ' | tee community-probe.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: community-six-public-recordings
+          path: community-probe.json
+          if-no-files-found: ignore
+          retention-days: 14

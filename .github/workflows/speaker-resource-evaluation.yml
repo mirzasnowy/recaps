@@ -1,0 +1,113 @@
+name: Speaker upload resource probe
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_resource.py'
+      - 'eval/asr/speaker_long_quality.py'
+      - 'eval/asr/speaker_feature_blocks.py'
+      - 'apps/api/app/services/asr/whisper_features.py'
+      - 'apps/api/app/services/asr/long_upload.py'
+      - '.github/workflows/speaker-resource-evaluation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: speaker-resource-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  upload:
+    name: Compare full and blocked Whisper features on ${{ matrix.meeting }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        meeting: [EN2002c, TS3003c]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Build the Recaps worker image locally in CI
+        run: docker build -t "recaps-resource:$GITHUB_RUN_ID" apps/api
+      - name: Prepare public audio and pinned offline model files
+        env:
+          MEETING: ${{ matrix.meeting }}
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          fixtures="$RUNNER_TEMP/long-meeting"
+          models="$RUNNER_TEMP/long-models"
+          mkdir -p "$fixtures" "$models/whisper" "$models/speakers"
+          base=https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/sdm
+          curl -fsSL --retry 2 --max-time 150 -o "$fixtures/source.wav" "$base/$MEETING.Mix-Headset.wav"
+          annotations=https://huggingface.co/datasets/FluidInference/ami-corpus-mirror/resolve/722d8891643e1e4dc62cfd0d198fa05a1646c3cc/annotations
+          curl -fsSL --retry 2 --max-time 150 -o "$fixtures/ami-words.zip" "$annotations/ami_public_manual_1.6.2.zip"
+          ffmpeg -nostdin -v error -threads 1 -ss 180 -i "$fixtures/source.wav" -t 1800 \
+            -c:a pcm_s16le -ar 16000 -ac 1 "$fixtures/meeting.wav"
+          ffmpeg -nostdin -v error -threads 1 -f lavfi -i anullsrc=r=16000:cl=mono \
+            -t 2 -c:a pcm_s16le "$fixtures/silence.wav"
+          fw=https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120
+          for file in config.json model.bin tokenizer.json vocabulary.txt; do
+            curl -fsSL --retry 2 --max-time 240 -o "$models/whisper/$file" "$fw/$file"
+          done
+          release=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          cd "$models/speakers"
+          curl -fsSL --retry 2 -o archive.tar.bz2 "$release/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+          tar -xOf archive.tar.bz2 sherpa-onnx-pyannote-segmentation-3-0/model.onnx > segmentation.onnx
+          curl -fsSL --retry 2 -o embedding.onnx "$release/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx"
+          printf '%s\n' \
+            '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079  segmentation.onnx' \
+            '6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  embedding.onnx' \
+            | sha256sum -c -
+      - name: Compare two isolated containers on the same runner
+        run: |
+          mkdir -p "$PWD/resource-results"
+          probe_status=0
+          for stage in upload feature-blocks; do
+            blocked=false
+            if [ "$stage" = feature-blocks ]; then blocked=true; fi
+            if ! docker run --rm --network none --read-only --tmpfs /tmp:size=32m --no-healthcheck \
+              --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 100 \
+              --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+              -e HOME=/tmp -e APP_ENV=test -e HF_HUB_OFFLINE=1 -e PYTHONDONTWRITEBYTECODE=1 \
+              -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e ASR_CPU_THREADS=1 \
+              -e ASR_MODEL=/models/whisper \
+              -e ASR_BLOCKED_FEATURES="$blocked" \
+              -v "$RUNNER_TEMP/long-models:/models:ro" \
+              -v "$RUNNER_TEMP/long-meeting:/fixtures:ro" \
+              -v "$PWD/eval/asr/speaker_resource.py:/app/resource_probe.py:ro" \
+              -v "$PWD/eval/asr/speaker_long_quality.py:/app/speaker_long_quality.py:ro" \
+              -v "$PWD/eval/asr/speaker_feature_blocks.py:/app/speaker_feature_blocks.py:ro" \
+              -v "$PWD/resource-results:/results" \
+              "recaps-resource:$GITHUB_RUN_ID" python -B /app/resource_probe.py \
+              /models/speakers /fixtures "/results/$stage.jsonl" --stage "$stage" \
+              --gold /fixtures/ami-words.zip --meeting "${{ matrix.meeting }}" \
+              --window-seconds 300 --seed 42; then
+              probe_status=1
+            fi
+          done
+          exit "$probe_status"
+      - name: Require identical decoder features and transcript on matched audio
+        run: |
+          python3 -B eval/asr/speaker_long_quality.py \
+            resource-results/upload.jsonl resource-results/feature-blocks.jsonl \
+            > resource-results/paired.json
+          jq -e '
+            .same_feature_sha256 and .same_segment_sha256
+            and .windowed.oom == 0 and .windowed.oom_kill == 0
+            and .windowed.peak_mib < .baseline.peak_mib
+          ' resource-results/paired.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-feature-blocks-${{ matrix.meeting }}
+          path: resource-results
+          if-no-files-found: ignore
+          retention-days: 7

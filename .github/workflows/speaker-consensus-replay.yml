@@ -1,0 +1,100 @@
+name: Cached speaker recovery experiment
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_consensus_replay.py'
+      - 'eval/asr/speaker_recovery_embeddings.py'
+      - 'eval/asr/speaker_activity_replay.py'
+      - '.github/workflows/speaker-consensus-replay.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  replay:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52811788766
+          pattern: nemotron-probe-*
+          path: cached-primary
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52795891555
+          pattern: sortformer-probe-*
+          path: cached-secondary
+      - name: Build scoring runtime without neural models
+        run: |
+          docker build --tag "recaps-replay:$GITHUB_RUN_ID" - <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3 sherpa-onnx==2.0.4
+          EOF
+      - name: Verify and fetch pinned manual references
+        run: |
+          mkdir -p "$RUNNER_TEMP/replay-references"
+          docker run --rm --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 32 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e OPENBLAS_NUM_THREADS=1 \
+            -v "$PWD/eval/asr:/probe:ro" -v "$PWD/cached-primary:/primary:ro" \
+            -v "$PWD/cached-secondary:/secondary:ro" -v "$RUNNER_TEMP/replay-references:/references" \
+            "recaps-replay:$GITHUB_RUN_ID" python -B /probe/speaker_consensus_replay.py \
+            /primary /secondary /references --prepare
+      - name: Replay independent predictions without network access
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 32 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e OPENBLAS_NUM_THREADS=1 \
+            -v "$PWD/eval/asr:/probe:ro" -v "$PWD/cached-primary:/primary:ro" \
+            -v "$PWD/cached-secondary:/secondary:ro" -v "$RUNNER_TEMP/replay-references:/references:ro" \
+            "recaps-replay:$GITHUB_RUN_ID" python -B /probe/speaker_consensus_replay.py \
+            /primary /secondary /references > consensus-replay.json
+      - name: Prepare only the public audio with residual voice proposals
+        run: |
+          mkdir -p "$RUNNER_TEMP/replay-audio"
+          curl -fsSL --retry 2 --max-time 240 \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx \
+            -o "$RUNNER_TEMP/replay-embedding.onnx"
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 32 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e OPENBLAS_NUM_THREADS=1 \
+            -v "$PWD/eval/asr:/probe:ro" -v "$PWD/cached-primary:/primary:ro" \
+            -v "$PWD/cached-secondary:/secondary:ro" -v "$RUNNER_TEMP/replay-references:/references:ro" \
+            -v "$RUNNER_TEMP/replay-audio:/audio" -v "$RUNNER_TEMP/replay-embedding.onnx:/embedding.onnx:ro" \
+            "recaps-replay:$GITHUB_RUN_ID" python -B /probe/speaker_recovery_embeddings.py \
+            /primary /secondary /references /audio /embedding.onnx --prepare
+      - name: Verify voice novelty with actual embeddings and no network
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 32 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e OPENBLAS_NUM_THREADS=1 -e OMP_NUM_THREADS=1 \
+            -v "$PWD/eval/asr:/probe:ro" -v "$PWD/cached-primary:/primary:ro" \
+            -v "$PWD/cached-secondary:/secondary:ro" -v "$RUNNER_TEMP/replay-references:/references:ro" \
+            -v "$RUNNER_TEMP/replay-audio:/audio:ro" -v "$RUNNER_TEMP/replay-embedding.onnx:/embedding.onnx:ro" \
+            "recaps-replay:$GITHUB_RUN_ID" python -B /probe/speaker_recovery_embeddings.py \
+            /primary /secondary /references /audio /embedding.onnx > consensus-voice-verification.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consensus-replay-65
+          path: |
+            consensus-replay.json
+            consensus-voice-verification.json
+          if-no-files-found: ignore
+          retention-days: 14
