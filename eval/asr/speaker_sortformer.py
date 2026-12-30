@@ -385,6 +385,16 @@ def compare(mel, step, models, samples):
         before = time.monotonic()
         global_links = link_recording(voices)
         global_time = linked_time + time.monotonic() - before
+        before = time.monotonic()
+        _, _, short_voices, _ = chunk_linked_diarization(
+            pcm,
+            extractor,
+            lambda clip: streaming_predictions(mel, step, clip),
+            sortformer_turns,
+            core_frames=125,
+        )
+        short_links = link_recording(short_voices, core_frames=125)
+        short_time = time.monotonic() - before
         linked_count = len({t.speaker for t in global_links})
         baseline_count = len({t.speaker for t in standard})
         sortformer_count = len({t.speaker for t in candidate})
@@ -430,6 +440,10 @@ def compare(mel, step, models, samples):
                 "linked_global": {
                     **score(reference, global_links, stop),
                     "time_s": global_time,
+                },
+                "linked_ten_seconds": {
+                    **score(reference, short_links, stop),
+                    "time_s": short_time,
                 },
                 "linked_supported_by_baseline": {
                     **score(reference, selected_turns, stop),

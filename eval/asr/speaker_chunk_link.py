@@ -121,7 +121,7 @@ def consolidate_profiles(turns, anchors, witnesses):
     return [Turn(t.start, t.end, merged.get(t.speaker, t.speaker)) for t in turns]
 
 
-def link_recording(speakers):
+def link_recording(speakers, *, core_frames=CORE):
     """Link the strongest agreements while keeping each window's voices distinct."""
     edges = []
     for i, first in enumerate(speakers):
@@ -132,7 +132,7 @@ def link_recording(speakers):
             both = first.embedding is not None and second.embedding is not None
             identity = float(first.embedding @ second.embedding) if both else 0.0
             if distance == 1:
-                boundary = first.window * CORE * FRAME_MS
+                boundary = first.window * core_frames * FRAME_MS
                 context = CONTEXT * FRAME_MS
                 shared, iou = temporal_overlap(
                     first.full_turns,
@@ -178,7 +178,7 @@ def link_recording(speakers):
     )
 
 
-def chunk_linked_diarization(pcm, extractor, predict, decode):
+def chunk_linked_diarization(pcm, extractor, predict, decode, *, core_frames=CORE):
     anchors = {}
     witnesses = {}
     previous = {}
@@ -186,8 +186,8 @@ def chunk_linked_diarization(pcm, extractor, predict, decode):
     pieces = []
     window_count = 0
     total = (len(pcm) + SAMPLES_PER_FRAME - 1) // SAMPLES_PER_FRAME
-    for start in range(0, total, CORE):
-        end = min(total, start + CORE)
+    for start in range(0, total, core_frames):
+        end = min(total, start + core_frames)
         left, right = max(0, start - CONTEXT), min(total, end + CONTEXT)
         clip = pcm[left * SAMPLES_PER_FRAME : right * SAMPLES_PER_FRAME]
         probabilities, _ = predict(clip)
