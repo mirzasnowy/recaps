@@ -14,18 +14,20 @@ def blocked_features(extractor, waveform, padding=160, chunk_length=None, *, blo
     audio = np.pad(audio, width // 2, mode="reflect")
     frames = (audio.size - width) // hop
     window = np.hanning(width + 1)[:-1].astype(np.float32)
-    filters = extractor.mel_filters
-    log_mel = np.empty((filters.shape[0], frames), dtype=np.float32)
+    # Match the frequency-by-time layout of the upstream transposed STFT.
+    # The full mel product uses that layout and the original matrix dimensions.
+    power = np.empty((width // 2 + 1, frames), dtype=np.float32, order="F")
     for start in range(0, frames, block_frames):
         stop = min(start + block_frames, frames)
         samples = audio[start * hop : (stop - 1) * hop + width]
         spectrum = extractor.stft(
             samples, width, hop, window=window, center=False, return_complex=True
         ).astype(np.complex64, copy=False)
-        power = np.square(np.abs(spectrum))
-        mel = filters @ power
-        np.clip(mel, 1e-10, None, out=mel)
-        np.log10(mel, out=log_mel[:, start:stop])
+        power[:, start:stop] = np.abs(spectrum) ** 2
+    mel = extractor.mel_filters @ power
+    del power
+    np.clip(mel, 1e-10, None, out=mel)
+    log_mel = np.log10(mel, out=mel)
     # The dynamic-range floor uses the peak of the whole recording.
     np.maximum(log_mel, log_mel.max() - 8, out=log_mel)
     log_mel += 4

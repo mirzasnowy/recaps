@@ -174,6 +174,11 @@ def paired_results(before, after):
         "seed": before.get("seed"),
         "trial_stage": after["stage"],
         "same_segment_sha256": before["segment_sha256"] == after["segment_sha256"],
+        "same_feature_sha256": (
+            before["feature_sha256"] == after["feature_sha256"]
+            if "feature_sha256" in before and "feature_sha256" in after
+            else None
+        ),
         "reference_words": ref_words,
         "baseline": metrics(before),
         "windowed": metrics(after),

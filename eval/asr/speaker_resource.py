@@ -210,8 +210,7 @@ def main():
         prepared = precompute_turns(args.fixtures, args.models)
         acoustic_peak = cgroup("memory.peak")
     feature_error = None
-    feature_calls = 0
-    if args.stage == "feature-blocks":
+    if args.stage in {"upload", "feature-blocks"}:
         from importlib.metadata import version
 
         from app.services.asr import whisper_features
@@ -220,14 +219,21 @@ def main():
 
         if version("faster-whisper") != "1.2.1":
             raise ValueError("Feature parity study expects Faster Whisper 1.2.1")
-        feature_error = verify_features(FeatureExtractor)
-
-        original_features = whisper_features.blocked_features
+        if args.stage == "feature-blocks":
+            feature_error = verify_features(FeatureExtractor)
+            trace_class, trace_method = whisper_features, "blocked_features"
+        else:
+            trace_class, trace_method = FeatureExtractor, "__call__"
+        original_features = getattr(trace_class, trace_method)
 
         def measured_features(extractor, *args, **kwargs):
-            nonlocal feature_calls
-            feature_calls += 1
-            return original_features(extractor, *args, **kwargs)
+            features = original_features(extractor, *args, **kwargs)
+            digest = hashlib.sha256()
+            digest.update(f"{features.dtype.str}:{features.shape}".encode("ascii"))
+            for row in features:
+                digest.update(row.tobytes())
+            feature_digests.append(digest.hexdigest())
+            return features
 
     engine = FasterWhisperEngine()
     with args.results.open("w", encoding="utf8") as output:
@@ -246,6 +252,7 @@ def main():
             windows = []
             prompted_windows = 0
             precompute_seconds = 0
+            feature_digests = []
             words, capture = (
                 capture_word_times()
                 if args.gold and name == "meeting"
@@ -286,24 +293,18 @@ def main():
                             "The upload did not consume the precomputed speaker turns"
                         )
                     labeled = sum(bool(s.speaker) for s in segments)
-                elif args.stage == "feature-blocks":
-                    previous_calls = feature_calls
-                    with patch.object(
-                        whisper_features, "blocked_features", measured_features
-                    ):
+                elif args.stage in {"upload", "feature-blocks"}:
+                    with patch.object(trace_class, trace_method, measured_features):
                         segments = transcribe_upload(
                             str(path), "en", engine, speakers=args.models
                         )
-                    if name == "meeting" and feature_calls == previous_calls:
+                    if name == "meeting" and not feature_digests:
                         raise ValueError(
-                            "The upload did not use bounded feature extraction"
+                            "The upload did not capture any feature matrices"
                         )
                     labeled = sum(bool(s.speaker) for s in segments)
                 else:
-                    models = args.models if args.stage == "upload" else ""
-                    segments = transcribe_upload(
-                        str(path), "en", engine, speakers=models
-                    )
+                    segments = transcribe_upload(str(path), "en", engine)
                     labeled = sum(bool(s.speaker) for s in segments)
             elapsed = time.monotonic() - started + precompute_seconds
             if name == "silence" and segments:
@@ -358,6 +359,7 @@ def main():
                 "precomputed_diarization_seconds": precompute_seconds,
                 "precomputed_diarization_peak_bytes": acoustic_peak,
                 "feature_parity_max_absolute_error": feature_error,
+                "feature_sha256": feature_digests,
             }
             if args.gold and name == "meeting":
                 from speaker_long_quality import (

@@ -17,7 +17,7 @@ def verify_features(extractor_type):
         bounded = extractor_type()
         expected = standard(audio, padding=padding, chunk_length=chunk)
         actual = blocked_features(bounded, audio, padding, chunk, block_frames=17)
-        np.testing.assert_allclose(actual, expected, rtol=0, atol=2e-6)
+        np.testing.assert_array_equal(actual, expected)
         if (
             actual.dtype != expected.dtype
             or bounded.nb_max_frames != standard.nb_max_frames

@@ -94,10 +94,20 @@ jobs:
             fi
           done
           exit "$probe_status"
+      - name: Require identical decoder features and transcript on matched audio
+        run: |
+          python3 -B eval/asr/speaker_long_quality.py \
+            resource-results/upload.jsonl resource-results/feature-blocks.jsonl \
+            > resource-results/paired.json
+          jq -e '
+            .same_feature_sha256 and .same_segment_sha256
+            and .windowed.oom == 0 and .windowed.oom_kill == 0
+            and .windowed.peak_mib < .baseline.peak_mib
+          ' resource-results/paired.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: speaker-feature-blocks-${{ matrix.meeting }}
-          path: resource-results/*.jsonl
+          path: resource-results
           if-no-files-found: ignore
           retention-days: 7
