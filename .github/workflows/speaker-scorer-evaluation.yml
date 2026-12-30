@@ -1,0 +1,45 @@
+name: Diarization scorer parity
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_scorer_parity.py'
+      - 'eval/asr/speaker_scores.py'
+      - '.github/workflows/speaker-scorer-evaluation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare the pinned dscore implementation
+        run: |
+          mkdir -p "$RUNNER_TEMP/dscore"
+          curl -fsSL --max-time 30 --retry 2 \
+            https://codeload.github.com/nryant/dscore/tar.gz/e02f949ac6592279300a2c33d03daf9e0c12fd27 \
+            | tar -xz -C "$RUNNER_TEMP/dscore" --strip-components=1
+          python -m pip install numpy==1.26.4 scipy==1.15.3 intervaltree==3.1.0 tabulate==0.9.0
+      - name: Compare overlap-inclusive metrics on fixed one-millisecond fixtures
+        env:
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          set -o pipefail
+          python -B eval/asr/speaker_scorer_parity.py "$RUNNER_TEMP/dscore/score.py" | tee scorer-parity.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-scorer-parity
+          path: scorer-parity.json
+          if-no-files-found: ignore
+          retention-days: 14
