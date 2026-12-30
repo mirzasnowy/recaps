@@ -137,6 +137,7 @@ class SessionRow(Base):
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True, nullable=False)
+    device_label: Mapped[str | None] = mapped_column(String(48))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
