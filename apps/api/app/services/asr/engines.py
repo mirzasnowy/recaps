@@ -60,10 +60,21 @@ def _get_fw_model():
     if _fw_model is None:
         from faster_whisper import WhisperModel
 
-        _fw_model = WhisperModel(
-            get_settings().asr_model, device="cpu", compute_type="int8",
-            cpu_threads=get_settings().asr_cpu_threads,
+        settings = get_settings()
+        model = WhisperModel(
+            settings.asr_model, device="cpu", compute_type="int8",
+            cpu_threads=settings.asr_cpu_threads,
         )
+        if settings.asr_blocked_features:
+            from importlib.metadata import version
+
+            if version("faster-whisper") == "1.2.1":
+                from app.services.asr.whisper_features import BlockedWhisperFeatures
+
+                model.feature_extractor = BlockedWhisperFeatures(model.feature_extractor)
+            else:
+                log.warning("blocked_whisper_features_unavailable")
+        _fw_model = model
     return _fw_model
 
 

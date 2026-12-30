@@ -6,6 +6,7 @@ on:
       - 'eval/asr/speaker_resource.py'
       - 'eval/asr/speaker_long_quality.py'
       - 'eval/asr/speaker_feature_blocks.py'
+      - 'apps/api/app/services/asr/whisper_features.py'
       - 'apps/api/app/services/asr/long_upload.py'
       - '.github/workflows/speaker-resource-evaluation.yml'
 
@@ -70,12 +71,15 @@ jobs:
           mkdir -p "$PWD/resource-results"
           probe_status=0
           for stage in upload feature-blocks; do
+            blocked=false
+            if [ "$stage" = feature-blocks ]; then blocked=true; fi
             if ! docker run --rm --network none --read-only --tmpfs /tmp:size=32m --no-healthcheck \
               --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 100 \
               --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
               -e HOME=/tmp -e APP_ENV=test -e HF_HUB_OFFLINE=1 -e PYTHONDONTWRITEBYTECODE=1 \
               -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e ASR_CPU_THREADS=1 \
               -e ASR_MODEL=/models/whisper \
+              -e ASR_BLOCKED_FEATURES="$blocked" \
               -v "$RUNNER_TEMP/long-models:/models:ro" \
               -v "$RUNNER_TEMP/long-meeting:/fixtures:ro" \
               -v "$PWD/eval/asr/speaker_resource.py:/app/resource_probe.py:ro" \

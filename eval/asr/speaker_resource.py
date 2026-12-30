@@ -214,17 +214,20 @@ def main():
     if args.stage == "feature-blocks":
         from importlib.metadata import version
 
+        from app.services.asr import whisper_features
         from faster_whisper.feature_extractor import FeatureExtractor
-        from speaker_feature_blocks import blocked_features, verify_features
+        from speaker_feature_blocks import verify_features
 
         if version("faster-whisper") != "1.2.1":
             raise ValueError("Feature parity study expects Faster Whisper 1.2.1")
         feature_error = verify_features(FeatureExtractor)
 
+        original_features = whisper_features.blocked_features
+
         def measured_features(extractor, *args, **kwargs):
             nonlocal feature_calls
             feature_calls += 1
-            return blocked_features(extractor, *args, **kwargs)
+            return original_features(extractor, *args, **kwargs)
 
     engine = FasterWhisperEngine()
     with args.results.open("w", encoding="utf8") as output:
@@ -285,11 +288,13 @@ def main():
                     labeled = sum(bool(s.speaker) for s in segments)
                 elif args.stage == "feature-blocks":
                     previous_calls = feature_calls
-                    with patch.object(FeatureExtractor, "__call__", measured_features):
+                    with patch.object(
+                        whisper_features, "blocked_features", measured_features
+                    ):
                         segments = transcribe_upload(
                             str(path), "en", engine, speakers=args.models
                         )
-                    if feature_calls == previous_calls:
+                    if name == "meeting" and feature_calls == previous_calls:
                         raise ValueError(
                             "The upload did not use bounded feature extraction"
                         )
