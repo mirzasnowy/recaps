@@ -8,7 +8,7 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Dua pasangan rapat 30 menit lulus batas RAM 2.300 MiB dan selesai tanpa OOM. Pemrosesan per potongan memperburuk teks pada satu rapat. Ketepatan jumlah pembicara dan uji akhir manusia tetap terbuka. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Pada 17 klip Indonesia tambahan, Sortformer mencapai DER 35,08% dan jumlah tepat 12/17. Pemeriksaan awal menghasilkan 24 calon sesi Inggris dari ICSI. Gerbang mutu, cakupan bilingual alami dan audit akhir masih terbuka. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 **Verifikasi perangkat masih terbuka.** Retest Luna pada iPhone dan browser HP lain masih ditunggu untuk pemulihan kunci, ringkasan Groq, pemuatan Base, suhu HP, akurasi keputusan dan nama pada MP3 Privat dan katalog model Groq dengan kunci tersimpan. Lihat detail hasil terakhir di handover. Verifikasi gerbang pilot lain, stabilitas, kapasitas, alarm dan origin non-PAYG pascatrial tetap mengikuti panduan rilis.
 

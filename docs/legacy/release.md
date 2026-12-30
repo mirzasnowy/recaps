@@ -6,7 +6,7 @@ Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-priva
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Dua pasangan rapat 30 menit lulus batas RAM 2.300 MiB dan selesai tanpa OOM. Pemrosesan per potongan memperburuk teks pada satu rapat. Ketepatan jumlah pembicara dan uji akhir manusia tetap terbuka. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Pada 17 klip Indonesia tambahan, Sortformer mencapai DER 35,08% dan jumlah tepat 12/17. Pemeriksaan awal menghasilkan 24 calon sesi Inggris dari ICSI. Gerbang mutu, cakupan bilingual alami dan audit akhir masih terbuka. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 ## Rilis closed beta pertama
 
