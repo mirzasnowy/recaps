@@ -19,6 +19,7 @@ def production(**overrides):
         s3_endpoint="https://objects.example.org",
         s3_access_key="test-only",
         s3_secret_key="test-only",
+        storage_signing_secret="isolated-test-signing-material-32-bytes",
         expose_dev_tokens=False,
         smtp_host="mail.example.org",
         smtp_from="Recaps <hello@example.org>",
@@ -59,6 +60,9 @@ def test_production_config_and_secure_cookie(monkeypatch):
         ("s3_endpoint", "local"),
         ("queue_mode", "inline"),
         ("expose_dev_tokens", True),
+        ("storage_signing_secret", ""),
+        ("storage_signing_secret", "    dev-only-change-me    "),
+        ("storage_signing_secret", "short"),
         ("smtp_host", ""),
         ("asr_engine", "fake"),
     ],
@@ -66,6 +70,23 @@ def test_production_config_and_secure_cookie(monkeypatch):
 def test_reject_preview_settings(field, value):
     with pytest.raises(RuntimeError, match=field.upper()):
         production(**{field: value}).validate_production()
+
+
+def test_settings_factory_rejects_omitted_storage_secret(monkeypatch):
+    from app import config
+
+    monkeypatch.delenv("STORAGE_SIGNING_SECRET", raising=False)
+    values = production().model_dump(exclude={"storage_signing_secret"})
+    # Exercise the cached settings factory used by API, stream and worker startup.
+    monkeypatch.setattr(config, "Settings", lambda: Settings(_env_file=None, **values))
+    config.get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError) as error:
+            config.get_settings()
+        assert str(error.value) == "Konfigurasi produksi belum siap: STORAGE_SIGNING_SECRET"
+    finally:
+        config.get_settings.cache_clear()
+
 
 
 def test_redis_outage_does_not_create_process_local_production_state(monkeypatch):
