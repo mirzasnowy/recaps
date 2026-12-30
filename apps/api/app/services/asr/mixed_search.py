@@ -75,11 +75,12 @@ def evidence(rows, language):
     return distinct, confidence, (counts - conflicts) / max(len(words), 1)
 
 
-def reuse_mixed_encoder(model):
+def decode_mixed_window(model, audio, language, options):
     import numpy as np
 
-    # Restrict the cache to one upload and one exact feature array. The model
-    # can be shared by other callers, so only change the upload's shallow copy.
+    # A window uses the same mel features for both language prompts. Preserve
+    # correctness when upstream changes the feature array or consumes another
+    # window by comparing the complete encoder input, not just its shape.
     worker = copy(model)
     saved_features = None
     saved_encoding = None
@@ -93,10 +94,7 @@ def reuse_mixed_encoder(model):
         return saved_encoding
 
     worker.encode = reuse
-    return worker
 
-
-def decode_mixed_window(worker, audio, language, options):
     def transcribe(candidate, beam):
         source, _ = worker.transcribe(audio, language=candidate, beam_size=beam, **options)
         return list(source)

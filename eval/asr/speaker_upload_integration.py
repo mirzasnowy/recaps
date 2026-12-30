@@ -10,6 +10,7 @@ import tempfile
 import time
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from speaker_bench import RATE, read_audio
@@ -250,6 +251,7 @@ def run_case(root, case, runtime, work):
     from app.db import get_engine
     from app.main import app
     from app.models import Base
+    from app.services.asr import nemotron_upload
 
     Base.metadata.create_all(get_engine())
     if case in SOURCE:
@@ -271,8 +273,17 @@ def run_case(root, case, runtime, work):
     from ctranslate2 import set_random_seed
 
     set_random_seed(42)
+    acoustic = []
+    predict = nemotron_upload.predict_upload
+
+    def observe_prediction(*args, **kwargs):
+        turns = predict(*args, **kwargs)
+        acoustic.extend(Turn(t.start, t.end, str(t.speaker)) for t in turns)
+        return turns
+
     started = time.monotonic()
-    path = upload(client, root, case)
+    with patch.object(nemotron_upload, "predict_upload", observe_prediction):
+        path = upload(client, root, case)
     elapsed = time.monotonic() - started
     before = client.get(path + "/transcript").json()
     if before["status"] != "done":
@@ -285,6 +296,7 @@ def run_case(root, case, runtime, work):
         "finished": bool(rows),
         "clock": all(0 <= r["start_ms"] < r["end_ms"] <= times + 20 for r in rows),
         "distinct_speakers": len(labels) >= 2,
+        "acoustic_stage_used": bool(acoustic),
         "transcript_other_account_404": other.get(path + "/transcript").status_code
         == 404,
         "rtf": elapsed * 1000 / times <= 1,
@@ -348,6 +360,7 @@ def run_case(root, case, runtime, work):
             signal.update(block)
         result["pcm_sha256"] = signal.hexdigest()
     if reference:
+        result["acoustic_diarization_score"] = score(reference, acoustic, times)
         # This is transcript interval DER; includes ASR coverage and timestamps.
         result["transcript_interval_score"] = score(reference, annotate(rows), times)
     return result

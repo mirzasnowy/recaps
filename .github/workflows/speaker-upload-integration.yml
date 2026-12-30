@@ -27,13 +27,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Check out the paired mixed-language control
-        if: matrix.fixture == 'mixed'
-        uses: actions/checkout@v4
-        with:
-          ref: b7a5b5126bda1e801a233c0dcdff5a33e857b4e0
-          path: mixed-control
-          persist-credentials: false
       - name: Build the app and independent CPU inference environment
         run: |
           docker build -t "recaps-speaker-upload:$GITHUB_RUN_ID" -f - . <<'EOF'
@@ -83,45 +76,6 @@ jobs:
             cp "$RUNNER_TEMP/speaker-output/receipt.json" receipt.json
           fi
           exit "$status"
-      - name: Measure the control on the same mixed-language PCM
-        if: ${{ !cancelled() && matrix.fixture == 'mixed' }}
-        run: |
-          test -s receipt.json
-          test -f "$RUNNER_TEMP/speaker-input/meeting.wav"
-          mkdir -p "$RUNNER_TEMP/speaker-control-output"
-          container="recaps-speaker-control-$GITHUB_RUN_ID"
-          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
-          set +e
-          docker run --name "$container" --network none --read-only \
-            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 80 \
-            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
-            -e PYTHONPATH=/app -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 \
-            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e NUMBA_CACHE_DIR=/tmp/numba \
-            -v "$RUNNER_TEMP/speaker-input:/data:ro" \
-            -v "$RUNNER_TEMP/speaker-control-output:/tmp" \
-            -v "$PWD/mixed-control/apps/api/app:/app/app:ro" \
-            "recaps-speaker-upload:$GITHUB_RUN_ID" /app/.venv/bin/python -B \
-            /probe/speaker_upload_integration.py /data mixed --result /tmp/receipt.json
-          control_status=$?
-          set -e
-          docker inspect --format '{{json .State}}' "$container" > control-state.json
-          cp "$RUNNER_TEMP/speaker-control-output/receipt.json" control-receipt.json
-          python - "$control_status" <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-
-          candidate = json.loads(Path('receipt.json').read_text())
-          control = json.loads(Path('control-receipt.json').read_text())
-          for field in ('pcm_sha256', 'reference_sha256'):
-              if candidate[field] != control[field]:
-                  raise SystemExit(f'Invalid comparison: different {field}')
-          print('Control exit code:', sys.argv[1])
-          print('Control vs candidate RTF:', control['rtf'], candidate['rtf'])
-          print('Control vs candidate word errors:',
-                control['synthetic_word_errors'], candidate['synthetic_word_errors'])
-          print('Control vs candidate speakers:', control['labels'], candidate['labels'])
-          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -129,7 +83,5 @@ jobs:
           path: |
             receipt.json
             state.json
-            control-receipt.json
-            control-state.json
           if-no-files-found: error
           retention-days: 30

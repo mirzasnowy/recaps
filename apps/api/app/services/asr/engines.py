@@ -155,13 +155,6 @@ class FasterWhisperEngine:
             segments = []
             aligned = []
             turns = acoustic_turns
-            if acoustic_turns:
-                from app.services.asr.mixed_search import (
-                    decode_mixed_window,
-                    reuse_mixed_encoder,
-                )
-
-                model = reuse_mixed_encoder(model)
             if speakers and turns is None:
                 from app.services.asr.diarization import detect
 
@@ -177,6 +170,8 @@ class FasterWhisperEngine:
                         word_timestamps=bool(turns or speakers),
                     )
                     if acoustic_turns:
+                        from app.services.asr.mixed_search import decode_mixed_window
+
                         rows, language = decode_mixed_window(
                             model, audio[left:right], language, options
                         )
