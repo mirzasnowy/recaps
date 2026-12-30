@@ -85,6 +85,11 @@ def score(reference: list[Turn], predicted: list[Turn], stop: int) -> dict:
         matched_overlap[ref_ids[r], hyp_ids[h]] for r, h in zip(ri, hi, strict=True)
     )
     confusion = alignable - correct
+    short_ref = {i for i, label in enumerate(ref_ids) if 500 <= ref[label] <= 5000}
+    short_found = sum(
+        i in short_ref and pairs[i, j] * 2 >= ref[ref_ids[i]]
+        for i, j in zip(ri, hi, strict=True)
+    )
     return {
         "ref": len(ref),
         "hyp": len(hyp),
@@ -94,6 +99,8 @@ def score(reference: list[Turn], predicted: list[Turn], stop: int) -> dict:
         "conf_ms": confusion,
         "der": (miss + false + confusion) / total,
         "jer": 1 - float(jac[jr, jh].sum()) / len(ref),
+        "short_reference": len(short_ref),
+        "short_found": int(short_found),
         "overlap_ms": overlap_ms,
         "overlap_speaker_ms": reference_overlap,
         "overlap_error_ms": miss_overlap
