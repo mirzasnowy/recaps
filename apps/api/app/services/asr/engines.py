@@ -162,15 +162,22 @@ class FasterWhisperEngine:
                     turns = detect(audio, Path(speakers))
                 except Exception:
                     log.warning("speakers_unavailable")
-            boundaries = turns if acoustic_turns is None and turns else []
-            for start, end in _speaker_regions(_mixed_regions(audio), boundaries):
+            for start, end in _speaker_regions(_mixed_regions(audio), turns or []):
                 for left, right, language in _mixed_language_windows(model, audio, start, end):
-                    rows, _ = model.transcribe(
-                        audio[left:right], language=language, task="transcribe",
-                        vad_filter=False, condition_on_previous_text=False,
-                        beam_size=5, no_repeat_ngram_size=3,
+                    options = dict(
+                        language=language, task="transcribe", vad_filter=False,
+                        condition_on_previous_text=False, no_repeat_ngram_size=3,
                         word_timestamps=bool(turns or speakers),
                     )
+                    if acoustic_turns:
+                        # Retry uncertain windows with the standard search. Avoid
+                        # spending the larger beam on every short turn.
+                        stream, _ = model.transcribe(audio[left:right], beam_size=2, **options)
+                        rows = list(stream)
+                        if not rows or any(row.avg_logprob < -0.9 for row in rows):
+                            rows, _ = model.transcribe(audio[left:right], beam_size=5, **options)
+                    else:
+                        rows, _ = model.transcribe(audio[left:right], beam_size=5, **options)
                     for row in rows:
                         text = row.text.strip()
                         offset = max(left // 16, int(left / 16 + row.start * 1000))

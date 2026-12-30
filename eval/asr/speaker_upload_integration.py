@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 from speaker_bench import RATE, read_audio
-from speaker_long_quality import tokens
+from speaker_long_quality import edit_distance, tokens
 from speaker_nemotron import prepare_model
 from speaker_nemotron_resource import prepare as prepare_long
 from speaker_scores import Turn, score
@@ -68,6 +68,9 @@ def prepare_mixed(root):
         clock = until + 9600
     wav(root / "meeting.wav", np.concatenate(pcm).astype("<i2").tobytes())
     (root / "synthetic.json").write_text(json.dumps(turns), encoding="utf8")
+    (root / "synthetic-reference.txt").write_text(
+        "\n".join(text for _, _, text in lines), encoding="utf8"
+    )
     source.unlink()
 
 
@@ -256,7 +259,17 @@ def run_case(root, case, runtime, work):
         "runtime_seconds": elapsed,
         "rtf": elapsed * 1000 / times,
         "checks": checks,
+        "language_counts": {
+            code: sum(row["language"] == code for row in rows) for code in ("id", "en")
+        },
     }
+    if case == "mixed":
+        expected = tokens((root / "synthetic-reference.txt").read_text(encoding="utf8"))
+        observed = tokens(" ".join(row["text"] for row in rows))
+        result["synthetic_word_errors"] = {
+            "errors": edit_distance(expected, observed),
+            "reference_words": len(expected),
+        }
     with (root / "meeting.wav").open("rb") as pcm:
         result["wav_sha256"] = hashlib.file_digest(pcm, "sha256").hexdigest()
     if reference:
