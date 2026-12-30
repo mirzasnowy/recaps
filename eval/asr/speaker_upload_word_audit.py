@@ -52,26 +52,28 @@ def timed(rows):
     ]
 
 
-def matches(reference, hypothesis, turns):
-    gold, observed = timed(reference), timed(hypothesis)
-    links = match_word_timings(gold, observed)
-    left = {
-        speaker: index
-        for index, speaker in enumerate(sorted({word[2] for word in gold}))
-    }
-    right = {
-        speaker: index
-        for index, speaker in enumerate(
-            sorted({word[2] for word in observed} - {"unassigned"})
-        )
-    }
-    votes = np.zeros((len(left), len(right)), dtype=np.int64)
+def speaker_mapping(gold, observed, links):
+    owners = sorted({word[2] for word in gold})
+    labels = sorted({word[2] for word in observed} - {"unassigned"})
+    left = {speaker: index for index, speaker in enumerate(owners)}
+    right = {speaker: index for index, speaker in enumerate(labels)}
+    votes = np.zeros((len(owners), len(labels)), dtype=np.int64)
     for gold_index, obs_index in links:
         actual, predicted = gold[gold_index][2], observed[obs_index][2]
         if predicted in right:
             votes[left[actual], right[predicted]] += 1
     refs, hypotheses = linear_sum_assignment(votes, maximize=True)
-    mapping = {rh: g for g, rh in zip(refs, hypotheses, strict=True) if votes[g, rh]}
+    return {
+        labels[h]: owners[g]
+        for g, h in zip(refs, hypotheses, strict=True)
+        if votes[g, h]
+    }
+
+
+def matches(reference, hypothesis, turns):
+    gold, observed = timed(reference), timed(hypothesis)
+    links = match_word_timings(gold, observed)
+    mapping = speaker_mapping(gold, observed, links)
 
     # Apply the same recording-wide permutation to solo speech and overlap.
     categories = {}
@@ -91,8 +93,8 @@ def matches(reference, hypothesis, turns):
         score = totals[categories[gold_index]]
         score["matched"] += 1
         actual, predicted = gold[gold_index][2], observed[obs_index][2]
-        score["labeled"] += predicted in right
-        score["correct"] += int(mapping.get(right.get(predicted)) == left[actual])
+        score["labeled"] += predicted != "unassigned"
+        score["correct"] += mapping.get(predicted) == actual
     return totals
 
 
@@ -101,6 +103,64 @@ def metrics(score):
         "errors": int(score.errors),
         "words": int(score.length),
         "error_rate": float(score.error_rate),
+    }
+
+
+def fill_enclosed_words(rows):
+    """Test one short unassigned word enclosed by the same labeled turn."""
+    filled = list(rows)
+    for index in range(1, len(rows) - 1):
+        before, word, after = rows[index - 1 : index + 2]
+        speaker = before["speaker"]
+        if speaker == "unassigned" or speaker != after["speaker"]:
+            continue
+        if word["speaker"] != "unassigned":
+            continue
+        duration = word["end_time"] - word["start_time"]
+        left_gap = word["start_time"] - before["end_time"]
+        right_gap = after["start_time"] - word["end_time"]
+        if (
+            duration <= Decimal("0.35")
+            and 0 <= left_gap <= Decimal("0.12")
+            and 0 <= right_gap <= Decimal("0.12")
+        ):
+            filled[index] = {**word, "speaker": speaker}
+    return filled
+
+
+def speaker_error(case, reference, hypothesis):
+    return metrics(tcpwer(SegLST(reference), SegLST(hypothesis), collar=COLLAR)[case])
+
+
+def label_replay(case, reference, predicted, turns):
+    filled = fill_enclosed_words(predicted)
+    # Reference IDs are used only in scoring. Correct speakers for exact text
+    # matches to estimate the part of the error attributable to those labels.
+    # Use the same acoustic-to-reference permutation for the remaining words.
+    gold, hypothesis = timed(reference), timed(predicted)
+    links = match_word_timings(gold, hypothesis)
+    linked = {observed: gold[expected][2] for expected, observed in links}
+    mapping = speaker_mapping(gold, hypothesis, links)
+    corrected = [
+        {
+            **word,
+            "speaker": linked.get(index, mapping.get(word["speaker"], word["speaker"])),
+        }
+        for index, word in enumerate(predicted)
+    ]
+    return {
+        "short_enclosed_word": {
+            "counts": matches(reference, filled, turns),
+            "speaker_error": speaker_error(case, reference, filled),
+            "changed_words": sum(
+                a["speaker"] != b["speaker"]
+                for a, b in zip(predicted, filled, strict=True)
+            ),
+        },
+        "exact_match_reference_labels": {
+            "words_labeled_from_reference": len(linked),
+            "speaker_error": speaker_error(case, reference, corrected),
+        },
     }
 
 
@@ -131,9 +191,7 @@ def main():
         "upload": receipt,
         "word_attribution": stats,
         "unaligned_or_multiword_observations": len(observations) - len(predicted),
-        "speaker_error": metrics(
-            tcpwer(SegLST(reference), SegLST(predicted), collar=COLLAR)[case]
-        ),
+        "speaker_error": speaker_error(case, reference, predicted),
         "text_error": metrics(
             tcorcwer(
                 SegLST(reference),
@@ -141,6 +199,7 @@ def main():
                 collar=COLLAR,
             )[case]
         ),
+        "diagnostic_label_replay": label_replay(case, reference, predicted, turns),
     }
     single = stats["single"]
     measured["word_gate"] = (
