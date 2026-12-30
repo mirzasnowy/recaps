@@ -9,32 +9,6 @@ from pathlib import Path
 MODEL_REVISION = "0253049ae131d6a4be1c4f0d8b0ff483a0f8c8e9"
 
 
-def shortlist(directory):
-    source = [
-        json.loads(line)
-        for file in sorted(directory.rglob("maleo-candidates.jsonl"))
-        for line in file.read_text(encoding="utf8").splitlines()
-    ]
-    if len(source) != 45 or len({row["id"] for row in source}) != 45:
-        raise ValueError("Screening did not cover exactly 45 unique podcast clips")
-    return [row for row in source if row["review_priority"] != "low"]
-
-
-def selected_spans(candidate):
-    rows = candidate["observations"]
-    english = sorted(
-        (row for row in rows if row["p_en"] >= 0.25),
-        key=lambda row: row["p_en"],
-        reverse=True,
-    )
-    indonesian = sorted(
-        (row for row in rows if row["p_id"] >= 0.65 and row["p_en"] < 0.25),
-        key=lambda row: row["p_id"],
-        reverse=True,
-    )
-    return sorted(english + indonesian[:3], key=lambda row: row["start_ms"])
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("screen", type=Path)
@@ -42,7 +16,15 @@ def main():
     parser.add_argument("model", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    candidates = shortlist(args.screen)
+    manifest = json.loads(args.screen.read_text(encoding="utf8"))
+    candidates = manifest["candidates"]
+    if (
+        manifest["source_run"] != 52737393604
+        or len({row["id"] for row in candidates}) != 5
+    ):
+        raise ValueError(
+            "Expected the five frozen candidates from the first Maleo screen"
+        )
 
     import numpy as np
     import torch
@@ -69,7 +51,7 @@ def main():
                 raise ValueError(f"{case}: audio differs from the screening run")
             samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
             spans = []
-            for span in selected_spans(row):
+            for span in row["observations"]:
                 start, end = span["start_ms"], span["end_ms"]
                 audio = torch.from_numpy(samples[start * 16 : end * 16])
                 with torch.inference_mode():

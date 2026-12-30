@@ -4,11 +4,11 @@ on:
   pull_request:
     paths:
       - 'eval/asr/speaker_maleo_language_confirm.py'
+      - 'eval/asr/speaker-maleo-podcast-candidates.json'
       - '.github/workflows/speaker-maleo-language-confirm.yml'
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   review:
@@ -21,12 +21,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: maleo-language-*
-          path: ${{ runner.temp }}/maleo-scan
-          run-id: 52737393604
-          github-token: ${{ github.token }}
       - name: Prepare public audio and pinned SpeechBrain weights
         run: |
           if ! command -v ffmpeg >/dev/null; then
@@ -62,12 +56,12 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
             -e HOME=/tmp -e HF_HUB_OFFLINE=1 -e PYTHONDONTWRITEBYTECODE=1 \
             -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
-            -v "$RUNNER_TEMP/maleo-scan:/screen:ro" \
             -v "$RUNNER_TEMP/maleo-audio:/audio:ro" \
             -v "$RUNNER_TEMP/maleo-model:/model:ro" \
             -v "$PWD/eval/asr:/probe:ro" -v "$PWD/language-results:/results" \
             "recaps-language-check:$GITHUB_RUN_ID" \
-            python -B /probe/speaker_maleo_language_confirm.py /screen /audio /model /results/check.jsonl
+            python -B /probe/speaker_maleo_language_confirm.py \
+            /probe/speaker-maleo-podcast-candidates.json /audio /model /results/check.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:
