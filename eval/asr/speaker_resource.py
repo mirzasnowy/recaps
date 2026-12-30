@@ -191,6 +191,7 @@ def main():
             "windows",
             "windows-context",
             "separate-diarization",
+            "feature-blocks",
         ),
         default="upload",
     )
@@ -208,6 +209,22 @@ def main():
     if args.stage == "separate-diarization":
         prepared = precompute_turns(args.fixtures, args.models)
         acoustic_peak = cgroup("memory.peak")
+    feature_error = None
+    feature_calls = 0
+    if args.stage == "feature-blocks":
+        from importlib.metadata import version
+
+        from faster_whisper.feature_extractor import FeatureExtractor
+        from speaker_feature_blocks import blocked_features, verify_features
+
+        if version("faster-whisper") != "1.2.1":
+            raise ValueError("Feature parity study expects Faster Whisper 1.2.1")
+        feature_error = verify_features(FeatureExtractor)
+
+        def measured_features(extractor, *args, **kwargs):
+            nonlocal feature_calls
+            feature_calls += 1
+            return blocked_features(extractor, *args, **kwargs)
 
     engine = FasterWhisperEngine()
     with args.results.open("w", encoding="utf8") as output:
@@ -264,6 +281,17 @@ def main():
                     if name == "meeting" and not detect_call.called:
                         raise ValueError(
                             "The upload did not consume the precomputed speaker turns"
+                        )
+                    labeled = sum(bool(s.speaker) for s in segments)
+                elif args.stage == "feature-blocks":
+                    previous_calls = feature_calls
+                    with patch.object(FeatureExtractor, "__call__", measured_features):
+                        segments = transcribe_upload(
+                            str(path), "en", engine, speakers=args.models
+                        )
+                    if feature_calls == previous_calls:
+                        raise ValueError(
+                            "The upload did not use bounded feature extraction"
                         )
                     labeled = sum(bool(s.speaker) for s in segments)
                 else:
@@ -324,6 +352,7 @@ def main():
                 "seed": args.seed,
                 "precomputed_diarization_seconds": precompute_seconds,
                 "precomputed_diarization_peak_bytes": acoustic_peak,
+                "feature_parity_max_absolute_error": feature_error,
             }
             if args.gold and name == "meeting":
                 from speaker_long_quality import (

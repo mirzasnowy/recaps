@@ -125,6 +125,7 @@ def paired_results(before, after):
         "windows",
         "windows-context",
         "separate-diarization",
+        "feature-blocks",
     ):
         raise ValueError("Expected the full upload before the experimental upload")
     base, trial = (row["word_diagnostic"] for row in (before, after))
