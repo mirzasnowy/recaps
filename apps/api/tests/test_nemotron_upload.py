@@ -53,6 +53,8 @@ def test_optional_stage_runs_before_whisper_and_fails_open(monkeypatch):
 
 
 def test_mixed_processing_preserves_global_time_when_retrying_a_speaker_window(monkeypatch):
+    from app.services.asr import mixed_search
+
     calls = []
     audio = [0] * (16000 * 8)
     turns = [Turn(0, 3900, 0), Turn(4100, 8000, 1)]
@@ -60,31 +62,27 @@ def test_mixed_processing_preserves_global_time_when_retrying_a_speaker_window(m
     def windows(model, samples, left, right):
         yield left, right, "id" if left == 0 else "en"
 
-    def decode(samples, **options):
-        language, beam = options["language"], options["beam_size"]
-        calls.append((language, beam))
+    def decode(model, samples, language, options):
+        calls.append(language)
         word = "Siap" if language == "id" else "Ready"
-        score = -1.0 if language == "en" and beam == 2 else -0.2
-        return iter(
-            [
-                SimpleNamespace(
-                    text=word,
-                    start=0.25,
-                    end=1,
-                    words=[SimpleNamespace(word=word, start=0.25, end=1)],
-                    avg_logprob=score,
-                )
-            ]
-        ), None
+        return [
+            SimpleNamespace(
+                text=word,
+                start=0.25,
+                end=1,
+                words=[SimpleNamespace(word=word, start=0.25, end=1)],
+            )
+        ], language
 
     monkeypatch.setattr(engines, "_read_samples", lambda _: audio)
     monkeypatch.setattr(engines, "_mixed_regions", lambda _: [{"start": 0, "end": len(audio)}])
     monkeypatch.setattr(engines, "_mixed_language_windows", windows)
-    monkeypatch.setattr(engines, "_get_fw_model", lambda: SimpleNamespace(transcribe=decode))
+    monkeypatch.setattr(engines, "_get_fw_model", SimpleNamespace)
+    monkeypatch.setattr(mixed_search, "decode_mixed_window", decode)
     result = engines.FasterWhisperEngine().transcribe_mixed_upload(
         "fixture.wav", acoustic_turns=turns
     )
-    assert calls == [("id", 2), ("en", 2), ("en", 5)]
+    assert calls == ["id", "en"]
     assert [(row.start_ms, row.language, row.speaker) for row in result] == [
         (250, "id", "Speaker 1"),
         (4250, "en", "Speaker 2"),

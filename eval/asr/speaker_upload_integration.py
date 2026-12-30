@@ -272,6 +272,11 @@ def run_case(root, case, runtime, work):
         }
     with (root / "meeting.wav").open("rb") as pcm:
         result["wav_sha256"] = hashlib.file_digest(pcm, "sha256").hexdigest()
+    with wave.open(str(root / "meeting.wav"), "rb") as pcm:
+        signal = hashlib.sha256()
+        while block := pcm.readframes(RATE * 5):
+            signal.update(block)
+        result["pcm_sha256"] = signal.hexdigest()
     if reference:
         # This is transcript interval DER; includes ASR coverage and timestamps.
         result["transcript_interval_score"] = score(reference, annotate(rows), times)
