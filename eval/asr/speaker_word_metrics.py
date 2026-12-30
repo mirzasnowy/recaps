@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -21,6 +22,7 @@ def rate(value):
 def score_words(reference, baseline, hypothesis, speaker_oracle, collar=0.5):
     from meeteval import io, wer
 
+    duration_tolerance = Decimal(str(collar))
     ref, base, hyp, oracle = (
         io.load(str(f))
         for f in (
@@ -39,11 +41,11 @@ def score_words(reference, baseline, hypothesis, speaker_oracle, collar=0.5):
         collapsed = transcription.to_seglst().map(
             lambda row: {**row, "speaker": "stream"}
         )
-        result = counts(wer.tcorcwer(ref, collapsed, collar=collar))
+        result = counts(wer.tcorcwer(ref, collapsed, collar=duration_tolerance))
         no_speaker[name] = {**result, "rate": rate(result)}
 
     for name, transcription in (("candidate", hyp), ("oracle", oracle)):
-        result = counts(wer.tcpwer(ref, transcription, collar=collar))
+        result = counts(wer.tcpwer(ref, transcription, collar=duration_tolerance))
         speaker_result[name] = {**result, "rate": rate(result)}
 
     if no_speaker["candidate"]["length"] != speaker_result["candidate"]["length"]:

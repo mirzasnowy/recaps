@@ -6,6 +6,7 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -54,9 +55,11 @@ def ami_words(archive, name, start, duration):
                 if "starttime" not in node.attrib or "endtime" not in node.attrib:
                     continue
                 begin, end = (
-                    float(node.attrib["starttime"]),
-                    float(node.attrib["endtime"]),
+                    Decimal(node.attrib["starttime"]),
+                    Decimal(node.attrib["endtime"]),
                 )
+                if not begin.is_finite() or not end.is_finite():
+                    continue
                 if not start <= (begin + end) / 2 < start + duration:
                     continue
                 text = normalize(node.text or "")
@@ -67,8 +70,8 @@ def ami_words(archive, name, start, duration):
                         "session_id": name,
                         "speaker": label,
                         "words": text,
-                        "start_time": round(max(0, begin - start), 3),
-                        "end_time": round(min(duration, end - start), 3),
+                        "start_time": round(max(Decimal(0), begin - start), 3),
+                        "end_time": round(min(Decimal(duration), end - start), 3),
                     }
                 )
     if len(by_speaker) < 20 or len({w["speaker"] for w in by_speaker}) < 2:
@@ -98,8 +101,8 @@ def evaluate(audio, model, name, reference, config):
                     "session_id": name,
                     "speaker": "stream",
                     "words": text,
-                    "start_time": round(word.start, 3),
-                    "end_time": round(word.end, 3),
+                    "start_time": Decimal(str(round(word.start, 3))),
+                    "end_time": Decimal(str(round(word.end, 3))),
                 }
             )
     elapsed = time.monotonic() - started
@@ -115,7 +118,7 @@ def evaluate(audio, model, name, reference, config):
             "substitutions": 0,
         }
 
-    result = tcorcwer(reference, SegLST(hypothesis), collar=0.5)[name]
+    result = tcorcwer(reference, SegLST(hypothesis), collar=Decimal("0.5"))[name]
     return {
         "time_s": elapsed,
         **{
