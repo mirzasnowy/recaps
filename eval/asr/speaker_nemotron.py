@@ -69,7 +69,7 @@ def decode(scores, threshold):
 
 
 class Nemotron:
-    def __init__(self, directory):
+    def __init__(self, directory, context):
         import torch
         from transformers import AutoModelForAudioFrameClassification, AutoProcessor
 
@@ -84,10 +84,18 @@ class Nemotron:
             dtype=torch.float32,
             attn_implementation="eager",
         ).eval()
+        self.whole_context = context == "whole_90"
+        if self.whole_context:
+            self.model.config.chunk_length = 1200
+            self.model.config.chunk_right_context = 0
 
     def run(self, samples, sample_rate):
         import torch
 
+        if self.whole_context and len(samples) > sample_rate * 90:
+            raise ValueError(
+                "The whole-context feasibility probe accepts at most 90 seconds"
+            )
         inputs = self.processor(samples, sampling_rate=sample_rate, return_tensors="pt")
         with torch.inference_mode():
             scores = self.model(**inputs).logits.sigmoid()[0].cpu().numpy()
@@ -104,6 +112,9 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument(
+        "--context", choices=("standard", "whole_90"), default="standard"
+    )
+    parser.add_argument(
         "--cohort",
         choices=("six", "maleo", "maleo-validation", "maleo-talkshow"),
         default="six",
@@ -116,7 +127,9 @@ def main():
     fixture = np.array([[0.6, 0.41], [0.6, 0.2]])
     assert len(decode(fixture, 0.5)) == 1
     assert decode(fixture, 0.4)[1] == {"start": 0.0, "end": 0.01, "speaker": "1"}
-    rows = evaluate(Nemotron(args.root / "model"), args.root / "samples", "nemotron")
+    rows = evaluate(
+        Nemotron(args.root / "model", args.context), args.root / "samples", "nemotron"
+    )
     expected = {"six": 6, "maleo": 28, "maleo-validation": 17, "maleo-talkshow": 20}[
         args.cohort
     ]
@@ -133,6 +146,7 @@ def main():
                 "model": MODEL,
                 "revision": REVISION,
                 "weight_sha256": WEIGHT_SHA,
+                "context_profile": args.context,
                 "peak_bytes": int((cgroup / "memory.peak").read_text()),
                 "process_peak_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                 "memory_limit_bytes": int((cgroup / "memory.max").read_text()),
