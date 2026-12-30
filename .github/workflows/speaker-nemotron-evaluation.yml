@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'eval/asr/speaker_nemotron.py'
+      - 'eval/asr/speaker_nemotron_resource.py'
       - '.github/workflows/speaker-nemotron-evaluation.yml'
 
 permissions:
@@ -18,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cohort: [six]
+        cohort: [maleo, maleo-validation, maleo-talkshow]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,5 +60,60 @@ jobs:
         with:
           name: nemotron-probe-${{ matrix.cohort }}
           path: nemotron-probe.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  long-resource:
+    name: Thirty-minute two-context resource probe
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Prepare CPU-only runtime
+        run: |
+          docker build --tag "recaps-eight:$GITHUB_RUN_ID" - <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu \
+            && pip install --no-cache-dir transformers==5.23.0 numpy==2.2.6 scipy==1.15.3
+          EOF
+      - name: Prepare the fixed public 30-minute recording
+        run: |
+          mkdir -p "$RUNNER_TEMP/eight-long"
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e HF_HOME=/tmp/hf -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/eight-long:/data" -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron_resource.py /data --prepare
+      - name: Measure the complete recording with networking disabled
+        run: |
+          container="recaps-eight-long-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          set +e
+          docker run --name "$container" --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e USER=benchmark -e TORCHINDUCTOR_CACHE_DIR=/tmp/torchinductor \
+            -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=1 \
+            -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
+            -v "$RUNNER_TEMP/eight-long:/data:ro" -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron_resource.py /data > nemotron-long.json
+          status=$?
+          docker inspect --format '{{json .State}}' "$container" > nemotron-long-state.json
+          cat nemotron-long.json
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nemotron-thirty-minute-resource
+          path: |
+            nemotron-long.json
+            nemotron-long-state.json
           if-no-files-found: ignore
           retention-days: 14

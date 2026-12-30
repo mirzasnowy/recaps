@@ -21,7 +21,7 @@ WEIGHT_SHA = "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6"
 CASES = ("POD_001", "POD_003", "POD_007", "POD_004", "POD_030", "TSH_006")
 
 
-def prepare(root, cohort):
+def prepare_model(root):
     from huggingface_hub import snapshot_download
 
     snapshot_download(
@@ -30,6 +30,10 @@ def prepare(root, cohort):
         local_dir=root / "model",
         allow_patterns=["config.json", "processor_config.json", "model.safetensors"],
     )
+
+
+def prepare(root, cohort):
+    prepare_model(root)
     samples = root / "samples"
     samples.mkdir(exist_ok=True)
     with TemporaryDirectory() as tmp:
@@ -95,6 +99,7 @@ class Nemotron:
             attn_implementation="eager",
         ).eval()
         self.context = context
+        self.ensemble = context in ("ensemble_90", "long_ensemble")
         self.whole_context = context in ("whole_90", "ensemble_90")
         if context == "whole_90":
             self.model.config.chunk_length = 1200
@@ -116,7 +121,7 @@ class Nemotron:
         scores = predict()
         assert scores.ndim == 2 and scores.shape[1] == 8 and np.isfinite(scores).all()
         assert abs(scores.shape[0] * 160 - len(samples)) <= 1600
-        if self.context == "ensemble_90":
+        if self.ensemble:
             chunk_length = self.model.config.chunk_length
             right_context = self.model.config.chunk_right_context
             try:
@@ -147,7 +152,9 @@ def main():
     parser.add_argument("root", type=Path)
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument(
-        "--context", choices=("standard", "whole_90", "ensemble_90"), default="standard"
+        "--context",
+        choices=("standard", "whole_90", "ensemble_90", "long_ensemble"),
+        default="standard",
     )
     parser.add_argument(
         "--cohort",
@@ -183,7 +190,9 @@ def main():
                 "revision": REVISION,
                 "weight_sha256": WEIGHT_SHA,
                 "context_profile": args.context,
-                "primary_threshold": 0.45 if args.context == "ensemble_90" else 0.50,
+                "primary_threshold": 0.45
+                if args.context in ("ensemble_90", "long_ensemble")
+                else 0.50,
                 "peak_bytes": int((cgroup / "memory.peak").read_text()),
                 "process_peak_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                 "memory_limit_bytes": int((cgroup / "memory.max").read_text()),
