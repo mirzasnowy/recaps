@@ -111,6 +111,16 @@ def errors(reference, hypothesis, case):
     return int(outcome.errors)
 
 
+def rms(signal):
+    return float(np.sqrt(np.mean(np.square(signal))))
+
+
+def gain(signal):
+    # Target moderate speech level without clipping or greatly amplifying noise.
+    peak = float(np.max(np.abs(signal)))
+    return signal * min(0.06 / max(rms(signal), 1e-6), 0.9 / max(peak, 1e-6), 12.0)
+
+
 def compare(case, root, asr, separator):
     source = np.fromfile(root / (case + ".pcm"), dtype="<i2")
     meta = json.loads((root / (case + ".json")).read_bytes())
@@ -121,15 +131,17 @@ def compare(case, root, asr, separator):
         begin = time.monotonic()
         baseline = recognized(asr, mono, "mono", case)
         control_rtf = (time.monotonic() - begin) * 1000 / WINDOW_MS
+        balanced = gain(mono)
+        balanced_mono = recognized(asr, balanced, "mono", case)
         begin = time.monotonic()
         with torch.inference_mode():
-            model_input = resample(torch.from_numpy(mono), RATE, 8000)
+            model_input = resample(torch.from_numpy(balanced), RATE, 8000)
             streams = separator(model_input[None, None])[0]
             separated = resample(streams, 8000, RATE).numpy()
         hypothesis = [
             word
             for index, stream in enumerate(separated)
-            for word in recognized(asr, stream, f"stream-{index}", case)
+            for word in recognized(asr, gain(stream), f"stream-{index}", case)
         ]
         candidate_rtf = (time.monotonic() - begin) * 1000 / WINDOW_MS
         rows.append(
@@ -139,7 +151,12 @@ def compare(case, root, asr, separator):
                 "pcm_sha256": hashlib.sha256(raw.tobytes()).hexdigest(),
                 "reference_words": len(reference),
                 "mono_errors": errors(reference, baseline, case),
+                "gain_mono_errors": errors(reference, balanced_mono, case),
                 "separated_errors": errors(reference, hypothesis, case),
+                "source_rms": rms(mono),
+                "separated_rms": [rms(stream) for stream in separated],
+                "mono_words": len(baseline),
+                "separated_words": len(hypothesis),
                 "mono_rtf": control_rtf,
                 "separated_rtf": candidate_rtf,
             }
@@ -187,20 +204,27 @@ def main():
     totals = {
         case: {
             metric: sum(row[metric] for row in rows if row["meeting"] == case)
-            for metric in ("reference_words", "mono_errors", "separated_errors")
+            for metric in (
+                "reference_words",
+                "mono_errors",
+                "gain_mono_errors",
+                "separated_errors",
+            )
         }
         for case in CASES
     }
     cpu = (cgroup / "cpu.max").read_text().split()
     memory_limit = int((cgroup / "memory.max").read_text())
     baseline_error = sum(group["mono_errors"] for group in totals.values())
+    balanced_error = sum(group["gain_mono_errors"] for group in totals.values())
     candidate_error = sum(group["separated_errors"] for group in totals.values())
     screen = (
         len(rows) == 8
         and baseline_error > 0
-        and 100 * candidate_error <= 90 * baseline_error
+        and 100 * candidate_error <= 90 * min(baseline_error, balanced_error)
         and all(
-            group["separated_errors"] <= group["mono_errors"]
+            group["separated_errors"]
+            <= min(group["mono_errors"], group["gain_mono_errors"])
             for group in totals.values()
         )
         and max(row["separated_rtf"] for row in rows) <= 1
@@ -212,6 +236,7 @@ def main():
         "windows": rows,
         "totals": totals,
         "model_sha256": model_hash,
+        "separated_input_and_output_gain": True,
         "cpu_max": cpu,
         "memory_limit": memory_limit,
         "peak_bytes": int((cgroup / "memory.peak").read_text()),
