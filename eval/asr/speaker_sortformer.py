@@ -4,8 +4,10 @@ import argparse
 import hashlib
 import json
 import resource
+import shutil
 import time
 import wave
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -35,6 +37,23 @@ def prepare_development_samples(samples):
                             f"<NA> <NA> {t.speaker} <NA> <NA>",
                             file=receipt,
                         )
+
+
+def prepare_annotated_indonesian(samples):
+    from speaker_bench import download, read_audio
+    from speaker_maleo import SOURCE, development_cases
+
+    samples.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="sortformer-maleo-") as tmp:
+        root = Path(tmp)
+        for name, _ in development_cases(root, 28):
+            audio = download(root, f"{name}.wav", f"{SOURCE}/AUDIO/{name}.wav")
+            reference = download(root, f"{name}.rttm", f"{SOURCE}/RTTM_REF/{name}.rttm")
+            pcm = read_audio(audio, 90)[:, 0]
+            with wave.open(str(samples / f"{name}.wav"), "wb") as out:
+                out.setparams((1, 2, 16000, 0, "NONE", "PCM"))
+                out.writeframes(pcm.tobytes())
+            shutil.copyfile(reference, samples / reference.name)
 
 
 def signature(session):
@@ -260,6 +279,20 @@ def acoustic_hybrid(standard, probabilities, *, correct_single_speaker=False):
     return result
 
 
+def prefer_additional_supported_speakers(baseline, candidate):
+    known = {turn.speaker for turn in baseline}
+    support = Counter()
+    turns = Counter()
+    for turn in candidate:
+        support[turn.speaker] += turn.end - turn.start
+        turns[turn.speaker] += 1
+    if 1 <= len(known) < len(support) <= 4 and all(
+        duration >= 1500 and turns[label] >= 2 for label, duration in support.items()
+    ):
+        return candidate
+    return baseline
+
+
 def compare(mel, step, models, samples):
     import sherpa_onnx as so
 
@@ -302,6 +335,7 @@ def compare(mel, step, models, samples):
         probabilities, chunk_count = streaming_predictions(mel, step, pcm)
         candidate = sortformer_turns(probabilities)
         candidate_time = time.monotonic() - before
+        preferred = prefer_additional_supported_speakers(standard, candidate)
         before = time.monotonic()
         linked, consolidated, linked_windows = chunk_linked_diarization(
             pcm,
@@ -326,6 +360,11 @@ def compare(mel, step, models, samples):
                 "sortformer": {
                     **score(reference, candidate, stop),
                     "time_s": candidate_time,
+                },
+                "additional_speakers": {
+                    **score(reference, preferred, stop),
+                    "selected_sortformer": preferred is candidate,
+                    "time_s": baseline_time + candidate_time,
                 },
                 "linked": {**score(reference, linked, stop), "time_s": linked_time},
                 "linked_consolidated": {
@@ -360,9 +399,15 @@ def main():
     parser.add_argument("models", type=Path, nargs="?")
     parser.add_argument("--samples", type=Path)
     parser.add_argument("--prepare", type=Path)
+    parser.add_argument(
+        "--cohort", choices=("multilingual", "maleo"), default="multilingual"
+    )
     args = parser.parse_args()
     if args.prepare:
-        prepare_development_samples(args.prepare)
+        if args.cohort == "maleo":
+            prepare_annotated_indonesian(args.prepare)
+        else:
+            prepare_development_samples(args.prepare)
         return
     if args.models is None:
         parser.error("model directory is required for scoring")

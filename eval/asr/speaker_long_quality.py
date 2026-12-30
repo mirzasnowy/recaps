@@ -1,5 +1,7 @@
 """Measure word drift against AMI word annotations without saving transcript text."""
 
+import argparse
+import json
 import re
 import wave
 import xml.etree.ElementTree as ET
@@ -103,3 +105,89 @@ def diagnostic_word_errors(reference, hypothesis, boundaries, duration_seconds):
         ),
         "seam_diagnostics": near_boundary,
     }
+
+
+def paired_results(before, after):
+    for key in (
+        "recording",
+        "wav_sha256",
+        "offset_seconds",
+        "audio_seconds",
+        "window_seconds",
+        "cpu_quota",
+        "container_memory_limit_bytes",
+    ):
+        if before[key] != after[key]:
+            raise ValueError(f"Baseline and windowed runs differ in {key}")
+    if (before["stage"], after["stage"]) != ("upload", "windows"):
+        raise ValueError("Expected the full upload before the windowed upload")
+    base, trial = (row["word_diagnostic"] for row in (before, after))
+    ref_words = base["corpus_reference_words"]
+    if ref_words <= 0 or ref_words != trial["corpus_reference_words"]:
+        raise ValueError("Both runs must score the same nonempty word reference")
+    seam_changes = []
+    for original, windowed in zip(
+        base["seam_diagnostics"], trial["seam_diagnostics"], strict=True
+    ):
+        if (original["boundary_ms"], original["ref_words"]) != (
+            windowed["boundary_ms"],
+            windowed["ref_words"],
+        ):
+            raise ValueError("Both runs must score the same reference at each seam")
+        seam_changes.append(
+            {
+                "boundary_ms": original["boundary_ms"],
+                "reference_words": original["ref_words"],
+                "baseline_errors": original["errors"],
+                "windowed_errors": windowed["errors"],
+            }
+        )
+    if not seam_changes:
+        raise ValueError("The comparison requires measured window boundaries")
+
+    def metrics(row):
+        memory = dict(line.split() for line in row["memory_events"].splitlines())
+        peak_mib = int(row["container_peak_bytes"]) / 1048576
+        cap_mib = int(row["container_memory_limit_bytes"]) / 1048576
+        word_errors = row["word_diagnostic"]["errors"]
+        return {
+            "peak_mib": peak_mib,
+            "spare_mib": cap_mib - peak_mib,
+            "oom": int(memory["oom"]),
+            "oom_kill": int(memory["oom_kill"]),
+            "rtf": row["real_time_factor"],
+            "fixed_bin_word_errors": word_errors,
+            "fixed_bin_error_pct": 100 * word_errors / ref_words,
+        }
+
+    return {
+        "recording": before["recording"],
+        "wav_sha256": before["wav_sha256"],
+        "reference_words": ref_words,
+        "baseline": metrics(before),
+        "windowed": metrics(after),
+        "seams": seam_changes,
+    }
+
+
+def load_meeting(path):
+    rows = [
+        json.loads(line)
+        for line in path.read_text(encoding="utf8").splitlines()
+        if line.strip()
+    ]
+    (meeting,) = (row for row in rows if row["case"] == "meeting")
+    return meeting
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("baseline", type=Path)
+    parser.add_argument("windowed", type=Path)
+    args = parser.parse_args()
+    print(
+        json.dumps(
+            paired_results(load_meeting(args.baseline), load_meeting(args.windowed)),
+            indent=2,
+        )
+    )
