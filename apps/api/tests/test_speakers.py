@@ -1,10 +1,11 @@
 import uuid
+from dataclasses import dataclass
 from types import ModuleType, SimpleNamespace
 
 from app.db import SessionLocal
 from app.jobs.common import replace_segments_and_chunks
 from app.models import Meeting, Summary, User
-from app.services.asr import diarization, engines
+from app.services.asr import diarization, engines, long_upload
 from app.services.asr.base import AsrSegment
 from app.services.asr.diarization import Turn
 from app.services.llm.extractive import extract_action_items
@@ -238,6 +239,38 @@ def test_untimed_punctuation_preserves_the_two_word_clocks():
     raw.words[2].word = " beda"
     segments = [AsrSegment(0, 1000, '"Ya beda Thanks', language="id")]
     assert diarization._aligned_words(segments[0], raw, 0) == []
+
+
+def test_bounded_asr_windows_preserve_absolute_word_offsets(monkeypatch):
+    @dataclass
+    class Word:
+        start: float
+        end: float
+
+    @dataclass
+    class Row:
+        start: float
+        end: float
+        words: list[Word]
+
+    monkeypatch.setattr(
+        long_upload, "quiet_windows", lambda *_: iter([(0, 16000), (16000, 32000)])
+    )
+    calls = []
+
+    def transcribe(audio, **kwargs):
+        calls.append((len(audio), kwargs["language"]))
+        return iter([Row(0.25, 0.75, [Word(0.25, 0.75)])]), "first"
+
+    model = SimpleNamespace(transcribe=transcribe)
+    rows, info = long_upload.transcribe_in_windows(model, range(32000), 1, language="id")
+    assert calls == [(16000, "id")]
+    assert list(rows) == [
+        Row(0.25, 0.75, [Word(0.25, 0.75)]),
+        Row(1.25, 1.75, [Word(1.25, 1.75)]),
+    ]
+    assert calls == [(16000, "id"), (16000, "id")]
+    assert info == "first"
 
 
 def test_upload_recovers_only_words_inside_the_gap_and_preserves_original_on_error(monkeypatch):
