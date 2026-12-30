@@ -1,6 +1,7 @@
 """Compare Whisper voice-activity settings against annotated meeting words."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -13,7 +14,7 @@ from zipfile import ZipFile
 
 from meeteval.io import SegLST
 from meeteval.wer import tcorcwer
-from speaker_bench import AMI_MIRROR, RATE, download, excerpt, read_ami
+from speaker_bench import AMI_MIRROR, RATE, download, excerpt, model_directory, read_ami
 
 ARCHIVE = f"{AMI_MIRROR}/annotations/ami_public_manual_1.6.2.zip"
 # Separate meetings in the development set. The release holdout is disjoint.
@@ -79,19 +80,23 @@ def ami_words(archive, name, start, duration):
     return SegLST(sorted(by_speaker, key=lambda w: (w["start_time"], w["end_time"])))
 
 
-def evaluate(audio, model, name, reference, config):
-    started = time.monotonic()
+def recognize(audio, model, name, config, *, retry_offset_ms=None):
     segments, _ = model.transcribe(
         audio,
         language="en",
         task="transcribe",
-        condition_on_previous_text=True,
+        condition_on_previous_text=retry_offset_ms is None,
         word_timestamps=True,
         beam_size=5,
         **config,
     )
     hypothesis = []
+    offset = Decimal(retry_offset_ms or 0) / 1000
     for segment in segments:
+        if retry_offset_ms is not None and (
+            segment.avg_logprob < -0.85 or segment.no_speech_prob > 0.35
+        ):
+            continue
         for word in segment.words or ():
             text = normalize(word.word)
             if not text or word.end <= word.start:
@@ -101,11 +106,69 @@ def evaluate(audio, model, name, reference, config):
                     "session_id": name,
                     "speaker": "stream",
                     "words": text,
-                    "start_time": Decimal(str(round(word.start, 3))),
-                    "end_time": Decimal(str(round(word.end, 3))),
+                    "start_time": Decimal(str(round(word.start, 3))) + offset,
+                    "end_time": Decimal(str(round(word.end, 3))) + offset,
                 }
             )
-    elapsed = time.monotonic() - started
+    return hypothesis
+
+
+def missing_spans(turns, observed, duration_ms):
+    occupied = sorted(
+        (max(0, int(w["start_time"] * 1000) - 150), int(w["end_time"] * 1000) + 150)
+        for w in observed
+    )
+    missing = []
+    for turn in turns:
+        start, end = max(turn.start, 0), min(turn.end, duration_ms)
+        for left, right in occupied:
+            if left >= end:
+                break
+            if right <= start:
+                continue
+            if left - start >= 1200:
+                missing.append((start, left))
+            start = max(start, right)
+        if end - start >= 1200:
+            missing.append((start, end))
+    # Prefer well-supported holes and bound retry work regardless of file length.
+    selected = []
+    budget = min(18000, duration_ms // 3)
+    for start, end in sorted(missing, key=lambda gap: gap[1] - gap[0], reverse=True):
+        if len(selected) == 3 or budget < 1500:
+            break
+        stop = min(end, start + 6000, start + budget - 400)
+        if stop - start < 1200:
+            continue
+        selected.append((start, stop))
+        budget -= stop - start + 400
+    return sorted(selected)
+
+
+def recover(audio, model, name, observed, models):
+    from app.services.asr.diarization import _exclusive_turns, detect
+
+    segments = detect(audio, models, refine_labels=False)
+    turns = [t for clips in _exclusive_turns(segments).values() for t in clips]
+    stop = len(audio) // 16
+    words = list(observed)
+    for start, end in missing_spans(turns, observed, stop):
+        left, right = max(0, start - 200), min(stop, end + 200)
+        decoded = recognize(
+            audio[left * 16 : right * 16],
+            model,
+            name,
+            VAD_SETTINGS["without_vad"],
+            retry_offset_ms=left,
+        )
+        for word in decoded:
+            center = (word["start_time"] + word["end_time"]) * 500
+            if start <= center < end:
+                words.append(word)
+    return sorted(words, key=lambda word: (word["start_time"], word["end_time"]))
+
+
+def evaluate(hypothesis, name, reference, elapsed):
     # Missing words count as deletions and hallucinations count as insertions.
     if not hypothesis:
         count = sum(len(w["words"].split()) for w in reference)
@@ -148,18 +211,40 @@ def main():
     ):
         root = Path(tmp)
         archive = download(root, "ami-words.zip", ARCHIVE)
+        models = model_directory(root)
         model = _get_fw_model()
         for case in CASES:
             pcm, _ = excerpt(read_ami(root, case), START, DURATION)
             audio = pcm.astype("float32") / 32768
             assert len(audio) == DURATION * RATE
             reference = ami_words(archive, case, START, DURATION)
-            results = {
-                name: evaluate(audio, model, case, reference, config)
-                for name, config in VAD_SETTINGS.items()
-            }
+            results = {}
+            current_words = []
+            for name, config in VAD_SETTINGS.items():
+                started = time.monotonic()
+                words = recognize(audio, model, case, config)
+                results[name] = evaluate(
+                    words, case, reference, time.monotonic() - started
+                )
+                if name == "current":
+                    current_words = words
+            started = time.monotonic()
+            recovered = recover(audio, model, case, current_words, models)
+            results["bounded_recovery"] = evaluate(
+                recovered,
+                case,
+                reference,
+                results["current"]["time_s"] + time.monotonic() - started,
+            )
             output.write(
-                json.dumps({"case": case, "duration": DURATION, "options": results})
+                json.dumps(
+                    {
+                        "case": case,
+                        "duration": DURATION,
+                        "signal_sha256": hashlib.sha256(pcm.tobytes()).hexdigest(),
+                        "options": results,
+                    }
+                )
                 + "\n"
             )
             output.flush()

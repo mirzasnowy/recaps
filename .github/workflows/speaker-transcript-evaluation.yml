@@ -44,7 +44,14 @@ jobs:
           PYTHONPATH=eval/asr apps/api/.venv/bin/python -B - <<'PY'
           from pathlib import Path
           from tempfile import TemporaryDirectory
+          from types import SimpleNamespace
+          from speaker_asr_probe import missing_spans
           from speaker_word_metrics import score_words
+          assert missing_spans(
+              [SimpleNamespace(start=0, end=3000)],
+              [{"start_time": 0, "end_time": 1}],
+              30000,
+          ) == [(1150, 3000)]
           with TemporaryDirectory() as tmp:
               path = Path(tmp) / "case.stm"
               path.write_text("case 1 a 0 1 <NA> first\ncase 1 b 1.5 2.5 <NA> second\n")
