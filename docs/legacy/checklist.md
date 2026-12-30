@@ -10,6 +10,8 @@
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
+Uji unggah pembicara pada draf #104 dan #106 sudah mengukur kasus Indonesia dan Inggris. Kasus bilingual sintetis masih salah hitung, dan acuan bilingual alami belum memenuhi gerbang. [Bukti terbaru](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+
 Audit publik 31 Des mengonfirmasi penumpukan sesi dari source dan celah validasi storage. PR terpisah [#100](https://github.com/mirzasnowy/recaps/pull/100), [#101](https://github.com/mirzasnowy/recaps/pull/101) dan [#103](https://github.com/mirzasnowy/recaps/pull/103) menarget kandidat yang dipulihkan pada `2888193`. Staging privat **BELUM TERUJI**. Rotasi pembicara membaik pada rapat Inggris, memburuk pada klip Indonesia. Fitur tetap mati. [Bukti dan batas](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 **Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).

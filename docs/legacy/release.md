@@ -6,6 +6,8 @@ Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-priva
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
+Uji unggah nyata dalam lab GitHub belum meluluskan fitur diarization. Draf #104 sampai #106 memiliki hasil terpisah untuk unggah, normalisasi volume dan ketepatan label kata. [Bukti terbaru](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+
 Audit publik 31 Des mengonfirmasi penumpukan sesi dari source dan celah validasi storage. PR terpisah [#100](https://github.com/mirzasnowy/recaps/pull/100), [#101](https://github.com/mirzasnowy/recaps/pull/101) dan [#103](https://github.com/mirzasnowy/recaps/pull/103) menarget kandidat yang dipulihkan pada `2888193`. Staging privat **BELUM TERUJI**. Rotasi pembicara membaik pada rapat Inggris, memburuk pada klip Indonesia. Fitur tetap mati. [Bukti dan batas](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 ## Rilis closed beta pertama
