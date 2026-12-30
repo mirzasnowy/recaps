@@ -18,20 +18,21 @@ from speaker_bench import AMI_MIRROR, RATE, download, excerpt, model_directory, 
 
 ARCHIVE = f"{AMI_MIRROR}/annotations/ami_public_manual_1.6.2.zip"
 # Separate meetings in the development set. The release holdout is disjoint.
-CASES = ("ES2004b", "IS1009b", "TS3003a", "EN2002a")
+CASES = (
+    "ES2004b",
+    "IS1009b",
+    "TS3003a",
+    "EN2002a",
+    "ES2004c",
+    "ES2004d",
+    "IS1009c",
+    "IS1009d",
+    "TS3003b",
+    "TS3003c",
+    "EN2002b",
+    "EN2002d",
+)
 START, DURATION = 42, 58
-VAD_SETTINGS = {
-    "current": {"vad_filter": True},
-    "sensitive": {
-        "vad_filter": True,
-        "vad_parameters": {
-            "threshold": 0.35,
-            "min_silence_duration_ms": 450,
-            "speech_pad_ms": 320,
-        },
-    },
-    "without_vad": {"vad_filter": False},
-}
 
 
 def normalize(text):
@@ -75,8 +76,6 @@ def ami_words(archive, name, start, duration):
                         "end_time": round(min(Decimal(duration), end - start), 3),
                     }
                 )
-    if len(by_speaker) < 20 or len({w["speaker"] for w in by_speaker}) < 2:
-        raise ValueError(f"{name}: manual word coverage too small")
     return SegLST(sorted(by_speaker, key=lambda w: (w["start_time"], w["end_time"])))
 
 
@@ -158,7 +157,7 @@ def recover(audio, model, name, observed, models):
             audio[left * 16 : right * 16],
             model,
             name,
-            VAD_SETTINGS["without_vad"],
+            {"vad_filter": False},
             retry_offset_ms=left,
         )
         for word in decoded:
@@ -214,20 +213,22 @@ def main():
         models = model_directory(root)
         model = _get_fw_model()
         for case in CASES:
-            pcm, _ = excerpt(read_ami(root, case), START, DURATION)
+            for offset in (START, 130):
+                reference = ami_words(archive, case, offset, DURATION)
+                if len(reference) >= 20 and len({w["speaker"] for w in reference}) >= 2:
+                    break
+            else:
+                raise ValueError(f"{case}: manual word coverage too small")
+            pcm, _ = excerpt(read_ami(root, case), offset, DURATION)
             audio = pcm.astype("float32") / 32768
             assert len(audio) == DURATION * RATE
-            reference = ami_words(archive, case, START, DURATION)
-            results = {}
-            current_words = []
-            for name, config in VAD_SETTINGS.items():
-                started = time.monotonic()
-                words = recognize(audio, model, case, config)
-                results[name] = evaluate(
-                    words, case, reference, time.monotonic() - started
+            started = time.monotonic()
+            current_words = recognize(audio, model, case, {"vad_filter": True})
+            results = {
+                "current": evaluate(
+                    current_words, case, reference, time.monotonic() - started
                 )
-                if name == "current":
-                    current_words = words
+            }
             started = time.monotonic()
             recovered = recover(audio, model, case, current_words, models)
             results["bounded_recovery"] = evaluate(
@@ -240,6 +241,7 @@ def main():
                 json.dumps(
                     {
                         "case": case,
+                        "offset_s": offset,
                         "duration": DURATION,
                         "signal_sha256": hashlib.sha256(pcm.tobytes()).hexdigest(),
                         "options": results,
