@@ -11,9 +11,14 @@ permissions:
 
 jobs:
   probe:
+    name: Eight-speaker model on ${{ matrix.cohort }}
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [maleo, maleo-validation, maleo-talkshow]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +33,7 @@ jobs:
           RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu \
             && pip install --no-cache-dir transformers==5.23.0 numpy==2.2.6 scipy==1.15.3
           EOF
-      - name: Prepare six fixed public recordings and the pinned checkpoint
+      - name: Prepare the matched public cohort and pinned checkpoint
         run: |
           mkdir -p "$RUNNER_TEMP/eight-model"
           docker run --rm --read-only --tmpfs /tmp:size=800m \
@@ -36,7 +41,7 @@ jobs:
             --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
             -e HOME=/tmp -e HF_HOME=/tmp/hf -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
             -v "$RUNNER_TEMP/eight-model:/data" -v "$PWD/eval/asr:/probe:ro" \
-            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron.py /data --prepare
+            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron.py /data --prepare --cohort "${{ matrix.cohort }}"
       - name: Measure quality and memory with networking disabled
         run: |
           set -o pipefail
@@ -47,12 +52,12 @@ jobs:
             -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=1 \
             -e OPENBLAS_NUM_THREADS=1 -e TOKENIZERS_PARALLELISM=false \
             -v "$RUNNER_TEMP/eight-model:/data:ro" -v "$PWD/eval/asr:/probe:ro" \
-            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron.py /data \
+            "recaps-eight:$GITHUB_RUN_ID" python -B /probe/speaker_nemotron.py /data --cohort "${{ matrix.cohort }}" \
             | tee nemotron-probe.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: nemotron-six-public-recordings
+          name: nemotron-probe-${{ matrix.cohort }}
           path: nemotron-probe.json
           if-no-files-found: ignore
           retention-days: 14

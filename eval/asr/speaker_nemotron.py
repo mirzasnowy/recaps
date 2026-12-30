@@ -3,13 +3,14 @@
 import argparse
 import hashlib
 import json
+import resource
 import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
 from speaker_bench import download, read_audio
-from speaker_maleo import SOURCE
+from speaker_maleo import SOURCE, development_cases
 from speaker_polyvoice import evaluate
 from speaker_scores import check_scorer
 
@@ -19,7 +20,7 @@ WEIGHT_SHA = "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6"
 CASES = ("POD_001", "POD_003", "POD_007", "POD_004", "POD_030", "TSH_006")
 
 
-def prepare(root):
+def prepare(root, cohort):
     from huggingface_hub import snapshot_download
 
     snapshot_download(
@@ -31,7 +32,21 @@ def prepare(root):
     samples = root / "samples"
     samples.mkdir(exist_ok=True)
     with TemporaryDirectory() as tmp:
-        for case in CASES:
+        if cohort == "six":
+            cases = CASES
+        elif cohort == "maleo-talkshow":
+            cases = [
+                case for case, _ in development_cases(Path(tmp), 20, category="TSH")
+            ]
+        else:
+            selected = development_cases(Path(tmp), 28 if cohort == "maleo" else 45)
+            cases = [
+                case
+                for case, _ in (
+                    selected[28:] if cohort == "maleo-validation" else selected
+                )
+            ]
+        for case in cases:
             original = download(Path(tmp), case + ".wav", f"{SOURCE}/AUDIO/{case}.wav")
             reference = download(
                 samples, case + ".rttm", f"{SOURCE}/RTTM_REF/{case}.rttm"
@@ -81,13 +96,23 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument(
+        "--cohort",
+        choices=("six", "maleo", "maleo-validation", "maleo-talkshow"),
+        default="six",
+    )
     args = parser.parse_args()
     if args.prepare:
-        prepare(args.root)
+        prepare(args.root, args.cohort)
         return
     check_scorer()
     rows = evaluate(Nemotron(args.root / "model"), args.root / "samples", "nemotron")
-    assert {r["id"] for r in rows} == set(CASES)
+    expected = {"six": 6, "maleo": 28, "maleo-validation": 17, "maleo-talkshow": 20}[
+        args.cohort
+    ]
+    assert len(rows) == len({r["signal_sha256"] for r in rows}) == expected
+    if args.cohort == "six":
+        assert {r["id"] for r in rows} == set(CASES)
     cgroup = Path("/sys/fs/cgroup")
     events = dict(
         line.split() for line in (cgroup / "memory.events").read_text().splitlines()
@@ -99,6 +124,7 @@ def main():
                 "revision": REVISION,
                 "weight_sha256": WEIGHT_SHA,
                 "peak_bytes": int((cgroup / "memory.peak").read_text()),
+                "process_peak_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                 "memory_limit_bytes": int((cgroup / "memory.max").read_text()),
                 "cpu_max": (cgroup / "cpu.max").read_text().split(),
                 "memory_events": events,
