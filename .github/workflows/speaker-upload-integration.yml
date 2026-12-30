@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fixture: [indonesian, english, mixed, long]
+        fixture: [indonesian, english, mixed, mixed-human, long]
     steps:
       - uses: actions/checkout@v4
         with:

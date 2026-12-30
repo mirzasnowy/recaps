@@ -98,11 +98,7 @@ def reuse_mixed_encoder(model):
 
 def decode_mixed_window(worker, audio, language, options):
     def transcribe(candidate, beam):
-        # Two languages and one recovery beam are sufficient candidates. Each
-        # call uses deterministic decoding instead of its own temperature ladder.
-        source, _ = worker.transcribe(
-            audio, language=candidate, beam_size=beam, temperature=0.0, **options
-        )
+        source, _ = worker.transcribe(audio, language=candidate, beam_size=beam, **options)
         return list(source)
 
     rows = transcribe(language, 1)

@@ -23,7 +23,13 @@ from speaker_transfer import references
 ASR = "Systran/faster-whisper-small"
 ASR_REV = "536b0662742c02347bc0e980a01041f333bce120"
 SOURCE = {"indonesian": "POD_003", "english": "MTG_32005"}
-LANGUAGE = {"indonesian": "id", "english": "en", "mixed": "mixed", "long": "en"}
+LANGUAGE = {
+    "indonesian": "id",
+    "english": "en",
+    "mixed": "mixed",
+    "mixed-human": "mixed",
+    "long": "en",
+}
 
 
 def wav(path, audio):
@@ -82,6 +88,8 @@ def prepare(root, case):
     elif case == "mixed":
         prepare_model(root)
         prepare_mixed(root)
+    elif case == "mixed-human":
+        prepare_mixed_human(root)
     else:
         input_case = SOURCE[case]
         prepare_transfer(root, [input_case])
@@ -93,6 +101,60 @@ def prepare(root, case):
         revision=ASR_REV,
         local_dir=root / "whisper",
         allow_patterns=["*.json", "*.txt", "model.bin"],
+    )
+
+
+def prepare_mixed_human(root):
+    """Alternate fixed windows of independently recorded human conversations."""
+    cases = SOURCE["indonesian"], SOURCE["english"]
+    prepare_transfer(root, cases)
+    corpus = {}
+    for case in cases:
+        path = root / (case + ".pcm")
+        audio = path.read_bytes()
+        stop = len(audio) * 1000 // (RATE * 2)
+        turns, source_sha = references(root, case, stop)
+        corpus[case] = audio, stop, turns, source_sha
+        path.unlink()
+
+    # The order and 20-second English windows are fixed before any inference.
+    left, right = cases
+    midpoint = corpus[left][1] // 2
+    spans = [
+        (left, 0, midpoint),
+        (right, 40000, 60000),
+        (left, midpoint, corpus[left][1]),
+        (right, 60000, 80000),
+    ]
+    pcm, labels = bytearray(), []
+    stride = RATE * 2 // 1000
+    for case, start, end in spans:
+        audio, stop, turns, _ = corpus[case]
+        if end > stop:
+            raise ValueError("Assembly window exceeds source")
+        offset = len(pcm) // stride
+        pcm.extend(audio[start * stride : end * stride])
+        for turn in turns:
+            first, last = max(start, turn.start), min(end, turn.end)
+            if first < last:
+                labels.append(
+                    [
+                        offset + first - start,
+                        offset + last - start,
+                        f"{case}:{turn.speaker}",
+                    ]
+                )
+        pcm.extend(bytes(500 * stride))
+    wav(root / "meeting.wav", pcm)
+    (root / "assembly-reference.json").write_text(
+        json.dumps(
+            {
+                "sources": {case: corpus[case][3] for case in cases},
+                "windows_ms": spans,
+                "turns": labels,
+            }
+        ),
+        encoding="utf8",
     )
 
 
@@ -194,19 +256,21 @@ def run_case(root, case, runtime, work):
         reference, reference_hash = references(
             root, SOURCE[case], duration_ms(root / "meeting.wav")
         )
-    elif case == "mixed":
-        reference = [
-            Turn(*row) for row in json.loads((root / "synthetic.json").read_text())
-        ]
-        reference_hash = hashlib.sha256(
-            (root / "synthetic.json").read_bytes()
-        ).hexdigest()
+    elif case in {"mixed", "mixed-human"}:
+        file = "synthetic.json" if case == "mixed" else "assembly-reference.json"
+        raw = (root / file).read_bytes()
+        data = json.loads(raw)
+        reference = [Turn(*row) for row in (data if case == "mixed" else data["turns"])]
+        reference_hash = hashlib.sha256(raw).hexdigest()
     else:
         reference, reference_hash = [], None
 
     client, other = TestClient(app), TestClient(app)
     authenticate(client, "owner")
     authenticate(other, "other")
+    from ctranslate2 import set_random_seed
+
+    set_random_seed(42)
     started = time.monotonic()
     path = upload(client, root, case)
     elapsed = time.monotonic() - started
@@ -244,9 +308,11 @@ def run_case(root, case, runtime, work):
             any(r["speaker"] == "Fixture voice" for r in item["segments"])
             for item in files
         )
-    if case == "mixed":
+    if case in {"mixed", "mixed-human"}:
         checks["both_languages"] = {"id", "en"} <= {r["language"] for r in rows}
-        checks["all_fixture_speakers"] = len(labels) == len({t.speaker for t in reference})
+        checks["all_fixture_speakers"] = len(labels) == len(
+            {t.speaker for t in reference}
+        )
 
     result = {
         "case": case,
@@ -271,6 +337,9 @@ def run_case(root, case, runtime, work):
             "errors": edit_distance(expected, observed),
             "reference_words": len(expected),
         }
+    if case == "mixed-human":
+        result["assembled_human_sources"] = data["sources"]
+        result["assembly_windows_ms"] = data["windows_ms"]
     with (root / "meeting.wav").open("rb") as pcm:
         result["wav_sha256"] = hashlib.file_digest(pcm, "sha256").hexdigest()
     with wave.open(str(root / "meeting.wav"), "rb") as pcm:
