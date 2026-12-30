@@ -9,6 +9,7 @@ import time
 import wave
 import xml.etree.ElementTree as ET
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -220,23 +221,39 @@ def capture_word_attribution(diarization, case):
 
 
 def app_route_results(path, pcm, case, reference, speaker_ref, models):
-    from app.services.asr import diarization
+    from app.services.asr import diarization, recovery
     from app.services.asr.engines import (
         FasterWhisperEngine,
         get_settings,
         transcribe_upload,
     )
+    from ctranslate2 import set_random_seed
 
     with wave.open(str(path), "wb") as file:
         file.setparams((1, 2, RATE, 0, "NONE", "PCM"))
         file.writeframes(pcm.tobytes())
     engine = FasterWhisperEngine()
     results = {}
-    for name, enabled in (("current", False), ("bounded_recovery", True)):
+    gaps = recovery.missing_speech_spans
+    for name, minimum_gap in (
+        ("current", None),
+        ("bounded_recovery", 1200),
+        ("short_gap_recovery", 800),
+    ):
+        set_random_seed(42)
         observations, capture = capture_word_attribution(diarization, case)
         started = time.monotonic()
         with (
-            patch.object(get_settings(), "diarization_speech_recovery", enabled),
+            patch.object(
+                get_settings(), "diarization_speech_recovery", minimum_gap is not None
+            ),
+            patch.object(
+                recovery,
+                "missing_speech_spans",
+                partial(gaps, minimum_gap_ms=minimum_gap)
+                if minimum_gap is not None
+                else gaps,
+            ),
             capture,
         ):
             rows = transcribe_upload(str(path), "en", engine, speakers=str(models))

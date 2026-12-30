@@ -45,6 +45,7 @@ jobs:
           from pathlib import Path
           from tempfile import TemporaryDirectory
           from types import SimpleNamespace
+          from app.services.asr.recovery import missing_speech_spans
           from speaker_asr_probe import missing_spans
           from speaker_word_metrics import matched_word_labels, score_words
           assert missing_spans(
@@ -52,6 +53,9 @@ jobs:
               [{"start_time": 0, "end_time": 1}],
               30000,
           ) == [(1150, 3000)]
+          short_turn = [SimpleNamespace(start=0, end=900)]
+          assert missing_speech_spans(short_turn, [], 6000) == []
+          assert missing_speech_spans(short_turn, [], 6000, minimum_gap_ms=800) == [(0, 900)]
           words = [
               {"speaker": "a", "words": "first", "start_time": 0.2, "end_time": 0.3},
               {"speaker": "b", "words": "second", "start_time": 1.6, "end_time": 1.7},

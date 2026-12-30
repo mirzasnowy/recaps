@@ -8,6 +8,7 @@ import re
 import wave
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from speaker_holdout import read_reference, read_word_reference, sha256
@@ -47,14 +48,11 @@ def audio_header(uri, stop):
         header = response.read(65536)
     with wave.open(io.BytesIO(header), "rb") as audio:
         duration = audio.getnframes() / audio.getframerate()
-        if duration < stop:
-            raise ValueError(
-                "The source audio does not cover the requested reference window"
-            )
         return {
             "source_audio_seconds": duration,
             "source_audio_sample_rate": audio.getframerate(),
             "source_audio_channels": audio.getnchannels(),
+            "source_window_available": duration >= stop,
         }
 
 
@@ -148,15 +146,29 @@ def main():
     if words.keys() != cases or segments.keys() != cases:
         raise ValueError("The pinned mirror is missing annotation files")
     args.output.mkdir(parents=True, exist_ok=True)
-    report = [
-        prepare(
-            args.output, case, words[case], segments[case], args.offset, args.duration
-        )
-        for case in sorted(cases)
-    ]
-    if args.check_audio_header:
-        for row in report:
-            row.update(audio_header(row["audio_uri"], args.offset + args.duration))
+    report = []
+    for case in sorted(cases):
+        try:
+            row = prepare(
+                args.output,
+                case,
+                words[case],
+                segments[case],
+                args.offset,
+                args.duration,
+            )
+            if args.check_audio_header:
+                row.update(audio_header(row["audio_uri"], args.offset + args.duration))
+        except (
+            URLError,
+            ValueError,
+            wave.Error,
+            EOFError,
+            TimeoutError,
+            ET.ParseError,
+        ) as error:
+            row = {"id": case, "intake_error": str(error)}
+        report.append(row)
     print(json.dumps(report, indent=2))
 
 

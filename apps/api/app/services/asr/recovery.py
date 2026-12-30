@@ -22,7 +22,11 @@ class RecoveredUtterance:
 
 
 def missing_speech_spans(
-    turns: list[Turn], recognized: list[tuple[int, int]], duration_ms: int
+    turns: list[Turn],
+    recognized: list[tuple[int, int]],
+    duration_ms: int,
+    *,
+    minimum_gap_ms: int = 1200,
 ) -> list[tuple[int, int]]:
     """Find a few long holes, with breathing room around the original words."""
     occupied = sorted((max(0, left - 150), right + 150) for left, right in recognized)
@@ -34,18 +38,18 @@ def missing_speech_spans(
                 break
             if right <= start:
                 continue
-            if left - start >= 1200:
+            if left - start >= minimum_gap_ms:
                 holes.append((start, left))
             start = max(start, right)
-        if end - start >= 1200:
+        if end - start >= minimum_gap_ms:
             holes.append((start, end))
     selected: list[tuple[int, int]] = []
     budget = min(18000, duration_ms // 3)
     for start, end in sorted(holes, key=lambda span: span[1] - span[0], reverse=True):
-        if len(selected) == 3 or budget < 1500:
+        if len(selected) == 3 or budget < min(1500, minimum_gap_ms + 400):
             break
         stop = min(end, start + 6000, start + budget - 400)
-        if stop - start < 1200:
+        if stop - start < minimum_gap_ms:
             continue
         selected.append((start, stop))
         budget -= stop - start + 400
