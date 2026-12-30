@@ -1,0 +1,80 @@
+name: DiariZen CPU comparison
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_diarizen_probe.py'
+      - '.github/workflows/speaker-diarizen-evaluation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  speaker-probe:
+    name: Compare DiariZen on six annotated Indonesian recordings
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 29
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Fetch pinned public software, model weights, and audio
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          folder="$RUNNER_TEMP/diarizen"
+          mkdir -p "$folder/code" "$folder/weights/model" "$folder/samples"
+          curl -fsSL --retry 2 --max-time 160 \
+            https://codeload.github.com/BUTSpeechFIT/DiariZen/tar.gz/844f5555b0a98acd0931511fc641a8c5b8ba92c7 \
+            | tar -xz -C "$folder/code" --strip-components=1
+          source=https://huggingface.co/BUT-FIT/diarizen-meeting-base/resolve/5703e6d927305c1d661d03d62cce32e7af777cb2
+          for file in config.toml pytorch_model.bin; do
+            curl -fsSL --retry 2 --max-time 250 -o "$folder/weights/model/$file" "$source/$file"
+          done
+          curl -fsSL --retry 2 --max-time 180 -o "$folder/weights/embedding.bin" \
+            https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM/resolve/837717ddb9ff5507820346191109dc79c958d614/pytorch_model.bin
+          maleo=https://huggingface.co/datasets/maleo-ai/maleo-short-1.5H/resolve/dba98a24af51b991a7bf703242a41ff266bd15b8
+          for case in POD_016 POD_028 POD_032 POD_036 POD_043 POD_044; do
+            curl -fsSL --retry 2 --max-time 40 -o "$folder/source.wav" "$maleo/AUDIO/$case.wav"
+            curl -fsSL --retry 2 --max-time 15 -o "$folder/samples/$case.rttm" "$maleo/RTTM_REF/$case.rttm"
+            ffmpeg -nostdin -v error -threads 1 -i "$folder/source.wav" -t 90 \
+              -ar 16000 -ac 1 -c:a pcm_s16le "$folder/samples/$case.wav"
+          done
+      - name: Build pinned CPU-only runtime without user credentials
+        run: |
+          docker build --tag "recaps-diarizen:$GITHUB_RUN_ID" -f - "$RUNNER_TEMP/diarizen/code" <<'EOF'
+          FROM python:3.10-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends \
+              ffmpeg libsndfile1 libgomp1 && rm -rf /var/lib/apt/lists/*
+          WORKDIR /diarizen
+          COPY . .
+          RUN pip install --no-cache-dir torch==2.1.1 torchaudio==2.1.1 torchvision==0.16.1 \
+              --index-url https://download.pytorch.org/whl/cpu
+          RUN pip install --no-cache-dir -c constraints.txt -r requirements.txt . ./pyannote-audio
+          EOF
+      - name: Score under 1 CPU and 2300 MiB with networking disabled
+        run: |
+          mkdir -p "$PWD/diarizen-results"
+          name="recaps-diarizen-probe-$GITHUB_RUN_ID"
+          trap 'docker inspect --format="{{.State.OOMKilled}}" "$name" || true; docker rm "$name" >/dev/null || true' EXIT
+          docker run --name "$name" --network none --read-only --tmpfs /tmp:size=64m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 100 --cap-drop ALL \
+            --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e HF_HUB_OFFLINE=1 -e PYTHONDONTWRITEBYTECODE=1 \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/diarizen/weights:/weights:ro" \
+            -v "$RUNNER_TEMP/diarizen/samples:/samples:ro" \
+            -v "$PWD/eval/asr:/probe:ro" -v "$PWD/diarizen-results:/results" \
+            "recaps-diarizen:$GITHUB_RUN_ID" python -B /probe/speaker_diarizen_probe.py \
+            /weights /samples /results/diarizen.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-diarizen-comparison
+          path: diarizen-results/diarizen.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
