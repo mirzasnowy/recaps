@@ -100,14 +100,15 @@ def sherpa_engine(directory):
 def compare(mel, step, models, samples):
     baseline = sherpa_engine(models)
     examples = []
-    for path in sorted(samples.glob("POD_*.wav")):
+    for annotation in sorted(samples.glob("POD_*.rttm")):
+        path = annotation.with_suffix(".wav")
         with wave.open(str(path), "rb") as file:
             assert file.getparams()[:3] == (1, 2, 16000)
             raw = file.readframes(file.getnframes())
         pcm = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
         stop = len(pcm) // 16
         reference = []
-        for line in path.with_suffix(".rttm").read_text(encoding="utf8").splitlines():
+        for line in annotation.read_text(encoding="utf8").splitlines():
             fields = line.split()
             if fields and fields[0] == "SPEAKER":
                 start, duration = map(float, fields[3:5])
