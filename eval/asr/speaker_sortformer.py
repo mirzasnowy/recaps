@@ -39,14 +39,17 @@ def prepare_development_samples(samples):
                         )
 
 
-def prepare_annotated_indonesian(samples):
+def prepare_annotated_indonesian(samples, validation=False):
     from speaker_bench import download, read_audio
     from speaker_maleo import SOURCE, development_cases
 
     samples.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="sortformer-maleo-") as tmp:
         root = Path(tmp)
-        for name, _ in development_cases(root, 28):
+        selected = development_cases(root, 45 if validation else 28)
+        if validation:
+            selected = selected[28:]
+        for name, _ in selected:
             audio = download(root, f"{name}.wav", f"{SOURCE}/AUDIO/{name}.wav")
             reference = download(root, f"{name}.rttm", f"{SOURCE}/RTTM_REF/{name}.rttm")
             pcm = read_audio(audio, 90)[:, 0]
@@ -347,6 +350,11 @@ def compare(mel, step, models, samples):
         before = time.monotonic()
         global_links = link_recording(voices)
         global_time = linked_time + time.monotonic() - before
+        linked_count = len({t.speaker for t in global_links})
+        baseline_count = len({t.speaker for t in standard})
+        sortformer_count = len({t.speaker for t in candidate})
+        use_linked = linked_count >= 5 and baseline_count >= sortformer_count
+        selected_turns = global_links if use_linked else candidate
         examples.append(
             {
                 "id": path.stem,
@@ -378,6 +386,11 @@ def compare(mel, step, models, samples):
                     **score(reference, global_links, stop),
                     "time_s": global_time,
                 },
+                "linked_supported_by_baseline": {
+                    **score(reference, selected_turns, stop),
+                    "selected_linked": use_linked,
+                    "time_s": baseline_time + candidate_time + global_time,
+                },
                 "thresholds": {
                     f"{onset:.2f}/{frames}": score(
                         reference, sortformer_turns(probabilities, onset, frames), stop
@@ -407,12 +420,16 @@ def main():
     parser.add_argument("--samples", type=Path)
     parser.add_argument("--prepare", type=Path)
     parser.add_argument(
-        "--cohort", choices=("multilingual", "maleo"), default="multilingual"
+        "--cohort",
+        choices=("multilingual", "maleo", "maleo-validation"),
+        default="multilingual",
     )
     args = parser.parse_args()
     if args.prepare:
-        if args.cohort == "maleo":
-            prepare_annotated_indonesian(args.prepare)
+        if args.cohort.startswith("maleo"):
+            prepare_annotated_indonesian(
+                args.prepare, validation=args.cohort == "maleo-validation"
+            )
         else:
             prepare_development_samples(args.prepare)
         return

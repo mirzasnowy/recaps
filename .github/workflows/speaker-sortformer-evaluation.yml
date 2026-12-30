@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   probe:
-    name: Sortformer on 28 Indonesian recordings under a 2300 MiB cap
+    name: Test the frozen Sortformer rule on 17 unused Indonesian recordings
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 24
@@ -53,7 +53,7 @@ jobs:
             && rm -rf /var/lib/apt/lists/*
           RUN pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3 onnxruntime==1.31.1 sherpa-onnx==2.0.4
           EOF
-      - name: Prepare 28 fixed Indonesian recordings with human references
+      - name: Prepare the 17 recordings outside the development subset
         run: |
           mkdir -p "$RUNNER_TEMP/sortformer-samples"
           docker run --rm --read-only --tmpfs /tmp:size=800m \
@@ -64,7 +64,7 @@ jobs:
             -v "$RUNNER_TEMP/sortformer-samples:/samples" \
             -v "$PWD/eval/asr:/probe:ro" \
             "recaps-sortformer:$GITHUB_RUN_ID" \
-            python -B /probe/speaker_sortformer.py --prepare /samples --cohort maleo
+            python -B /probe/speaker_sortformer.py --prepare /samples --cohort maleo-validation
       - name: Score both models against human speaker timelines without network access
         run: |
           set -o pipefail

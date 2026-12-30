@@ -97,6 +97,11 @@ def transcribe_in_windows(path, engine, models, window_seconds, carry_context=Fa
         for start, end in quiet_windows(audio, seconds):
             windows.append((start // 16, end // 16))
             yield start, end
+            print(
+                f"Decoded {end / 16000:.1f}s of {len(audio) / 16000:.1f}s "
+                f"(peak bytes {cgroup('memory.peak')})",
+                flush=True,
+            )
 
     def decode(model, audio, seconds, **options):
         nonlocal wrapped
@@ -150,6 +155,7 @@ def main():
     parser.add_argument("--gold", type=Path)
     parser.add_argument("--meeting", default="EN2002c")
     parser.add_argument("--offset", type=int, default=180)
+    parser.add_argument("--seed", type=int)
     parser.add_argument(
         "--window-seconds", type=int, choices=(180, 240, 300), default=240
     )
@@ -159,6 +165,10 @@ def main():
     engine = FasterWhisperEngine()
     with args.results.open("w", encoding="utf8") as output:
         for name, expected_s in (("silence", 2), ("meeting", 1800)):
+            if args.seed is not None:
+                from ctranslate2 import set_random_seed
+
+                set_random_seed(args.seed)
             path = args.fixtures / (name + ".wav")
             seconds = wav_duration_sec(str(path))
             if seconds != expected_s:
@@ -248,6 +258,7 @@ def main():
                 "handoffs": handoffs,
                 "asr_window_count": len(windows),
                 "prompted_windows": prompted_windows,
+                "seed": args.seed,
             }
             if args.gold and name == "meeting":
                 from speaker_long_quality import (

@@ -119,6 +119,8 @@ def paired_results(before, after):
     ):
         if before[key] != after[key]:
             raise ValueError(f"Baseline and windowed runs differ in {key}")
+    if before.get("seed") != after.get("seed"):
+        raise ValueError("Baseline and windowed runs have different decoder seeds")
     if before["stage"] != "upload" or after["stage"] not in (
         "windows",
         "windows-context",
@@ -167,6 +169,7 @@ def paired_results(before, after):
     return {
         "recording": before["recording"],
         "wav_sha256": before["wav_sha256"],
+        "seed": before.get("seed"),
         "reference_words": ref_words,
         "baseline": metrics(before),
         "windowed": metrics(after),
