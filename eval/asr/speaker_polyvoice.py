@@ -8,12 +8,11 @@ import wave
 from pathlib import Path
 
 import numpy as np
-from polyvoice import Pipeline
 from speaker_bench import RATE, read_rttm
 from speaker_scores import Turn, check_scorer, score
 
 
-def evaluate(pipeline, samples):
+def evaluate(pipeline, samples, model_name="polyvoice"):
     rows = []
     for annotation in sorted(samples.glob("*.rttm")):
         with wave.open(str(annotation.with_suffix(".wav")), "rb") as audio:
@@ -38,7 +37,7 @@ def evaluate(pipeline, samples):
                 "signal_sha256": hashlib.sha256(raw).hexdigest(),
                 "reference_sha256": hashlib.sha256(annotation.read_bytes()).hexdigest(),
                 "duration_ms": stop,
-                "polyvoice": {
+                model_name: {
                     **score(reference, turns, stop, speaker_details=True),
                     "time_s": elapsed,
                 },
@@ -48,6 +47,8 @@ def evaluate(pipeline, samples):
 
 
 def main():
+    from polyvoice import Pipeline
+
     parser = argparse.ArgumentParser()
     parser.add_argument("models", type=Path)
     parser.add_argument("samples", type=Path)
@@ -55,7 +56,9 @@ def main():
     parser.add_argument("--clusterer", choices=("vbx", "ahc"), required=True)
     args = parser.parse_args()
     check_scorer()
-    pipeline = Pipeline.balanced(models_cache=str(args.models), clusterer=args.clusterer)
+    pipeline = Pipeline.balanced(
+        models_cache=str(args.models), clusterer=args.clusterer
+    )
     rows = evaluate(pipeline, args.samples)
     if (
         len(rows) != args.expected

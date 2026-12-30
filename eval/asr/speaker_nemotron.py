@@ -1,0 +1,114 @@
+"""CPU feasibility probe of the official eight-speaker checkpoint on public Maleo."""
+
+import argparse
+import hashlib
+import json
+import wave
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+from speaker_bench import download, read_audio
+from speaker_maleo import SOURCE
+from speaker_polyvoice import evaluate
+from speaker_scores import check_scorer
+
+MODEL = "nvidia/Nemotron-3-Diarization"
+REVISION = "52a432672732425e4c19765b9fec9b5810e6f4ba"
+WEIGHT_SHA = "c074d86335b3b794f8fa5edc25594558f128bdb3914d27806a3a5a2e44963cb6"
+CASES = ("POD_001", "POD_003", "POD_007", "POD_004", "POD_030", "TSH_006")
+
+
+def prepare(root):
+    from huggingface_hub import snapshot_download
+
+    snapshot_download(
+        MODEL,
+        revision=REVISION,
+        local_dir=root / "model",
+        allow_patterns=["config.json", "processor_config.json", "model.safetensors"],
+    )
+    samples = root / "samples"
+    samples.mkdir(exist_ok=True)
+    with TemporaryDirectory() as tmp:
+        for case in CASES:
+            original = download(Path(tmp), case + ".wav", f"{SOURCE}/AUDIO/{case}.wav")
+            reference = download(
+                samples, case + ".rttm", f"{SOURCE}/RTTM_REF/{case}.rttm"
+            )
+            assert reference.is_file()
+            with wave.open(str(samples / (case + ".wav")), "wb") as audio:
+                audio.setparams((1, 2, 16000, 0, "NONE", "PCM"))
+                audio.writeframes(read_audio(original, 90)[:, 0].tobytes())
+
+
+class Nemotron:
+    def __init__(self, directory):
+        import torch
+        from transformers import AutoModelForAudioFrameClassification, AutoProcessor
+
+        torch.set_num_threads(1)
+        torch.set_num_interop_threads(1)
+        with (directory / "model.safetensors").open("rb") as weights:
+            assert hashlib.file_digest(weights, "sha256").hexdigest() == WEIGHT_SHA
+        self.processor = AutoProcessor.from_pretrained(directory, local_files_only=True)
+        self.model = AutoModelForAudioFrameClassification.from_pretrained(
+            directory,
+            local_files_only=True,
+            dtype=torch.float32,
+            attn_implementation="eager",
+        ).eval()
+
+    def run(self, samples, sample_rate):
+        import torch
+
+        inputs = self.processor(samples, sampling_rate=sample_rate, return_tensors="pt")
+        with torch.inference_mode():
+            scores = self.model(**inputs).logits.sigmoid()[0].cpu().numpy()
+        assert scores.ndim == 2 and scores.shape[1] == 8 and np.isfinite(scores).all()
+        assert abs(scores.shape[0] * 160 - len(samples)) <= 1600
+        turns = []
+        for speaker, active in enumerate((scores >= 0.5).T):
+            edges = np.flatnonzero(np.diff(np.r_[False, active, False]))
+            turns.extend(
+                {"start": a / 100, "end": b / 100, "speaker": str(speaker)}
+                for a, b in zip(edges[::2], edges[1::2], strict=True)
+            )
+        return {"turns": turns}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--prepare", action="store_true")
+    args = parser.parse_args()
+    if args.prepare:
+        prepare(args.root)
+        return
+    check_scorer()
+    rows = evaluate(Nemotron(args.root / "model"), args.root / "samples", "nemotron")
+    assert {r["id"] for r in rows} == set(CASES)
+    cgroup = Path("/sys/fs/cgroup")
+    events = dict(
+        line.split() for line in (cgroup / "memory.events").read_text().splitlines()
+    )
+    print(
+        json.dumps(
+            {
+                "model": MODEL,
+                "revision": REVISION,
+                "weight_sha256": WEIGHT_SHA,
+                "peak_bytes": int((cgroup / "memory.peak").read_text()),
+                "memory_limit_bytes": int((cgroup / "memory.max").read_text()),
+                "cpu_max": (cgroup / "cpu.max").read_text().split(),
+                "memory_events": events,
+                "examples": rows,
+            },
+            indent=2,
+        )
+    )
+    assert not int(events["oom"]) and not int(events["oom_kill"])
+
+
+if __name__ == "__main__":
+    main()
