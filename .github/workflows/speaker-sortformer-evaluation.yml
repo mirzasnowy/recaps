@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'eval/asr/speaker_sortformer.py'
+      - 'eval/asr/speaker_chunk_link.py'
       - '.github/workflows/speaker-sortformer-evaluation.yml'
 
 permissions:
@@ -44,7 +45,7 @@ jobs:
             '220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079  segmentation.onnx' \
             '6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8  embedding.onnx' \
             | sha256sum -c -
-      - name: Prepare full recordings from the two-to-four-speaker development set
+      - name: Prepare full recordings from the two-to-five-speaker development set
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get update
@@ -53,7 +54,7 @@ jobs:
           folder="$RUNNER_TEMP/sortformer-samples"
           mkdir -p "$folder"
           base=https://huggingface.co/datasets/maleo-ai/maleo-short-1.5H/resolve/dba98a24af51b991a7bf703242a41ff266bd15b8
-          for case in POD_001 POD_002 POD_003 POD_006 POD_007 POD_009 POD_010 POD_011 POD_020; do
+          for case in POD_001 POD_002 POD_003 POD_004 POD_005 POD_006 POD_007 POD_008 POD_009 POD_010 POD_011 POD_020; do
             curl -fsSL --retry 2 --max-time 45 -o "$folder/$case-source.wav" "$base/AUDIO/$case.wav"
             curl -fsSL --retry 2 --max-time 15 -o "$folder/$case.rttm" "$base/RTTM_REF/$case.rttm"
             ffmpeg -nostdin -v error -threads 1 -i "$folder/$case-source.wav" \

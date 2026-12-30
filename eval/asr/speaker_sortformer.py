@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import onnxruntime as ort
 from scipy.optimize import linear_sum_assignment
+from speaker_chunk_link import chunk_linked_diarization
 from speaker_scores import Turn, score
 
 
@@ -260,7 +261,15 @@ def acoustic_hybrid(standard, probabilities, *, correct_single_speaker=False):
 
 
 def compare(mel, step, models, samples):
+    import sherpa_onnx as so
+
     baseline = sherpa_engine(models)
+    extractor = so.SpeakerEmbeddingExtractor(
+        so.SpeakerEmbeddingExtractorConfig(
+            model=str(models / "embedding.onnx"),
+            num_threads=1,
+        )
+    )
     examples = []
     for annotation in sorted(samples.glob("*.rttm")):
         path = annotation.with_suffix(".wav")
@@ -293,6 +302,14 @@ def compare(mel, step, models, samples):
         probabilities, chunk_count = streaming_predictions(mel, step, pcm)
         candidate = sortformer_turns(probabilities)
         candidate_time = time.monotonic() - before
+        before = time.monotonic()
+        linked, linked_windows = chunk_linked_diarization(
+            pcm,
+            extractor,
+            lambda clip: streaming_predictions(mel, step, clip),
+            sortformer_turns,
+        )
+        linked_time = time.monotonic() - before
         examples.append(
             {
                 "id": path.stem,
@@ -301,6 +318,7 @@ def compare(mel, step, models, samples):
                 "signal_sha256": hashlib.sha256(raw).hexdigest(),
                 "duration_ms": stop,
                 "sortformer_chunks": chunk_count,
+                "linked_windows": linked_windows,
                 "baseline": {
                     **score(reference, standard, stop),
                     "time_s": baseline_time,
@@ -309,6 +327,7 @@ def compare(mel, step, models, samples):
                     **score(reference, candidate, stop),
                     "time_s": candidate_time,
                 },
+                "linked": {**score(reference, linked, stop), "time_s": linked_time},
                 "thresholds": {
                     f"{onset:.2f}/{frames}": score(
                         reference, sortformer_turns(probabilities, onset, frames), stop
