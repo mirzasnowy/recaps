@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [asr, diarization]
+        stage: [upload, handoff]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,7 +45,7 @@ jobs:
             -c:a pcm_s16le -ar 16000 -ac 1 "$fixtures/meeting.wav"
           ffmpeg -nostdin -v error -threads 1 -f lavfi -i anullsrc=r=16000:cl=mono \
             -t 2 -c:a pcm_s16le "$fixtures/silence.wav"
-          if [ "${{ matrix.stage }}" = asr ]; then
+          if [ "${{ matrix.stage }}" != diarization ]; then
             fw=https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120
             for file in config.json model.bin tokenizer.json vocabulary.txt; do
               curl -fsSL --retry 2 --max-time 240 -o "$models/whisper/$file" "$fw/$file"
