@@ -19,6 +19,8 @@ def transcribe_upload(path: str, language: str | None, engine: AsrEngine, *,
     if language == "mixed" and isinstance(engine, FasterWhisperEngine):
         return engine.transcribe_mixed_upload(path, speakers)
     if speakers and isinstance(engine, FasterWhisperEngine):
+        if get_settings().diarization_speech_recovery:
+            return engine.transcribe(path, language, speakers=speakers, recover_speech=True)
         return engine.transcribe(path, language, speakers=speakers)
     return engine.transcribe(path, language)
 
@@ -156,11 +158,12 @@ class FasterWhisperEngine:
             raise AsrError(str(exc)) from exc
 
     def transcribe(self, wav_path: str, language: str | None, *,
-                   speakers: str = "") -> list[AsrSegment]:
+                   speakers: str = "", recover_speech: bool = False) -> list[AsrSegment]:
         try:
             mixed = language == "mixed"
             audio = _read_samples(wav_path)
-            segs, _info = _get_fw_model().transcribe(
+            model = _get_fw_model()
+            segs, _info = model.transcribe(
                 audio,
                 word_timestamps=bool(speakers),
                 language=None if mixed else language,
@@ -179,11 +182,35 @@ class FasterWhisperEngine:
                 for s in rows
                 if s.text.strip()
             ]
-            if speakers and segments:
-                from app.services.asr.diarization import label_upload
+            if speakers and (segments or recover_speech):
+                from app.services.asr.diarization import detect, label_upload
 
-                aligned = [(row, 0) for row in rows if row.text.strip()]
-                return label_upload(audio, segments, aligned, speakers)
+                text_rows = [row for row in rows if row.text.strip()]
+                aligned = [(row, 0) for row in text_rows]
+                turns = None
+                if recover_speech and detected in {"id", "en"} and not mixed:
+                    from app.services.asr.recovery import recover_missed_speech
+
+                    turns = []
+                    try:
+                        turns = detect(audio, Path(speakers))
+                        additions = recover_missed_speech(
+                            audio, model, detected, segments, text_rows, turns
+                        )
+                        if additions:
+                            ordered = sorted(
+                                list(zip(segments, aligned, strict=True))
+                                + [(r.segment, (r, r.offset_ms)) for r in additions],
+                                key=lambda pair: pair[0].start_ms,
+                            )
+                            segments = [segment for segment, _ in ordered]
+                            aligned = [timing for _, timing in ordered]
+                            log.info("speech_recovery_finished", segments=len(additions))
+                    except Exception:
+                        log.warning("speech_recovery_unavailable")
+                if turns is None:
+                    return label_upload(audio, segments, aligned, speakers)
+                return label_upload(audio, segments, aligned, speakers, turns=turns)
             return segments
         except Exception as exc:
             raise AsrError(str(exc)) from exc

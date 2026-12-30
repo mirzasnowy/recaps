@@ -218,3 +218,46 @@ def test_exclusive_intervals_exclude_simultaneous_speakers():
         2: [Turn(1100, 1700, 2), Turn(2000, 2600, 2)],
         3: [Turn(3200, 3800, 3)],
     }
+
+
+def test_upload_recovers_only_words_inside_the_gap_and_preserves_original_on_error(monkeypatch):
+    settings = SimpleNamespace(diarization_speech_recovery=True)
+    monkeypatch.setattr(engines, "get_settings", lambda: settings)
+    monkeypatch.setattr(engines, "_read_samples", lambda _: [0.0] * 128000)
+    turns = []
+
+    def detect(*_):
+        turns.append(True)
+        return [Turn(0, 5000, 0)]
+
+    monkeypatch.setattr(diarization, "detect", detect)
+
+    class Decoder:
+        fails = False
+
+        def transcribe(self, _, **opts):
+            if opts["vad_filter"]:
+                return [SimpleNamespace(start=0, end=1, text="Begin.", words=[
+                    SimpleNamespace(start=0, end=1, word="Begin.")
+                ])], SimpleNamespace(language="en")
+            if self.fails:
+                raise RuntimeError("retry unavailable")
+            return [SimpleNamespace(avg_logprob=-0.3, no_speech_prob=0.1, words=[
+                SimpleNamespace(start=0.06, end=0.12, word="Begin."),
+                SimpleNamespace(start=0.4, end=0.7, word=" detail."),
+            ])], None
+
+    decoder = Decoder()
+    monkeypatch.setattr(engines, "_get_fw_model", lambda: decoder)
+    engine = engines.FasterWhisperEngine()
+    rows = engines.transcribe_upload("meeting.wav", "en", engine, speakers="model")
+    assert [(r.start_ms, r.end_ms, r.text, r.speaker) for r in rows] == [
+        (0, 1000, "Begin.", "Speaker 1"),
+        (1350, 1650, "detail.", "Speaker 1"),
+    ]
+    assert len(turns) == 1
+
+    decoder.fails = True
+    rows = engines.transcribe_upload("meeting.wav", "en", engine, speakers="model")
+    assert [r.text for r in rows] == ["Begin."]
+    assert len(turns) == 2

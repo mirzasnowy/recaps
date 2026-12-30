@@ -6,15 +6,25 @@ import json
 import os
 import re
 import time
+import wave
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from meeteval.io import SegLST
 from meeteval.wer import tcorcwer
-from speaker_bench import AMI_MIRROR, RATE, download, excerpt, model_directory, read_ami
+from speaker_bench import (
+    AMI_MIRROR,
+    RATE,
+    download,
+    excerpt,
+    model_directory,
+    read_ami,
+    score_asr,
+)
 
 ARCHIVE = f"{AMI_MIRROR}/annotations/ami_public_manual_1.6.2.zip"
 # Separate meetings in the development set. The release holdout is disjoint.
@@ -113,35 +123,12 @@ def recognize(audio, model, name, config, *, retry_offset_ms=None):
 
 
 def missing_spans(turns, observed, duration_ms):
-    occupied = sorted(
-        (max(0, int(w["start_time"] * 1000) - 150), int(w["end_time"] * 1000) + 150)
-        for w in observed
-    )
-    missing = []
-    for turn in turns:
-        start, end = max(turn.start, 0), min(turn.end, duration_ms)
-        for left, right in occupied:
-            if left >= end:
-                break
-            if right <= start:
-                continue
-            if left - start >= 1200:
-                missing.append((start, left))
-            start = max(start, right)
-        if end - start >= 1200:
-            missing.append((start, end))
-    # Prefer well-supported holes and bound retry work regardless of file length.
-    selected = []
-    budget = min(18000, duration_ms // 3)
-    for start, end in sorted(missing, key=lambda gap: gap[1] - gap[0], reverse=True):
-        if len(selected) == 3 or budget < 1500:
-            break
-        stop = min(end, start + 6000, start + budget - 400)
-        if stop - start < 1200:
-            continue
-        selected.append((start, stop))
-        budget -= stop - start + 400
-    return sorted(selected)
+    from app.services.asr.recovery import missing_speech_spans
+
+    recognized = [
+        (int(w["start_time"] * 1000), int(w["end_time"] * 1000)) for w in observed
+    ]
+    return missing_speech_spans(turns, recognized, duration_ms)
 
 
 def recover(audio, model, name, observed, models):
@@ -196,9 +183,45 @@ def evaluate(hypothesis, name, reference, elapsed):
     }
 
 
+def app_route_results(path, pcm, case, reference, speaker_ref, models):
+    from app.services.asr.engines import (
+        FasterWhisperEngine,
+        get_settings,
+        transcribe_upload,
+    )
+
+    with wave.open(str(path), "wb") as file:
+        file.setparams((1, 2, RATE, 0, "NONE", "PCM"))
+        file.writeframes(pcm.tobytes())
+    engine = FasterWhisperEngine()
+    results = {}
+    for name, enabled in (("current", False), ("bounded_recovery", True)):
+        started = time.monotonic()
+        with patch.object(get_settings(), "diarization_speech_recovery", enabled):
+            rows = transcribe_upload(str(path), "en", engine, speakers=str(models))
+        elapsed = time.monotonic() - started
+        hypothesis = [
+            {
+                "session_id": case,
+                "speaker": "stream",
+                "words": normalized,
+                "start_time": Decimal(row.start_ms) / 1000,
+                "end_time": Decimal(row.end_ms) / 1000,
+            }
+            for row in rows
+            if row.end_ms > row.start_ms and (normalized := normalize(row.text))
+        ]
+        results[name] = {
+            **evaluate(hypothesis, case, reference, elapsed),
+            "speaker_intervals": score_asr(speaker_ref, rows, len(pcm) // 16, elapsed),
+        }
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("results", type=Path)
+    parser.add_argument("--app-route", action="store_true")
     args = parser.parse_args()
     if os.environ.get("OMP_NUM_THREADS") != "1":
         raise SystemExit("Use one inference thread")
@@ -219,28 +242,34 @@ def main():
                     break
             else:
                 raise ValueError(f"{case}: manual word coverage too small")
-            pcm, _ = excerpt(read_ami(root, case), offset, DURATION)
+            pcm, speaker_ref = excerpt(read_ami(root, case), offset, DURATION)
             audio = pcm.astype("float32") / 32768
             assert len(audio) == DURATION * RATE
-            started = time.monotonic()
-            current_words = recognize(audio, model, case, {"vad_filter": True})
-            results = {
-                "current": evaluate(
-                    current_words, case, reference, time.monotonic() - started
+            if args.app_route:
+                results = app_route_results(
+                    root / "probe.wav", pcm, case, reference, speaker_ref, models
                 )
-            }
-            started = time.monotonic()
-            recovered = recover(audio, model, case, current_words, models)
-            results["bounded_recovery"] = evaluate(
-                recovered,
-                case,
-                reference,
-                results["current"]["time_s"] + time.monotonic() - started,
-            )
+            else:
+                started = time.monotonic()
+                current_words = recognize(audio, model, case, {"vad_filter": True})
+                results = {
+                    "current": evaluate(
+                        current_words, case, reference, time.monotonic() - started
+                    )
+                }
+                started = time.monotonic()
+                recovered = recover(audio, model, case, current_words, models)
+                results["bounded_recovery"] = evaluate(
+                    recovered,
+                    case,
+                    reference,
+                    results["current"]["time_s"] + time.monotonic() - started,
+                )
             output.write(
                 json.dumps(
                     {
                         "case": case,
+                        "app_route": args.app_route,
                         "offset_s": offset,
                         "duration": DURATION,
                         "signal_sha256": hashlib.sha256(pcm.tobytes()).hexdigest(),

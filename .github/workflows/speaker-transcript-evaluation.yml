@@ -63,7 +63,7 @@ jobs:
         run: |
           ASR_MODEL="$(apps/api/.venv/bin/python -c 'from huggingface_hub import snapshot_download; print(snapshot_download("Systran/faster-whisper-small", revision="536b0662742c02347bc0e980a01041f333bce120", allow_patterns=["*.json","*.txt","model.bin"]))')"
           export ASR_MODEL
-          apps/api/.venv/bin/python -B eval/asr/speaker_asr_probe.py word-coverage.jsonl
+          apps/api/.venv/bin/python -B eval/asr/speaker_asr_probe.py word-coverage.jsonl --app-route
       - uses: actions/upload-artifact@v4
         if: always()
         with:
