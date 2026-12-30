@@ -57,6 +57,17 @@ def prepare(root, cohort):
                 audio.writeframes(read_audio(original, 90)[:, 0].tobytes())
 
 
+def decode(scores, threshold):
+    turns = []
+    for speaker, active in enumerate((scores >= threshold).T):
+        edges = np.flatnonzero(np.diff(np.r_[False, active, False]))
+        turns.extend(
+            {"start": a / 100, "end": b / 100, "speaker": str(speaker)}
+            for a, b in zip(edges[::2], edges[1::2], strict=True)
+        )
+    return turns
+
+
 class Nemotron:
     def __init__(self, directory):
         import torch
@@ -82,14 +93,10 @@ class Nemotron:
             scores = self.model(**inputs).logits.sigmoid()[0].cpu().numpy()
         assert scores.ndim == 2 and scores.shape[1] == 8 and np.isfinite(scores).all()
         assert abs(scores.shape[0] * 160 - len(samples)) <= 1600
-        turns = []
-        for speaker, active in enumerate((scores >= 0.5).T):
-            edges = np.flatnonzero(np.diff(np.r_[False, active, False]))
-            turns.extend(
-                {"start": a / 100, "end": b / 100, "speaker": str(speaker)}
-                for a, b in zip(edges[::2], edges[1::2], strict=True)
-            )
-        return {"turns": turns}
+        return {
+            "turns": decode(scores, 0.5),
+            "alternatives": {str(t): decode(scores, t) for t in (0.40, 0.45)},
+        }
 
 
 def main():
@@ -106,6 +113,9 @@ def main():
         prepare(args.root, args.cohort)
         return
     check_scorer()
+    fixture = np.array([[0.6, 0.41], [0.6, 0.2]])
+    assert len(decode(fixture, 0.5)) == 1
+    assert decode(fixture, 0.4)[1] == {"start": 0.0, "end": 0.01, "speaker": "1"}
     rows = evaluate(Nemotron(args.root / "model"), args.root / "samples", "nemotron")
     expected = {"six": 6, "maleo": 28, "maleo-validation": 17, "maleo-talkshow": 20}[
         args.cohort

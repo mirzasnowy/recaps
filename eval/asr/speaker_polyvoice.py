@@ -43,6 +43,26 @@ def evaluate(pipeline, samples, model_name="polyvoice"):
                 },
             }
         )
+        if result.get("alternatives"):
+            rows[-1][f"{model_name}_alternatives"] = {
+                name: {
+                    **score(
+                        reference,
+                        [
+                            Turn(
+                                round(t["start"] * 1000),
+                                round(t["end"] * 1000),
+                                str(t["speaker"]),
+                            )
+                            for t in alternative
+                        ],
+                        stop,
+                        speaker_details=True,
+                    ),
+                    "time_s": elapsed,
+                }
+                for name, alternative in result["alternatives"].items()
+            }
     return rows
 
 
