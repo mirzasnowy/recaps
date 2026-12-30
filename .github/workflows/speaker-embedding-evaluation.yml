@@ -17,10 +17,10 @@ concurrency:
 
 jobs:
   embeddings:
-    name: Speaker segmentation checks (Indonesian with human RTTM)
+    name: Compare embeddings on 28 Indonesian recordings with human RTTM
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 28
     env:
       APP_ENV: test
       OMP_NUM_THREADS: '1'
@@ -38,9 +38,9 @@ jobs:
           fi
           uv sync --directory apps/api --python 3.12 --frozen --extra ml
           uv pip install --python apps/api/.venv/bin/python scipy==1.15.3
-      - name: Compare voice reassignment on the same source PCM
+      - name: Compare WeSpeaker, CAM++ and ERes2Net on the same source PCM
         run: |
-          apps/api/.venv/bin/python -B eval/asr/speaker_maleo.py maleo-development.jsonl --study reassignment
+          apps/api/.venv/bin/python -B eval/asr/speaker_maleo.py maleo-development.jsonl --study embeddings-expanded
       - uses: actions/upload-artifact@v4
         if: always()
         with:

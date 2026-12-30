@@ -19,6 +19,8 @@ REVISION = "dba98a24af51b991a7bf703242a41ff266bd15b8"
 SOURCE = f"https://huggingface.co/datasets/maleo-ai/maleo-short-1.5H/resolve/{REVISION}"
 CAMP_MODEL = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 CAMP_SHA = "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
+ERES_MODEL = "3dspeaker_speech_eres2net_base_200k_sv_zh-cn_16k-common.onnx"
+ERES_SHA = "78d4730ad5a6dc1ed86914e2d76c796c6bfc6852f558dd1cbb9b16abd3c3f672"
 RELEASE = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models"
 )
@@ -50,15 +52,22 @@ def development_cases(directory, size=12):
     return selected
 
 
-def control_models(root):
+def control_models(root, expanded=False):
     models = model_directory(root)
-    candidate = root / "camp"
-    candidate.mkdir()
-    shutil.copyfile(models / "segmentation.onnx", candidate / "segmentation.onnx")
-    embedding = download(candidate, "embedding.onnx", f"{RELEASE}/{CAMP_MODEL}")
-    if hashlib.sha256(embedding.read_bytes()).hexdigest() != CAMP_SHA:
-        raise ValueError("Unexpected CAM++ model")
-    return {"wespeaker": models, "campp": candidate}
+    alternatives = [("campp", CAMP_MODEL, CAMP_SHA)]
+    if expanded:
+        alternatives.append(("eres2net", ERES_MODEL, ERES_SHA))
+    paths = {"wespeaker": models}
+    for name, filename, digest in alternatives:
+        candidate = root / name
+        candidate.mkdir()
+        shutil.copyfile(models / "segmentation.onnx", candidate / "segmentation.onnx")
+        embedding = download(candidate, "embedding.onnx", f"{RELEASE}/{filename}")
+        with embedding.open("rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != digest:
+                raise ValueError(f"Unexpected {name} model")
+        paths[name] = candidate
+    return paths
 
 
 def even_levels(samples):
@@ -78,11 +87,14 @@ def even_levels(samples):
 
 
 def configurations(models, study, expected):
-    if study == "embeddings":
+    if study in ("embeddings", "embeddings-expanded"):
+        thresholds = (
+            (0.66, 0.76) if study == "embeddings-expanded" else (0.56, 0.66, 0.76, 0.86)
+        )
         return [
             (f"{variant}/{threshold:.2f}", path, threshold, {}, False)
             for variant, path in models.items()
-            for threshold in (0.56, 0.66, 0.76, 0.86)
+            for threshold in thresholds
         ]
     current = models["wespeaker"]
     return [
@@ -110,7 +122,7 @@ def main():
     parser.add_argument("results", type=Path)
     parser.add_argument(
         "--study",
-        choices=("embeddings", "segmentation", "reassignment"),
+        choices=("embeddings", "embeddings-expanded", "segmentation", "reassignment"),
         default="embeddings",
     )
     args = parser.parse_args()
@@ -121,10 +133,11 @@ def main():
         args.results.open("w", encoding="utf8") as output,
     ):
         root = Path(tmp)
-        selected = development_cases(root, 28 if args.study == "reassignment" else 12)
+        expanded = args.study in ("reassignment", "embeddings-expanded")
+        selected = development_cases(root, 28 if expanded else 12)
         models = (
-            control_models(root)
-            if args.study == "embeddings"
+            control_models(root, expanded)
+            if args.study in ("embeddings", "embeddings-expanded")
             else {"wespeaker": model_directory(root)}
         )
         print("Development cases:", ", ".join(name for name, _ in selected), flush=True)
