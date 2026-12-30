@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [upload, windows]
+        stage: [upload, windows, windows-context]
         meeting: [EN2002c, TS3003c]
     steps:
       - uses: actions/checkout@v4

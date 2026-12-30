@@ -5,6 +5,7 @@ import hashlib
 import json
 import resource
 import time
+from collections import deque
 from contextlib import nullcontext
 from itertools import pairwise
 from pathlib import Path
@@ -55,25 +56,62 @@ def transcribe_with_model_handoff(path, engine, models):
     return rows, activity
 
 
-def transcribe_in_windows(path, engine, models, window_seconds):
+class WhisperWithRecentContext:
+    """Carry reliable trailing words between decoding windows in one recording."""
+
+    def __init__(self, model):
+        self.model = model
+        self.prompt = ""
+        self.prompted = 0
+
+    def transcribe(self, audio, **options):
+        if self.prompt:
+            options["initial_prompt"] = self.prompt
+            self.prompted += 1
+        self.prompt = ""
+        rows, info = self.model.transcribe(audio, **options)
+
+        def remember():
+            tail = deque(maxlen=40)
+            last_end = 0
+            for row in rows:
+                if row.avg_logprob >= -0.8 and row.no_speech_prob < 0.5:
+                    tail.extend(row.text.split())
+                    last_end = row.end
+                yield row
+            if len(audio) / 16000 - last_end <= 4 and tail:
+                self.prompt = " ".join(tail)[-480:]
+
+        return remember(), info
+
+
+def transcribe_in_windows(path, engine, models, window_seconds, carry_context=False):
     from app.services.asr import long_upload
 
     quiet_windows = long_upload.quiet_windows
+    decode_windows = long_upload.transcribe_in_windows
     windows = []
+    wrapped = None
 
     def capture(audio, seconds):
         for start, end in quiet_windows(audio, seconds):
             windows.append((start // 16, end // 16))
             yield start, end
 
+    def decode(model, audio, seconds, **options):
+        nonlocal wrapped
+        wrapped = WhisperWithRecentContext(model) if carry_context else None
+        return decode_windows(wrapped or model, audio, seconds, **options)
+
     with (
         patch.object(get_settings(), "diarization_asr_window_seconds", window_seconds),
         patch.object(long_upload, "quiet_windows", capture),
+        patch.object(long_upload, "transcribe_in_windows", decode),
     ):
         rows = transcribe_upload(str(path), "en", engine, speakers=models)
     if not windows:
         windows = [(0, round(wav_duration_sec(str(path)) * 1000))]
-    return rows, windows
+    return rows, windows, wrapped.prompted if wrapped else 0
 
 
 def capture_word_times():
@@ -99,7 +137,14 @@ def main():
     parser.add_argument("results", type=Path)
     parser.add_argument(
         "--stage",
-        choices=("upload", "asr", "diarization", "handoff", "windows"),
+        choices=(
+            "upload",
+            "asr",
+            "diarization",
+            "handoff",
+            "windows",
+            "windows-context",
+        ),
         default="upload",
     )
     parser.add_argument("--gold", type=Path)
@@ -109,6 +154,7 @@ def main():
         "--window-seconds", type=int, choices=(180, 240, 300), default=240
     )
     args = parser.parse_args()
+    windowed = args.stage in ("windows", "windows-context")
 
     engine = FasterWhisperEngine()
     with args.results.open("w", encoding="utf8") as output:
@@ -121,6 +167,7 @@ def main():
             started = time.monotonic()
             handoffs = []
             windows = []
+            prompted_windows = 0
             words, capture = (
                 capture_word_times()
                 if args.gold and name == "meeting"
@@ -137,9 +184,13 @@ def main():
                         path, engine, args.models
                     )
                     labeled = sum(bool(s.speaker) for s in segments)
-                elif args.stage == "windows":
-                    segments, windows = transcribe_in_windows(
-                        path, engine, args.models, args.window_seconds
+                elif windowed:
+                    segments, windows, prompted_windows = transcribe_in_windows(
+                        path,
+                        engine,
+                        args.models,
+                        args.window_seconds,
+                        carry_context=args.stage == "windows-context",
                     )
                     labeled = sum(bool(s.speaker) for s in segments)
                 else:
@@ -160,7 +211,7 @@ def main():
             ):
                 raise ValueError("The acoustic pass did not finish during the handoff")
 
-            if args.stage == "windows" and (
+            if windowed and (
                 not windows
                 or windows[0][0] != 0
                 or windows[-1][1] != expected_s * 1000
@@ -196,6 +247,7 @@ def main():
                 "memory_events": cgroup("memory.events"),
                 "handoffs": handoffs,
                 "asr_window_count": len(windows),
+                "prompted_windows": prompted_windows,
             }
             if args.gold and name == "meeting":
                 from speaker_long_quality import (

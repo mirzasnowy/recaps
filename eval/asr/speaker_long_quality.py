@@ -119,7 +119,10 @@ def paired_results(before, after):
     ):
         if before[key] != after[key]:
             raise ValueError(f"Baseline and windowed runs differ in {key}")
-    if (before["stage"], after["stage"]) != ("upload", "windows"):
+    if before["stage"] != "upload" or after["stage"] not in (
+        "windows",
+        "windows-context",
+    ):
         raise ValueError("Expected the full upload before the windowed upload")
     base, trial = (row["word_diagnostic"] for row in (before, after))
     ref_words = base["corpus_reference_words"]
@@ -155,6 +158,7 @@ def paired_results(before, after):
             "spare_mib": cap_mib - peak_mib,
             "oom": int(memory["oom"]),
             "oom_kill": int(memory["oom_kill"]),
+            "prompted_windows": row.get("prompted_windows", 0),
             "rtf": row["real_time_factor"],
             "fixed_bin_word_errors": word_errors,
             "fixed_bin_error_pct": 100 * word_errors / ref_words,
