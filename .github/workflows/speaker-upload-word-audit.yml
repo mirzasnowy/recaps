@@ -28,7 +28,7 @@ jobs:
         run: |
           docker build -t "recaps-speaker-word-audit:$GITHUB_RUN_ID" -f - . <<'EOF'
           FROM python:3.12-slim
-          RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg espeak-ng \
+          RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg g++ \
             && rm -rf /var/lib/apt/lists/*
           RUN pip install --no-cache-dir uv
           WORKDIR /app
