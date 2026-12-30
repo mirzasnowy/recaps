@@ -91,4 +91,21 @@ Uji pengurai ICSI pada dua jendela masing-masing 15 menit memakai XML dari rilis
 
 [Pemeriksaan silang lima klip](https://github.com/mirzasnowy/recaps/actions/runs/52739300937) memakai 414 potongan dari skrining sebagai dasar pemilihan. Pada POD_005, dua pengenal berbeda pendapat di 0:16,972–0:19,363. POD_018 adalah satu-satunya klip dengan usulan bahasa Inggris dari kedua pengenal pada potongan yang sama, 0:02,121–0:05,121, serta usulan Indonesia pada bagian lain. Keyakinan Inggris kedua model masih rendah. Status kedua klip tetap calon peninjauan. Batch berikutnya memakai 20 klip talkshow publik dengan RTTM manual yang berbeda dari 45 audio podcast.
 
+Pada 45 klip podcast identik dari dua run, DER Sherpa 37,30% dan Sortformer 31,46%. JER 60,83% ke 47,61%, hitungan tepat 14/45 ke 20/45, dan pembicara singkat 4/23 ke 12/23. Pada delapan klip lima orang, Sortformer langsung tepat 0/8. Penghubung lintas potongan menemukan 4/6 pembicara singkat pada kelompok lima orang dan memberi DER 40,27%, dengan hanya 1/8 hitungan tepat. POD_018 memiliki tiga pembicara di RTTM. Sortformer memberi dua label dan DER 43,80%. [Run 28 klip](https://github.com/mirzasnowy/recaps/actions/runs/52719205723) dan [run 17 klip](https://github.com/mirzasnowy/recaps/actions/runs/52720775474).
+
+[Uji 20 klip talkshow dengan RTTM manusia](https://github.com/mirzasnowy/recaps/actions/runs/52740031313) memakai empat pendekatan pada PCM yang sama. Puncak proses pembanding 1.288,5 MiB dengan batas kontainer 2.300 MiB.
+
+| Pendekatan | DER | JER | Jumlah tepat | Pembicara singkat | DER overlap | RTF |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sherpa | 24,44% | 46,42% | 8/20 | 1/6 | 29,10% | 0,074 |
+| Sortformer | 14,17% | 24,96% | 18/20 | 3/6 | 21,75% | 0,044 |
+| Penghubung 20 detik | 14,50% | 22,76% | 9/20 | 4/6 | 26,55% | 0,051 |
+| Penghubung 10 detik | 16,14% | 25,71% | 6/20 | 4/6 | 29,67% | 0,059 |
+
+Pada 65 PCM unik, DER gabungan Sherpa 33,96% dan Sortformer 26,96%, P90 55,01% ke 48,56%, jumlah tepat 22/65 ke 38/65, pembicara singkat 5/29 ke 15/29, dan DER overlap 42,04% ke 40,10%. Perbedaan podcast dan talkshow perlu dipertahankan saat membaca agregat. Angka gabungan melewati target DER Indonesia 25% dan belum mencapai target jumlah tepat 70%. Mode bawaan masih sama.
+
+[Skrining bahasa 20 talkshow](https://github.com/mirzasnowy/recaps/actions/runs/52739860572) mencakup 241 potongan. Tidak ada kandidat berkeyakinan tinggi. TSH_020 adalah satu-satunya kandidat meragukan dengan skor Inggris 0,2559 pada 0:00,640–0:03,640 dan skor Indonesia 0,2526. [Daftar kandidat gabungan](speaker-maleo-language-candidates.json) mengikat enam kandidat ke hash PCM, RTTM dan timestamp untuk peninjauan. Ketepatan bahasa dan acuan kata masih terbuka.
+
+Pada [uji konfigurasi worker](https://github.com/mirzasnowy/recaps/actions/runs/52737393418), TS3003c memakai `ASR_BLOCKED_FEATURES` melalui pengaturan asli. Segmen memiliki checksum yang sama, kesalahan kata 1.025 di kedua jalur, puncak RAM 1.918,5 ke 1.237,7 MiB dan RTF 0,187 di kedua jalur, tanpa OOM. Pengukuran ini terpisah dari skor diarization.
+
 Pada [audit 50 kasus](https://github.com/mirzasnowy/recaps/actions/runs/52628063983), bootstrap yang mengelompokkan sumber yang sama menghasilkan sembilan kelompok sumber. Penurunan DER 21,17 poin memiliki interval bootstrap 95% dari 9,26 sampai 33,02 poin. Perubahan jumlah tepat naik 12 poin dengan interval dari turun 9,26 sampai naik 34,78 poin. Interval ini hanya diagnostik data pengembangan. Di luar set ini masih diperlukan rekaman manusia multibahasa yang dibekukan terpisah sesuai protokol rilis.

@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - 'eval/asr/speaker_maleo_language_confirm.py'
-      - 'eval/asr/speaker-maleo-podcast-candidates.json'
+      - 'eval/asr/speaker-maleo-language-candidates.json'
       - '.github/workflows/speaker-maleo-language-confirm.yml'
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   review:
-    name: Cross-check speech language on the five Maleo candidates
+    name: Cross-check language in six Maleo podcast and talkshow candidates
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -33,7 +33,10 @@ jobs:
             curl -fsSL --retry 2 --max-time 100 -o "$RUNNER_TEMP/maleo-model/$file" "$model/$file"
           done
           maleo=https://huggingface.co/datasets/maleo-ai/maleo-short-1.5H/resolve/dba98a24af51b991a7bf703242a41ff266bd15b8
-          for case in POD_005 POD_017 POD_018 POD_021 POD_029; do
+          mapfile -t cases < <(jq -er '.candidates[].id' eval/asr/speaker-maleo-language-candidates.json)
+          test "${#cases[@]}" -eq 6
+          for case in "${cases[@]}"; do
+            [[ "$case" =~ ^(POD|TSH)_[0-9]{3}$ ]]
             curl -fsSL --retry 2 --max-time 45 -o "$RUNNER_TEMP/source.wav" "$maleo/AUDIO/$case.wav"
             ffmpeg -nostdin -v error -threads 1 -i "$RUNNER_TEMP/source.wav" -t 90 \
               -ar 16000 -ac 1 -c:a pcm_s16le "$RUNNER_TEMP/maleo-audio/$case.wav"
@@ -61,7 +64,7 @@ jobs:
             -v "$PWD/eval/asr:/probe:ro" -v "$PWD/language-results:/results" \
             "recaps-language-check:$GITHUB_RUN_ID" \
             python -B /probe/speaker_maleo_language_confirm.py \
-            /probe/speaker-maleo-podcast-candidates.json /audio /model /results/check.jsonl
+            /probe/speaker-maleo-language-candidates.json /audio /model /results/check.jsonl
       - uses: actions/upload-artifact@v4
         if: always()
         with:

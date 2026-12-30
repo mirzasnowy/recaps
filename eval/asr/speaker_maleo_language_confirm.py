@@ -19,12 +19,11 @@ def main():
     manifest = json.loads(args.screen.read_text(encoding="utf8"))
     candidates = manifest["candidates"]
     if (
-        manifest["source_run"] != 52737393604
-        or len({row["id"] for row in candidates}) != 5
+        manifest["source_runs"] != [52737393604, 52739860572]
+        or len(candidates) != 6
+        or len({row["id"] for row in candidates}) != 6
     ):
-        raise ValueError(
-            "Expected the five frozen candidates from the first Maleo screen"
-        )
+        raise ValueError("Expected the six frozen podcast and talkshow candidates")
 
     import numpy as np
     import torch
