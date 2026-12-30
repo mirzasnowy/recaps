@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'eval/asr/speaker_separation_probe.py'
+      - 'eval/asr/speaker_overlap_word_probe.py'
       - '.github/workflows/speaker-separation-probe.yml'
 
 permissions:
@@ -56,5 +57,62 @@ jobs:
         with:
           name: speaker-overlap-waveform-screen
           path: ${{ runner.temp }}/metrics/*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  overlap-words:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Build CPU speech and application-model environment
+        run: |
+          docker build -t "recaps-overlap-words:$GITHUB_RUN_ID" -f - . <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg g++ \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir torch==2.10.0 torchaudio==2.10.0 \
+            --index-url https://download.pytorch.org/whl/cpu
+          RUN pip install --no-cache-dir faster-whisper==1.2.1 numpy==2.2.6 scipy==1.15.3 meeteval==0.4.3
+          COPY eval/asr /eval
+          EOF
+      - name: Fetch pinned public meetings and models
+        run: |
+          mkdir -p "$RUNNER_TEMP/meeting-input" "$RUNNER_TEMP/meeting-output"
+          curl --fail --silent --show-error --location --retry 2 --max-time 90 \
+            --max-filesize 25000000 \
+            https://download.pytorch.org/torchaudio/models/conv_tasnet_base_libri2mix.pt \
+            -o "$RUNNER_TEMP/meeting-input/model.pt"
+          docker run --rm --read-only --tmpfs /tmp:size=500m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 80 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/meeting-input:/data" \
+            "recaps-overlap-words:$GITHUB_RUN_ID" python -B /eval/speaker_overlap_word_probe.py \
+            /data /data/model.pt /data/unused.json --prepare
+      - name: Compare timed word errors with and without separation
+        run: |
+          container="recaps-overlap-words-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          set +e
+          docker run --name "$container" --network none --read-only --tmpfs /tmp:size=96m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 80 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/meeting-input:/data:ro" -v "$RUNNER_TEMP/meeting-output:/metrics" \
+            "recaps-overlap-words:$GITHUB_RUN_ID" python -B /eval/speaker_overlap_word_probe.py \
+            /data /data/model.pt /metrics/receipt.json
+          status=$?
+          docker inspect --format '{{json .State}}' "$container" > "$RUNNER_TEMP/meeting-output/state.json"
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: speaker-overlap-word-screen
+          path: ${{ runner.temp }}/meeting-output/*.json
           if-no-files-found: error
           retention-days: 30
