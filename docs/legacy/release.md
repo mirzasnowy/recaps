@@ -6,7 +6,7 @@ Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-priva
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Pada 65 klip Maleo, Sortformer menurunkan DER dari 33,96% ke 26,96% dan menaikkan hitungan tepat 22/65 ke 38/65. Pada sembilan klip lima orang, hitungan tepat masih 0/9. Dua rapat panjang mempertahankan checksum transkrip dengan kebutuhan RAM turun sekitar 850 MiB. Diarization belum siap produksi. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Nemotron menurunkan DER dari 26,96% ke 18,61% pada 65 PCM Maleo yang sama, dengan jumlah tepat naik 38/65 ke 50/65. Talkshow mencapai 20/20 jumlah tepat. Pembicara singkat masih 19/29 dan klip lima orang 2/9 jumlah tepat. Puncak RSS 930,3 MiB pada satu CPU, tanpa OOM. Diarization masih dalam evaluasi. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 ## Rilis closed beta pertama
 
