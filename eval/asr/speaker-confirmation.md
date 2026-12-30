@@ -1,0 +1,7 @@
+# Confirmation of the longer meeting result
+
+The first transfer test rejected rotation as a universal replacement. On its 45 Indonesian entertainment and movie excerpts, DER increased from 22.81% to 23.72%. On its 50 longer English meetings, DER fell from 18.28% to 16.66% and the number of exact counts rose from 30 to 42. Language, recording style, duration and annotation policy all changed together. These results motivate a separate confirmation and cannot by themselves establish a routing rule.
+
+Use the same model, reference policy, scorer, predictor and parameters as [transfer v1](speaker-transfer-v1.md). Select 20 more NOTSOFAR1 Eval IDs at floor(i * 49 / 20) from the sorted folders left after excluding all 50 v1 IDs and all 30 calibration IDs. Check normalized signals against both previous cohorts. No configuration selection on these recordings. The original transfer code hash is checked before preparation. All clips must exceed the 90-second boundary used by the existing short-context benchmark. No change to short uploads. No application deployment.
+
+Require a paired recording-bootstrap 95% interval below zero for the DER delta, at least as many exact counts, overlap DER within two percentage points of baseline and P95 RTF at most 0.4. Report failures even if the average improves. Independently report speaker count, JER and short-speaker evidence. This cohort only tests reproducibility on similar longer English meetings. It cannot certify other languages, bilingual meetings, recurring speaker independence or the application release.
