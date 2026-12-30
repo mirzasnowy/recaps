@@ -78,6 +78,7 @@ def test_mixed_processing_preserves_global_time_when_retrying_a_speaker_window(m
     monkeypatch.setattr(engines, "_mixed_regions", lambda _: [{"start": 0, "end": len(audio)}])
     monkeypatch.setattr(engines, "_mixed_language_windows", windows)
     monkeypatch.setattr(engines, "_get_fw_model", SimpleNamespace)
+    monkeypatch.setattr(mixed_search, "reuse_mixed_encoder", lambda model: model)
     monkeypatch.setattr(mixed_search, "decode_mixed_window", decode)
     result = engines.FasterWhisperEngine().transcribe_mixed_upload(
         "fixture.wav", acoustic_turns=turns

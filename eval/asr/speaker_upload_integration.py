@@ -246,6 +246,7 @@ def run_case(root, case, runtime, work):
         )
     if case == "mixed":
         checks["both_languages"] = {"id", "en"} <= {r["language"] for r in rows}
+        checks["all_fixture_speakers"] = len(labels) == len({t.speaker for t in reference})
 
     result = {
         "case": case,
