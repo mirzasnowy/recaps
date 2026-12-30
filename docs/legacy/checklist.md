@@ -10,7 +10,7 @@
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Nemotron menurunkan DER dari 26,96% ke 18,61% pada 65 PCM Maleo yang sama, dengan jumlah tepat naik 38/65 ke 50/65. Talkshow mencapai 20/20 jumlah tepat. Pembicara singkat masih 19/29 dan klip lima orang 2/9 jumlah tepat. Puncak RSS 930,3 MiB pada satu CPU, tanpa OOM. Diarization masih dalam evaluasi. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Pada 65 PCM Maleo yang sama, konsensus Nemotron mencapai DER 17,88% dan jumlah tepat 50/65. Konteks utuh mencapai DER 17,97% dan jumlah tepat 51/65. Pembicara singkat masih 19/29. Uji 30 menit selesai tanpa OOM dengan puncak RSS 2.123,2 MiB. Gate kualitas dan integrasi masih terbuka. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 **Staging kandidat #52 dapat diakses dari internet.** [Staging publik terbatas](handover.md#staging-publik-kandidat-52) memakai HTTPS valid di apex dan redirect dari www. Runtime aplikasi, undangan dan keputusan rilis dilacak melalui [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
