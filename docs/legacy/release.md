@@ -6,7 +6,7 @@ Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-priva
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Ekstraksi fitur Whisper per blok menghemat 866–1.013 MiB pada dua rapat 30 menit dengan keluaran segmen identik. Pencarian bilingual alami memakai podcast Maleo beracuan RTTM. Diarization masih menunggu gerbang mutu dan audit akhir. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Pada 65 klip publik Maleo, Sortformer menurunkan DER dari 33,96% ke 26,96% dan menaikkan jumlah tepat dari 22 ke 38. Kandidat bilingual menunggu verifikasi bahasa. Diarization belum siap produksi. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 ## Rilis closed beta pertama
 
