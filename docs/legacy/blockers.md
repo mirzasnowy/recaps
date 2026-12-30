@@ -8,6 +8,8 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
+Audit lanjutan PR #98 tetap gagal pada kualitas hitungan dan margin RAM 30 menit. Opsi pemulihan ucapan bawaan mati. [Bukti uji produksi](handover.md#hasil-lanjutan-kualitas-dan-memori-pembicara).
+
 **Verifikasi perangkat masih terbuka.** Retest Luna pada iPhone dan browser HP lain masih ditunggu untuk pemulihan kunci, ringkasan Groq, pemuatan Base, suhu HP, akurasi keputusan dan nama pada MP3 Privat dan katalog model Groq dengan kunci tersimpan. Lihat detail hasil terakhir di handover. Verifikasi gerbang pilot lain, stabilitas, kapasitas, alarm dan origin non-PAYG pascatrial tetap mengikuti panduan rilis.
 
 Origin E5 privat dan monitoring persisten tetap aktif setelah SSH operator ditutup. [Readback](handover.md#readback-monitoring-e5-dan-tencent) membuktikan 212 koleksi sukses dan 154 timestamp koleksi di Prometheus. [Cadangan dua target](handover.md#backup-dua-target-kandidat) sudah dipulihkan terpisah. [Latihan audio terisolasi](handover.md#pemulihan-kandidat-dari-arsip-privat) membuktikan kecocokan objek dan hasil hapus 404. Penghapusan dari aplikasi beserta objek sudah diuji. Rollback aplikasi untuk skema identik sudah lulus di lab E5. B07 tetap terbuka untuk penguncian deploy dan migrasi yang mengubah skema.

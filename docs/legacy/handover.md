@@ -4,7 +4,17 @@
 
 Gunakan satu [checklist beta di #43](checklist.md). Dari 51 butir, 32 memiliki bukti dan 19 masih terbuka. Perubahan terakhir adalah [butir 30](#uji-terpisah-keempat-detektor), lulus pada kandidat `876a7ef` di E5 privat. [Pemetaan](#pemetaan-draf-lokal) menjaga jejak setiap butir. [Staging publik kandidat #52](#staging-publik-kandidat-52) sudah dapat diakses dari internet. Lanjutkan [gerbang P0 rilis](release.md#p0-sebelum-publik) di [issue #22](https://github.com/mirzasnowy/recaps/issues/22) dengan [kandidat #52](https://github.com/mirzasnowy/recaps/pull/52).
 
-Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [audit pembicara 50 kasus](#audit-pembicara-50-kasus). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+Bagian bertanggal di bawah mencatat kondisi saat diuji. Status saat ini ada di [hasil lanjutan kualitas dan memori pembicara](#hasil-lanjutan-kualitas-dan-memori-pembicara). Hasil historis yang menyebut uji menunggu sudah digantikan jika ada bukti lebih baru.
+
+### Hasil lanjutan kualitas dan memori pembicara
+
+[Laporan pengembangan](https://github.com/mirzasnowy/recaps/blob/783459560d29b28b898a73524cbb0bba315c9bc5/eval/asr/speaker-development-evidence.md) mencakup uji 50 kasus, 12 cuplikan lewat jalur unggah dan 9 rekaman Indonesia penuh. [Sortformer](https://github.com/mirzasnowy/recaps/actions/runs/52681522566) menurunkan DER 25,83% ke 16,59% dan JER 55,69% ke 38,77%. Jumlah tepat turun 5/9 ke 4/9. Puncak proses gabungan sekitar 1.134 MiB. Cache streaming eksperimental dan model hanya memiliki empat kanal keluaran. Belum ada konfigurasi yang memenuhi target jumlah pembicara.
+
+[Opsi pemulihan ucapan](https://github.com/mirzasnowy/recaps/actions/runs/52681522750) diuji melalui fungsi unggah pada 1.176 kata Inggris. WER 47,11% ke 45,58% dan DER interval setelah Whisper 40,31% ke 39,40%. Kasus yang memburuk nol, kata tambahan tetap 77, dan jumlah tepat 1/12. Waktu proses naik dari 0,437 ke 0,597 kali durasi audio. Uji model dan kosakata asli dilakukan di runner publik tanpa data pengguna. Mode uji ini bawaan mati dan belum punya bukti pemulihan bilingual.
+
+[Uji sumber daya](https://github.com/mirzasnowy/recaps/actions/runs/52681522579) menyelesaikan 30 menit dalam 535 detik pada 1 CPU. Peak cgroup 2.294,73 MiB dari batas 2.300 MiB. Sisa 5,27 MiB terlalu sempit untuk aktivasi. Audit lanjutan memisahkan tahap Whisper dan tahap diarization, serta membandingkan pelepasan model Whisper sebelum proses pembicara. Bandingkan checksum segmen dan puncak cgroup. Run pada `d57dde9` menguji ini. Sortformer juga diuji pada kelompok Inggris, Indonesia dan bilingual rakitan, dengan kasus di atas kapasitas dicatat.
+
+Target produksi dan uji buta manusia tetap terbuka. Checklist 32/51 tidak berubah. [PR #98](https://github.com/mirzasnowy/recaps/pull/98) tetap draf dan eksperimen tidak diaktifkan. Staging dan tag rilis sebelumnya tidak berubah.
 
 ### Audit pembicara 50 kasus
 

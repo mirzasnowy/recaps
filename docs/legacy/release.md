@@ -6,6 +6,8 @@ Lacak hasil di [checklist beta](checklist.md). [Butir 24](handover.md#sesi-priva
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
+Audit lanjutan PR #98 tetap gagal pada kualitas hitungan dan margin RAM 30 menit. Opsi pemulihan ucapan bawaan mati. [Bukti uji produksi](handover.md#hasil-lanjutan-kualitas-dan-memori-pembicara).
+
 ## Rilis closed beta pertama
 
 Gunakan [kandidat gabungan](handover.md#kandidat-closed-beta-dan-monitoring). Bekukan satu SHA setelah CI, pemindaian, build dan uji privat E5 lulus. Catat digest API dan web dari build yang dipakai. Uji alur akun tertutup dengan audio manusia, transkrip, ringkasan, aksi, Q&A bersitasi, ekspor, hapus, isolasi, log, backup, biaya serta rollback. Di origin, data dan monitoring tetap privat.
