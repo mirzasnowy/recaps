@@ -20,7 +20,7 @@ from speaker_fragment_alignment import (
     recover_novel_speakers,
     turn_mask,
 )
-from speaker_scores import Turn, score
+from speaker_scores import Turn, check_scorer, score
 
 
 def prepare_development_samples(samples):
@@ -328,6 +328,7 @@ def fill_sortformer_speech_gaps(candidate, other_turns, probabilities, floor):
 def compare(mel, step, models, samples):
     import sherpa_onnx as so
 
+    check_scorer()
     baseline = sherpa_engine(models)
     extractor = so.SpeakerEmbeddingExtractor(
         so.SpeakerEmbeddingExtractorConfig(
@@ -414,11 +415,11 @@ def compare(mel, step, models, samples):
                 "sortformer_chunks": chunk_count,
                 "linked_windows": linked_windows,
                 "baseline": {
-                    **score(reference, standard, stop),
+                    **score(reference, standard, stop, speaker_details=True),
                     "time_s": baseline_time,
                 },
                 "sortformer": {
-                    **score(reference, candidate, stop),
+                    **score(reference, candidate, stop, speaker_details=True),
                     "time_s": candidate_time,
                 },
                 "additional_speakers": {
@@ -442,7 +443,7 @@ def compare(mel, step, models, samples):
                     "time_s": linked_time,
                 },
                 "linked_global": {
-                    **score(reference, global_links, stop),
+                    **score(reference, global_links, stop, speaker_details=True),
                     "time_s": global_time,
                 },
                 "linked_ten_seconds": {

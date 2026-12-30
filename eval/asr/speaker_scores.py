@@ -14,7 +14,13 @@ class Turn:
     speaker: str
 
 
-def score(reference: list[Turn], predicted: list[Turn], stop: int) -> dict:
+def score(
+    reference: list[Turn],
+    predicted: list[Turn],
+    stop: int,
+    *,
+    speaker_details: bool = False,
+) -> dict:
     """Score the full recording at exact ms boundaries with no forgiveness collar."""
     events = [(stop, 0, "", 0)]
     for side, turns in enumerate((reference, predicted)):
@@ -29,6 +35,8 @@ def score(reference: list[Turn], predicted: list[Turn], stop: int) -> dict:
     durations = [Counter(), Counter()]
     matched = Counter()
     matched_overlap = Counter()
+    solo_duration = Counter()
+    solo_covered = Counter()
     miss, false, alignable = 0, 0, 0
     miss_overlap, false_overlap, max_overlap, reference_overlap, overlap_ms = (
         0,
@@ -49,6 +57,11 @@ def score(reference: list[Turn], predicted: list[Turn], stop: int) -> dict:
             false += extra
             alignable += both
             is_overlap = len(ref) > 1
+            if speaker_details and len(ref) == 1:
+                label = next(iter(ref))
+                solo_duration[label] += span
+                if hyp:
+                    solo_covered[label] += span
             if is_overlap:
                 overlap_ms += span
                 reference_overlap += len(ref) * span
@@ -90,7 +103,7 @@ def score(reference: list[Turn], predicted: list[Turn], stop: int) -> dict:
         i in short_ref and pairs[i, j] * 2 >= ref[ref_ids[i]]
         for i, j in zip(ri, hi, strict=True)
     )
-    return {
+    result = {
         "ref": len(ref),
         "hyp": len(hyp),
         "speaker_ms": total,
@@ -108,6 +121,22 @@ def score(reference: list[Turn], predicted: list[Turn], stop: int) -> dict:
         + max_overlap
         - overlap_correct,
     }
+    if speaker_details:
+        assigned = {ref_ids[r]: hyp_ids[h] for r, h in zip(ri, hi, strict=True)}
+        result["speakers_by_duration"] = [
+            {
+                "duration_ms": ref[label],
+                "solo_ms": solo_duration[label],
+                "solo_covered_ms": solo_covered[label],
+                "solo_correct_ms": matched[label, assigned.get(label)]
+                - matched_overlap[label, assigned.get(label)],
+                "best_track_ms": max(
+                    (matched[label, track] for track in hyp), default=0
+                ),
+            }
+            for label in sorted(ref, key=lambda label: (ref[label], label))
+        ]
+    return result
 
 
 def check_scorer():
@@ -121,3 +150,14 @@ def check_scorer():
     assert merged["miss_ms"] == 500 and merged["fa_ms"] == 100
     assert merged["overlap_error_ms"] == 500
     assert abs(merged["jer"] - (1 - 0.5 * 1600 / 1700)) < 1e-10
+    solo = ref + [Turn(1800, 2000, "b")]
+    merged_with_details = score(
+        solo, [Turn(0, 1700, "x"), Turn(1900, 2000, "x")], 2000, speaker_details=True
+    )
+    assert merged_with_details["speakers_by_duration"][0] == {
+        "duration_ms": 700,
+        "solo_ms": 200,
+        "solo_covered_ms": 100,
+        "solo_correct_ms": 0,
+        "best_track_ms": 600,
+    }
