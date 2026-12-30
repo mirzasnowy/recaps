@@ -8,7 +8,7 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Pada 65 PCM Maleo yang sama, konsensus Nemotron tetap DER 17,88%, JER 28,73%, jumlah tepat 50/65 dan pembicara singkat 19/29. Kalibrasi VBx, pemulihan label, verifikasi suara dan perluasan batas ucapan belum mengalahkannya. PR #98 tetap draf dan fitur mati. [Bukti dan berikutnya](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Audit publik 31 Des mengonfirmasi penumpukan sesi dari source dan celah validasi storage. PR terpisah [#100](https://github.com/mirzasnowy/recaps/pull/100), [#101](https://github.com/mirzasnowy/recaps/pull/101) dan [#103](https://github.com/mirzasnowy/recaps/pull/103) menarget kandidat yang dipulihkan pada `2888193`. Staging privat **BELUM TERUJI**. Rotasi pembicara membaik pada rapat Inggris, memburuk pada klip Indonesia. Fitur tetap mati. [Bukti dan batas](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 **Verifikasi perangkat masih terbuka.** Retest Luna pada iPhone dan browser HP lain masih ditunggu untuk pemulihan kunci, ringkasan Groq, pemuatan Base, suhu HP, akurasi keputusan dan nama pada MP3 Privat dan katalog model Groq dengan kunci tersimpan. Lihat detail hasil terakhir di handover. Verifikasi gerbang pilot lain, stabilitas, kapasitas, alarm dan origin non-PAYG pascatrial tetap mengikuti panduan rilis.
 
