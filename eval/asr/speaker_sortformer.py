@@ -7,10 +7,32 @@ import resource
 import time
 import wave
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import onnxruntime as ort
 from speaker_scores import Turn, score
+
+
+def prepare_development_samples(samples):
+    from itertools import islice
+
+    from speaker_bench import RATE, scenes
+
+    samples.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="sortformer-dev-") as tmp:
+        for group in ("en", "id", "mix"):
+            for case, _, _, _, pcm, references in islice(scenes(Path(tmp), group), 6):
+                with wave.open(str(samples / f"{case}.wav"), "wb") as audio:
+                    audio.setparams((1, 2, RATE, 0, "NONE", "PCM"))
+                    audio.writeframes(pcm.tobytes())
+                with (samples / f"{case}.rttm").open("w", encoding="utf8") as receipt:
+                    for t in references:
+                        print(
+                            f"SPEAKER {case} 1 {t.start / 1000:.3f} {(t.end - t.start) / 1000:.3f} "
+                            f"<NA> <NA> {t.speaker} <NA> <NA>",
+                            file=receipt,
+                        )
 
 
 def signature(session):
@@ -115,8 +137,7 @@ def streaming_predictions(mel, step, pcm):
     return np.concatenate(output), len(output)
 
 
-def sortformer_turns(mel, step, pcm):
-    probabilities, chunk_count = streaming_predictions(mel, step, pcm)
+def sortformer_turns(probabilities, onset=0.5, min_turn_frames=1):
     if (
         not np.isfinite(probabilities).all()
         or probabilities.min() < 0
@@ -125,11 +146,12 @@ def sortformer_turns(mel, step, pcm):
         raise ValueError("Expected finite speaker probabilities")
 
     output = []
-    for speaker, active in enumerate((probabilities >= 0.5).T):
+    for speaker, active in enumerate((probabilities >= onset).T):
         edges = np.flatnonzero(np.diff(np.r_[False, active, False]))
         for a, b in zip(edges[::2], edges[1::2], strict=True):
-            output.append(Turn(int(a) * 80, int(b) * 80, str(speaker)))
-    return output, chunk_count
+            if b - a >= min_turn_frames:
+                output.append(Turn(int(a) * 80, int(b) * 80, str(speaker)))
+    return output
 
 
 def sherpa_engine(directory):
@@ -156,7 +178,7 @@ def sherpa_engine(directory):
 def compare(mel, step, models, samples):
     baseline = sherpa_engine(models)
     examples = []
-    for annotation in sorted(samples.glob("POD_*.rttm")):
+    for annotation in sorted(samples.glob("*.rttm")):
         path = annotation.with_suffix(".wav")
         with wave.open(str(path), "rb") as file:
             assert file.getparams()[:3] == (1, 2, 16000)
@@ -174,7 +196,7 @@ def compare(mel, step, models, samples):
                     )
                 )
         count = len({turn.speaker for turn in reference if turn.start < stop})
-        if not 2 <= count <= 4:
+        if not 1 <= count <= 8:
             examples.append({"id": path.stem, "excluded_reference_speakers": count})
             continue
         before = time.monotonic()
@@ -184,11 +206,14 @@ def compare(mel, step, models, samples):
         ]
         baseline_time = time.monotonic() - before
         before = time.monotonic()
-        candidate, chunk_count = sortformer_turns(mel, step, pcm)
+        probabilities, chunk_count = streaming_predictions(mel, step, pcm)
+        candidate = sortformer_turns(probabilities)
         candidate_time = time.monotonic() - before
         examples.append(
             {
                 "id": path.stem,
+                "group": path.stem.split("-", 1)[0] if "-" in path.stem else "maleo",
+                "over_sortformer_capacity": count > 4,
                 "signal_sha256": hashlib.sha256(raw).hexdigest(),
                 "duration_ms": stop,
                 "sortformer_chunks": chunk_count,
@@ -200,6 +225,12 @@ def compare(mel, step, models, samples):
                     **score(reference, candidate, stop),
                     "time_s": candidate_time,
                 },
+                "thresholds": {
+                    f"{onset:.2f}/{frames}": score(
+                        reference, sortformer_turns(probabilities, onset, frames), stop
+                    )
+                    for onset, frames in ((0.42, 1), (0.50, 2), (0.50, 3), (0.58, 2))
+                },
             }
         )
     if sum("baseline" in row for row in examples) < 6:
@@ -209,9 +240,15 @@ def compare(mel, step, models, samples):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("models", type=Path)
+    parser.add_argument("models", type=Path, nargs="?")
     parser.add_argument("--samples", type=Path)
+    parser.add_argument("--prepare", type=Path)
     args = parser.parse_args()
+    if args.prepare:
+        prepare_development_samples(args.prepare)
+        return
+    if args.models is None:
+        parser.error("model directory is required for scoring")
     started = time.monotonic()
     mel = load(args.models / "mel.onnx")
     mel_sig = signature(mel)

@@ -15,10 +15,10 @@ concurrency:
 
 jobs:
   probe:
-    name: Sortformer development comparison under a 2.3 GiB cap
+    name: Sortformer multilingual comparison under a 2300 MiB cap
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 16
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,8 +63,21 @@ jobs:
         run: |
           docker build --tag "recaps-sortformer:$GITHUB_RUN_ID" - <<'EOF'
           FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl \
+            && rm -rf /var/lib/apt/lists/*
           RUN pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3 onnxruntime==1.31.1 sherpa-onnx==2.0.4
           EOF
+      - name: Prepare fixed English, Indonesian and assembled bilingual development excerpts
+        run: |
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/sortformer-samples:/samples" \
+            -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-sortformer:$GITHUB_RUN_ID" \
+            python -B /probe/speaker_sortformer.py --prepare /samples
       - name: Score both models against human speaker timelines without network access
         run: |
           set -o pipefail
