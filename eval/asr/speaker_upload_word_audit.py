@@ -92,7 +92,7 @@ def matches(reference, hypothesis, turns):
         score["matched"] += 1
         actual, predicted = gold[gold_index][2], observed[obs_index][2]
         score["labeled"] += predicted in right
-        score["correct"] += mapping.get(right.get(predicted)) == left[actual]
+        score["correct"] += int(mapping.get(right.get(predicted)) == left[actual])
     return totals
 
 
