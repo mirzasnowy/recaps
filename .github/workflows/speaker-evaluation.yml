@@ -48,11 +48,11 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
         run: |
-          prior_sha=8d11aa0bdca7374aca84a4b78a0e53f366a536cd
+          prior_sha=9e57d767f63aa826a9aa1f599dea083145a17313
           git fetch --no-tags --depth=1 origin "$prior_sha"
           git show "$prior_sha:apps/api/app/services/asr/diarization.py" > "$RUNNER_TEMP/prior_diarization.py"
           apps/api/.venv/bin/python -B eval/asr/speaker_bench.py "$GROUP" "speaker-$GROUP.jsonl" \
-            --asr --sweep --prior "$RUNNER_TEMP/prior_diarization.py"
+            --asr --prior "$RUNNER_TEMP/prior_diarization.py"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

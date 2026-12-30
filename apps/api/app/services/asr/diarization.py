@@ -1,6 +1,6 @@
 """Offline speaker turns for normalized uploads. Never use a cross-meeting identity."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -108,6 +108,30 @@ def _voice(extractor, clip):
     vector = np.asarray(extractor.compute(stream))
     norm = np.linalg.norm(vector)
     return vector / norm if np.isfinite(norm) and norm > 0 else None
+
+
+def _exclusive_turns(turns: list[Turn]) -> dict[int, list[Turn]]:
+    """Keep speaker prototype clips free of simultaneous detected voices."""
+    events = [
+        event for turn in turns if turn.end > turn.start
+        for event in ((turn.start, turn.speaker, 1), (turn.end, turn.speaker, -1))
+    ]
+    groups: dict[int, list[Turn]] = defaultdict(list)
+    active: Counter[int] = Counter()
+    previous = 0
+    for now, speaker, delta in sorted(events):
+        if now > previous and len(active) == 1:
+            current = next(iter(active))
+            group = groups[current]
+            if group and group[-1].end == previous:
+                group[-1] = Turn(group[-1].start, now, current)
+            else:
+                group.append(Turn(previous, now, current))
+        active[speaker] += delta
+        if not active[speaker]:
+            del active[speaker]
+        previous = now
+    return groups
 
 
 def _short_turns(samples, turns, extractor):
@@ -238,11 +262,14 @@ def refine(samples, directory: Path, turns: list[Turn]) -> list[Turn]:
         if revised is not turns:
             return revised
     vectors = {}
-    for label in sorted(labels):
-        group = sorted((t for t in turns if t.speaker == label),
-                       key=lambda t: t.start - t.end)
+    for label, exclusive in _exclusive_turns(turns).items():
+        group = sorted(
+            (t for t in exclusive if t.end - t.start >= 400), key=lambda t: t.start - t.end
+        )[:6]
+        if not group:
+            continue
         voice = np.concatenate([
-            samples[t.start * 16:min(t.end, t.start + 4800) * 16] for t in group[:6]
+            samples[t.start * 16:min(t.end, t.start + 4800) * 16] for t in group
         ])
         if len(voice) < 16000:
             continue

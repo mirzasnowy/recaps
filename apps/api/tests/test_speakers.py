@@ -206,3 +206,15 @@ def test_fully_covered_short_word_is_labeled_without_bridging_silence():
         (0, 60, "Ya.", "Speaker 1"),
         (1500, 1900, "Siap.", "Speaker 1"),
     ]
+
+
+def test_speaker_prototypes_use_only_exclusive_intervals():
+    observed = [
+        Turn(0, 1000, 1), Turn(700, 1700, 2), Turn(900, 1100, 1),
+        Turn(2000, 2400, 2), Turn(2400, 2600, 2), Turn(3200, 3800, 3),
+    ]
+    assert diarization._exclusive_turns(observed) == {
+        1: [Turn(0, 700, 1)],
+        2: [Turn(1100, 1700, 2), Turn(2000, 2600, 2)],
+        3: [Turn(3200, 3800, 3)],
+    }
