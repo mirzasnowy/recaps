@@ -1,0 +1,72 @@
+name: Polyvoice CPU probe
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_polyvoice.py'
+      - 'eval/asr/speaker_scores.py'
+      - '.github/workflows/speaker-polyvoice-evaluation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Polyvoice on ${{ matrix.cohort }}
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cohort: maleo, expected: 28 }
+          - { cohort: maleo-validation, expected: 17 }
+          - { cohort: maleo-talkshow, expected: 20 }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Prepare pinned benchmark runtime
+        run: |
+          docker build --tag "recaps-polyvoice:$GITHUB_RUN_ID" - <<'EOF'
+          FROM python:3.12-slim
+          RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl \
+            && rm -rf /var/lib/apt/lists/*
+          RUN pip install --no-cache-dir numpy==2.2.6 scipy==1.15.3 onnxruntime==1.31.1 \
+            && printf '%s\n' 'polyvoice==1.0.0 --hash=sha256:f51b10a744033460b85bdbc032428754378ddc3806e9e207dfb3b2247a45d897' \
+            | pip install --no-cache-dir --no-deps --require-hashes -r /dev/stdin
+          EOF
+      - name: Cache public models and prepare the same PCM and human labels as Sortformer
+        run: |
+          mkdir -p "$RUNNER_TEMP/polyvoice-models" "$RUNNER_TEMP/polyvoice-samples"
+          docker run --rm --read-only --tmpfs /tmp:size=800m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e RAYON_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/polyvoice-models:/models" \
+            -v "$RUNNER_TEMP/polyvoice-samples:/samples" -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-polyvoice:$GITHUB_RUN_ID" sh -ec '
+              python -B -c "from polyvoice import Pipeline; Pipeline.balanced(models_cache=\"/models\", clusterer=\"vbx\")"
+              python -B /probe/speaker_sortformer.py --prepare /samples --cohort "$1"
+            ' sh "${{ matrix.cohort }}"
+      - name: Measure overlap, labels, latency and memory offline
+        run: |
+          set -o pipefail
+          docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e RAYON_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/polyvoice-models:/models:ro" \
+            -v "$RUNNER_TEMP/polyvoice-samples:/samples:ro" -v "$PWD/eval/asr:/probe:ro" \
+            "recaps-polyvoice:$GITHUB_RUN_ID" \
+            python -B /probe/speaker_polyvoice.py /models /samples --expected "${{ matrix.expected }}" \
+            | tee polyvoice-probe.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: polyvoice-probe-${{ matrix.cohort }}
+          path: polyvoice-probe.json
+          if-no-files-found: ignore
+          retention-days: 14
