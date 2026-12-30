@@ -31,7 +31,15 @@ def spans(primary, secondary):
         before = stamp
 
 
-def recover(primary, secondary, *, min_solo=500, max_duration=5000, purity=0.8):
+def recover(
+    primary,
+    secondary,
+    *,
+    min_solo=500,
+    max_duration=5000,
+    purity=0.8,
+    allowed_tracks=None,
+):
     """Split a dominant track only for an independently supported residual voice.
 
     Keep the primary speech boundaries. When the secondary model says both
@@ -60,6 +68,8 @@ def recover(primary, secondary, *, min_solo=500, max_duration=5000, purity=0.8):
     )
     candidates = []
     for label in secondary_labels - set(core.values()):
+        if allowed_tracks is not None and label not in allowed_tracks:
+            continue
         if (
             solo[label] < min_solo
             or (max_duration is not None and duration[label] > max_duration)
@@ -101,6 +111,8 @@ def check_recovery():
     actual, labels = recover(main, distinct)
     assert actual == [(0, 2000, "x"), (2000, 3000, "recovered:b"), (3000, 6000, "x")]
     assert labels == ["b"]
+    assert recover(main, distinct, allowed_tracks=set())[0] is main
+    assert recover(main, distinct, allowed_tracks={"b"})[0] == actual
     assert recover(main, [(0, 6000, "a"), (2000, 2200, "b")])[0] is main
     assert recover(main, [])[0] is main
     # One solo interval supports an additional overlapping interval.
