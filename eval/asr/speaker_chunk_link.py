@@ -121,7 +121,9 @@ def consolidate_profiles(turns, anchors, witnesses):
     return [Turn(t.start, t.end, merged.get(t.speaker, t.speaker)) for t in turns]
 
 
-def link_recording(speakers, *, core_frames=CORE, merge_nonoverlap=False):
+def link_recording(
+    speakers, *, core_frames=CORE, merge_nonoverlap=False, identity_threshold=0.69
+):
     """Link the strongest agreements while keeping each window's voices distinct."""
     edges = []
     for i, first in enumerate(speakers):
@@ -143,7 +145,7 @@ def link_recording(speakers, *, core_frames=CORE, merge_nonoverlap=False):
                 if shared >= 320 and iou >= 0.38 and (not both or identity >= 0.45):
                     edges.append((2 + iou, i, j))
                     continue
-            if identity >= 0.69:
+            if identity >= identity_threshold:
                 edges.append((identity, i, j))
 
     parents = list(range(len(speakers)))
@@ -214,6 +216,11 @@ def check_nonoverlap_linking():
     assert len({t.speaker for t in link_recording(pieces, merge_nonoverlap=True)}) == 2
     pieces[1] = LocalSpeaker(0, second, second, np.array([0.7, np.sqrt(0.51)]))
     assert len({t.speaker for t in link_recording(pieces, merge_nonoverlap=True)}) == 2
+    pieces[1] = LocalSpeaker(2, second, second, np.array([0.62, np.sqrt(1 - 0.62**2)]))
+    assert len({t.speaker for t in link_recording(pieces)}) == 2
+    assert (
+        len({t.speaker for t in link_recording(pieces, identity_threshold=0.60)}) == 1
+    )
 
 
 def chunk_linked_diarization(pcm, extractor, predict, decode, *, core_frames=CORE):
