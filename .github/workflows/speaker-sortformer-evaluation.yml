@@ -1,0 +1,62 @@
+name: Sortformer CPU probe
+
+on:
+  pull_request:
+    paths:
+      - 'eval/asr/speaker_sortformer.py'
+      - '.github/workflows/speaker-sortformer-evaluation.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sortformer-cpu-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Sortformer graph under a 2.3 GiB cap
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Fetch and verify published graphs on the runner
+        run: |
+          folder="$RUNNER_TEMP/sortformer-models"
+          mkdir -p "$folder"
+          base=https://huggingface.co/ardaminsin/diar_streaming_sortformer_4spk-v2.1-onnx/resolve/a274d1d4033c58f9ba508a4189ecc79995a8d55d
+          cd "$folder"
+          curl -fsSL --retry 2 --max-time 240 -o mel.onnx "$base/mel.onnx"
+          curl -fsSL --retry 2 --max-time 240 -o step.onnx "$base/step.onnx"
+          printf '%s\n' \
+            'a0c233da80fcc5b7ca8b10f852f9809754e1f97d96e23fe75448adddf0980b14  mel.onnx' \
+            'e7240ce92b02cbd48063b7c15145cc1a44c7c7310b09950d303dba4245276d69  step.onnx' \
+            | sha256sum -c -
+      - name: Prepare isolated CPU runtime
+        run: |
+          docker build --tag "recaps-sortformer:$GITHUB_RUN_ID" - <<'EOF'
+          FROM python:3.12-slim
+          RUN pip install --no-cache-dir numpy==2.2.6 onnxruntime==1.31.1
+          EOF
+      - name: Verify graph signatures and frontend without network access
+        run: |
+          set -o pipefail
+          docker run --rm --network none --read-only --tmpfs /tmp:size=24m \
+            --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -v "$RUNNER_TEMP/sortformer-models:/models:ro" \
+            -v "$PWD/eval/asr/speaker_sortformer.py:/probe.py:ro" \
+            "recaps-sortformer:$GITHUB_RUN_ID" python -B /probe.py /models | tee sortformer-probe.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sortformer-probe
+          path: sortformer-probe.json
+          if-no-files-found: ignore
+          retention-days: 7
