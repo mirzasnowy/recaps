@@ -90,14 +90,19 @@ def compare(dscore):
         if external.returncode:
             raise RuntimeError(external.stderr)
     # dscore computes DER on exact RTTM intervals and JER on a frame grid.
-    # A floating-point frame boundary can move an interval by 1 ms.
+    # The RTTM parser reconstructs offsets by adding onset and duration.
+    # This can move a floating-point frame boundary by 1 ms.
     grid = 0.001 * np.arange(3000)
 
     def quantize(turns):
         return [
             Turn(
                 int(np.searchsorted(grid, turn.start / 1000)),
-                int(np.searchsorted(grid, turn.end / 1000)),
+                int(
+                    np.searchsorted(
+                        grid, turn.start / 1000 + (turn.end - turn.start) / 1000
+                    )
+                ),
                 turn.speaker,
             )
             for turn in turns
