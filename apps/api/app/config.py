@@ -16,6 +16,8 @@ from urllib.parse import urlsplit
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEV_STORAGE_SIGNING_SECRET = "dev-only-change-me"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
@@ -61,7 +63,7 @@ class Settings(BaseSettings):
     # Tambahan terdokumentasi (lihat docstring modul).
     queue_mode: str = "auto"  # auto | rq | inline
     local_storage_dir: str = "./data/storage"
-    storage_signing_secret: str = "dev-only-change-me"
+    storage_signing_secret: str = DEV_STORAGE_SIGNING_SECRET
     # Shed new work while the RQ backlog is above the warning threshold.
     cloud_queue_threshold: int = 6
     cloud_ingest_enabled: bool = True
@@ -135,6 +137,10 @@ class Settings(BaseSettings):
             ),
             "PUBLIC_WS_URL": bool(self.public_ws_url and not self.public_ws_url.startswith("wss://")),
             "EXPOSE_DEV_TOKENS": self.expose_dev_tokens,
+            "STORAGE_SIGNING_SECRET": (
+                self.storage_signing_secret.strip() == DEV_STORAGE_SIGNING_SECRET
+                or len(self.storage_signing_secret.strip()) < 32
+            ),
             "ASR_ENGINE": self.asr_engine not in ("faster_whisper", "sherpa"),
             "QUEUE_MODE": self.queue_mode != "rq",
             "REDIS_URL": not redis_ok,
