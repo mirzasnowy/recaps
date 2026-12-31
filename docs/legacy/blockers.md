@@ -8,7 +8,7 @@ Urutan pengerjaan B01–B13. **Belum** berarti kontrol belum lengkap, **belum di
 
 Audit berpasangan 50 kasus pada draf #98 menurunkan DER 45,16% ke 24,00% dan JER 53,05% ke 49,94%. Jumlah pembicara tepat 10 ke 16 kasus. DER setelah Whisper masih 55,04% pada 12 kasus. Speaker separation masih dinonaktifkan. [Lihat gerbang uji akhir](handover.md#audit-pembicara-50-kasus).
 
-Pemblokir produksi diarization mencakup speaker singkat, label kata saat suara bertumpang tindih, waktu unggah bilingual dan kurangnya uji bilingual alami beranotasi. [Bukti terbaru](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
+Pemblokir produksi diarization meliputi jumlah tepat 1/9 untuk lima orang di Maleo, hanya 799/3.229 kata acuan yang cocok saat tumpang tindih di enam rapat Inggris, waktu unggah bilingual dan kurangnya rapat bilingual alami beranotasi. [Bukti terbaru](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
 Audit publik 31 Des mengonfirmasi penumpukan sesi dari source dan celah validasi storage. PR terpisah [#100](https://github.com/mirzasnowy/recaps/pull/100), [#101](https://github.com/mirzasnowy/recaps/pull/101) dan [#103](https://github.com/mirzasnowy/recaps/pull/103) menarget kandidat yang dipulihkan pada `2888193`. Staging privat **BELUM TERUJI**. Rotasi pembicara membaik pada rapat Inggris, memburuk pada klip Indonesia. Fitur tetap mati. [Bukti dan batas](handover.md#uji-pemotongan-rapat-dan-label-pembicara).
 
