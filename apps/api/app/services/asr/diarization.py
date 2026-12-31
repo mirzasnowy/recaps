@@ -278,11 +278,49 @@ def refine(samples, directory: Path, turns: list[Turn]) -> list[Turn]:
 
 
 
-def attribute(segments: list[AsrSegment], turns: list[Turn]) -> None:
+def bridge_words(words: list[AsrSegment], spans: list[list[Turn]]) -> None:
+    """A single acoustic turn must span both anchors and the entire gap."""
+    first = 0
+    while first < len(words):
+        if words[first].speaker:
+            first += 1
+            continue
+        end = first + 1
+        while end < len(words) and not words[end].speaker:
+            end += 1
+        left, first = first - 1, end
+        if left < 0 or end == len(words):
+            continue
+        before, after = words[left], words[end]
+        if before.speaker != after.speaker or after.start_ms - before.end_ms > 1500:
+            continue
+        if any(
+            not 0 <= words[i+1].start_ms - words[i].end_ms <= 120
+            or words[i].text.rstrip().endswith((".", "!", "?", "…"))
+            for i in range(left, end)
+        ):
+            continue
+        # Require unambiguous neighbors. Even a matching speaker on both
+        # sides must not bridge a pause or an intervening solo response.
+        if len(spans[left]) != 1 or len(spans[end]) != 1:
+            continue
+        if spans[left][0] is not spans[end][0]:
+            continue
+        if any(len(spans[i]) != 2 for i in range(left + 1, end)):
+            continue
+        for i in range(left + 1, end):
+            words[i].speaker = before.speaker
+
+
+def attribute(segments: list[AsrSegment], turns: list[Turn], *,
+              aligned_groups: list[list[AsrSegment]] | None = None) -> None:
     # Both input timelines are sorted. Abstain on silence and ambiguous overlap.
     first = 0
     names: dict[int, str] = {}
+    spans: list[list[Turn]] = []
     for seg in segments:
+        if aligned_groups is not None:
+            spans.append([])
         while first < len(turns) and turns[first].end <= seg.start_ms:
             first += 1
         scores: dict[int, int] = defaultdict(int)
@@ -293,6 +331,8 @@ def attribute(segments: list[AsrSegment], turns: list[Turn]) -> None:
             overlap = min(turn.end, seg.end_ms) - max(turn.start, seg.start_ms)
             if overlap > 0:
                 scores[turn.speaker] += overlap
+                if aligned_groups is not None:
+                    spans[-1].append(turn)
         if not scores:
             continue
         winner = max(scores, key=scores.get)
@@ -301,6 +341,14 @@ def attribute(segments: list[AsrSegment], turns: list[Turn]) -> None:
         if scores[winner] < minimum:
             continue
         seg.speaker = names.setdefault(winner, f"Speaker {len(names) + 1}")
+    if aligned_groups is not None:
+        offset = 0
+        for group in aligned_groups:
+            # A failed word alignment becomes a one-element group. Never
+            # bridge between independent Whisper rows or language windows.
+            if len(group) >= 3:
+                bridge_words(group, spans[offset:offset + len(group)])
+            offset += len(group)
 
 
 def _aligned_words(segment: AsrSegment, row, offset: int) -> list[AsrSegment]:
@@ -359,7 +407,13 @@ def label_upload(samples, original: list[AsrSegment], aligned, directory: str, *
                 words = [AsrSegment(segment.start_ms, segment.end_ms, segment.text,
                                     language=segment.language)]
             groups.append(words)
-        attribute([w for words in groups for w in words], turns)
+        from app.config import get_settings
+
+        tokens = [w for words in groups for w in words]
+        if get_settings().diarization_word_continuity:
+            attribute(tokens, turns, aligned_groups=groups)
+        else:
+            attribute(tokens, turns)
         result = []
         for words in groups:
             for i, word in enumerate(words):
