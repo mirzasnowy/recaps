@@ -14,7 +14,19 @@ MODEL_FILES = {
 RATE = 16000
 
 
-def infer(path: Path, model_directory: Path, *, rotate: bool) -> list[list[int]]:
+def supported_activity(probability):
+    """Extend only established tracks near a sustained high-confidence region."""
+    from scipy.ndimage import maximum_filter1d, uniform_filter1d
+
+    high = probability >= 0.45
+    core = uniform_filter1d(high.astype(float), 11, axis=0, mode="constant") >= 0.8
+    nearby = maximum_filter1d(core, 51, axis=0, mode="constant")
+    support = uniform_filter1d(probability, 9, axis=0, mode="constant") >= 0.18
+    return high | (nearby & support & (probability >= 0.10))
+
+
+def infer(path: Path, model_directory: Path, *, rotate: bool,
+          recover: bool = False) -> list[list[int]]:
     import numpy as np
     import torch
     from scipy.optimize import linear_sum_assignment
@@ -84,7 +96,8 @@ def infer(path: Path, model_directory: Path, *, rotate: bool) -> list[list[int]]
         activity = activity * (1 - weight) + shifted * weight
 
     turns = []
-    for speaker, present in enumerate((activity >= 0.45).T):
+    active = supported_activity(activity) if rotate and recover else activity >= 0.45
+    for speaker, present in enumerate(active.T):
         borders = np.flatnonzero(np.diff(np.r_[False, present, False]))
         for left, right in zip(borders[::2], borders[1::2], strict=True):
             start, end = int(left) * 10, min(int(right) * 10, stop_ms)
@@ -99,6 +112,7 @@ if __name__ == "__main__":
     parser.add_argument("model", type=Path)
     parser.add_argument("result", type=Path)
     parser.add_argument("--rotate", action="store_true")
+    parser.add_argument("--recover", action="store_true")
     args = parser.parse_args()
-    turns = infer(args.audio, args.model, rotate=args.rotate)
+    turns = infer(args.audio, args.model, rotate=args.rotate, recover=args.recover)
     args.result.write_text(json.dumps(turns, separators=(",", ":")), encoding="utf8")

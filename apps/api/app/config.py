@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     diarization_nemotron_model_dir: str = ""
     diarization_nemotron_python: str = ""
     diarization_nemotron_rotate_english: bool = False
+    diarization_nemotron_recover_english: bool = False
     diarization_word_continuity: bool = False
     diarization_speech_recovery: bool = False
     diarization_asr_window_seconds: int = Field(default=0, ge=0, le=480)

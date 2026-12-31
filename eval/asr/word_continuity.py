@@ -14,14 +14,33 @@ from speaker_upload_integration import SOURCE, duration_ms, prepare, run_case
 
 
 def audit(root, case, language):
+    from types import SimpleNamespace
+
     from app.services.asr import diarization
+    from app.services.asr.nemotron_upload import predict_upload
     from speaker_asr_probe import normalize
+    from speaker_upload_integration import Turn, score
     from speaker_upload_word_audit import gold_words, matches, speaker_error
 
     apply = diarization.attribute
     align = diarization._aligned_words
     timed = set()
     pairs = []
+    acoustic = []
+    stop = duration_ms(root / "meeting.wav")
+    # Compute the counterfactual outside the measured upload. The API itself
+    # still runs its normal isolated acoustic pass and real Whisper only once.
+    base_turns = predict_upload(
+        str(root / "meeting.wav"),
+        stop,
+        SimpleNamespace(
+            diarization_nemotron_python="/diar/bin/python",
+            diarization_nemotron_model_dir=str(root / "model"),
+            diarization_nemotron_rotate_english=True,
+            diarization_nemotron_recover_english=False,
+        ),
+        language="en" if language == "english" else "id",
+    )
 
     def track(segment, row, offset):
         words = align(segment, row, offset)
@@ -29,8 +48,14 @@ def audit(root, case, language):
         return words
 
     def paired(words, turns, *, aligned_groups):
+        acoustic.extend(turns)
         control = [copy(w) for w in words]
-        apply(control, turns)
+        groups = []
+        offset = 0
+        for group in aligned_groups:
+            groups.append(control[offset : offset + len(group)])
+            offset += len(group)
+        apply(control, base_turns, aligned_groups=groups)
         apply(words, turns, aligned_groups=aligned_groups)
         for a, b in zip(control, words, strict=True):
             if (a.start_ms, a.end_ms, a.text, a.language) != (
@@ -40,8 +65,6 @@ def audit(root, case, language):
                 b.language,
             ):
                 raise ValueError("Unexpected change to ASR")
-            if a.speaker and a.speaker != b.speaker:
-                raise ValueError("Existing label changed")
             normalized = normalize(a.text)
             if normalized:
                 pairs.append((a, copy(b), normalized, id(b) in timed))
@@ -54,9 +77,18 @@ def audit(root, case, language):
         receipt = run_case(root, language, "/diar/bin/python", Path(tmp))
     if not pairs:
         raise ValueError("No paired ASR output captured")
-    stop = duration_ms(root / "meeting.wav")
     turns, _ = references(root, case, stop)
+    if language == "indonesian" and base_turns != acoustic:
+        raise ValueError("The Indonesian control changed")
+
+    def raw_score(sequence):
+        return score(
+            turns, [Turn(t.start, t.end, str(t.speaker)) for t in sequence], stop
+        )
+
     out = {
+        "base_activity": raw_score(base_turns),
+        "supported_activity": raw_score(acoustic),
         "commit": os.environ["SOURCE_SHA"],
         "upload": receipt,
         "changed_tokens": sum(a.speaker != b.speaker for a, b, _, _ in pairs),
@@ -67,7 +99,7 @@ def audit(root, case, language):
     }
     if language == "english":
         gold = gold_words(root / (case + ".json"), case, stop)
-        for i, name in enumerate(("control", "continuity")):
+        for i, name in enumerate(("control", "supported")):
             rows = []
             aligned = []
             for pair in pairs:
