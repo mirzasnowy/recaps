@@ -6,13 +6,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from app.services.asr.diarization import Turn
+from app.services.asr.diarization import SupportedTurns, Turn
 
 MAX_RESULT_BYTES = 2 * 1024 * 1024
 
 
-def parse_turns(data: str, duration_ms: int) -> list[Turn]:
-    rows = json.loads(data)
+def _parse_rows(rows, duration_ms: int) -> list[Turn]:
     if not isinstance(rows, list):
         raise ValueError("Invalid activity output")
     turns = []
@@ -24,6 +23,16 @@ def parse_turns(data: str, duration_ms: int) -> list[Turn]:
             raise ValueError("Turn outside the recording or speaker slots")
         turns.append(Turn(start, end, label))
     return sorted(turns, key=lambda turn: (turn.start, turn.end, turn.speaker))
+
+
+def parse_turns(data: str, duration_ms: int) -> list[Turn]:
+    rows = json.loads(data)
+    if isinstance(rows, dict) and set(rows) == {"primary", "supported"}:
+        return SupportedTurns(
+            _parse_rows(rows["primary"], duration_ms),
+            _parse_rows(rows["supported"], duration_ms),
+        )
+    return _parse_rows(rows, duration_ms)
 
 
 def predict_upload(path: str, duration_ms: int, settings, *, language: str | None) -> list[Turn]:
