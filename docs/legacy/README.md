@@ -1,6 +1,6 @@
 # Legacy Recaps
 
-**Tahan rilis.** Mulai dari [checklist](checklist.md) dan [audit per SHA](handover.md#audit-26-desember-2026). A1 gagal dialokasikan karena kapasitas. E5 trial hanya menjalani latihan privat. Staging permanen, TLS dan kualitas ASR campuran belum terbukti. Tencent Jakarta mengirim alarm uji otomatis dan menyimpan salinan drill terenkripsi. Relay Caddy/NATS tetap terpisah.
+**Tahan rilis.** Mulai dari [checklist](checklist.md) dan [bukti dan CI per PR](handover.md#basis-dan-ci-per-pr). A1 gagal dialokasikan karena kapasitas. E5 trial hanya menjalani latihan privat. Staging permanen, TLS dan kualitas ASR campuran belum terbukti. Tencent Jakarta mengirim alarm uji otomatis dan menyimpan salinan drill terenkripsi. Relay Caddy/NATS tetap terpisah.
 
 ## Mulai di laptop
 
