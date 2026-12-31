@@ -18,6 +18,14 @@ class Turn:
     speaker: int
 
 
+class SupportedTurns(list[Turn]):
+    """Other consumers always see the original, high-confidence turns."""
+
+    def __init__(self, primary: list[Turn], supported: list[Turn]):
+        super().__init__(primary)
+        self.supported = supported
+
+
 def detect(samples, directory: Path, threshold: float = 0.76, *,
            refine_labels: bool = True,
            min_duration_on: float = 0.3,
@@ -349,6 +357,31 @@ def attribute(segments: list[AsrSegment], turns: list[Turn], *,
             if len(group) >= 3:
                 bridge_words(group, spans[offset:offset + len(group)])
             offset += len(group)
+    if isinstance(turns, SupportedTurns):
+        _fill_solo_evidence(segments, turns.supported, names)
+
+
+def _fill_solo_evidence(words, turns, names):
+    # Never replace a primary label or create an identity from weak evidence.
+    first = 0
+    for word in words:
+        duration = word.end_ms - word.start_ms
+        if word.speaker or not 0 < duration <= 900 or len(word.text.split()) != 1:
+            continue
+        while first < len(turns) and turns[first].end <= word.start_ms:
+            first += 1
+        support = defaultdict(int)
+        for i in range(first, len(turns)):
+            turn = turns[i]
+            if turn.start >= word.end_ms:
+                break
+            span = min(turn.end, word.end_ms) - max(turn.start, word.start_ms)
+            if span > 0:
+                support[turn.speaker] += span
+        if len(support) == 1:
+            label, covered = next(iter(support.items()))
+            if label in names and covered >= max(min(80, duration), duration * 0.5):
+                word.speaker = names[label]
 
 
 def _aligned_words(segment: AsrSegment, row, offset: int) -> list[AsrSegment]:

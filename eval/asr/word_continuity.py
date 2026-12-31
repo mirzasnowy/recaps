@@ -14,10 +14,7 @@ from speaker_upload_integration import SOURCE, duration_ms, prepare, run_case
 
 
 def audit(root, case, language):
-    from types import SimpleNamespace
-
     from app.services.asr import diarization
-    from app.services.asr.nemotron_upload import predict_upload
     from speaker_asr_probe import normalize
     from speaker_upload_integration import Turn, score
     from speaker_upload_word_audit import gold_words, matches, speaker_error
@@ -28,19 +25,7 @@ def audit(root, case, language):
     pairs = []
     acoustic = []
     stop = duration_ms(root / "meeting.wav")
-    # Compute the counterfactual outside the measured upload. The API itself
-    # still runs its normal isolated acoustic pass and real Whisper only once.
-    base_turns = predict_upload(
-        str(root / "meeting.wav"),
-        stop,
-        SimpleNamespace(
-            diarization_nemotron_python="/diar/bin/python",
-            diarization_nemotron_model_dir=str(root / "model"),
-            diarization_nemotron_rotate_english=True,
-            diarization_nemotron_recover_english=False,
-        ),
-        language="en" if language == "english" else "id",
-    )
+    base_turns = []
 
     def track(segment, row, offset):
         words = align(segment, row, offset)
@@ -48,16 +33,24 @@ def audit(root, case, language):
         return words
 
     def paired(words, turns, *, aligned_groups):
-        acoustic.extend(turns)
+        if language == "english" and not isinstance(turns, diarization.SupportedTurns):
+            raise ValueError("Missing secondary acoustic evidence")
+        if language != "english" and isinstance(turns, diarization.SupportedTurns):
+            raise ValueError("Unexpected secondary evidence outside English")
+        base_turns.extend(turns)
+        acoustic.extend(getattr(turns, "supported", turns))
         control = [copy(w) for w in words]
         groups = []
         offset = 0
         for group in aligned_groups:
             groups.append(control[offset : offset + len(group)])
             offset += len(group)
-        apply(control, base_turns, aligned_groups=groups)
+        # Same prediction, same slot IDs, same words. Drop auxiliary evidence only.
+        apply(control, list(turns), aligned_groups=groups)
         apply(words, turns, aligned_groups=aligned_groups)
         for a, b in zip(control, words, strict=True):
+            if a.speaker and a.speaker != b.speaker:
+                raise ValueError("Primary label changed")
             if (a.start_ms, a.end_ms, a.text, a.language) != (
                 b.start_ms,
                 b.end_ms,

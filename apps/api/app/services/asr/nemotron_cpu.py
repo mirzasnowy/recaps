@@ -26,7 +26,7 @@ def supported_activity(probability):
 
 
 def infer(path: Path, model_directory: Path, *, rotate: bool,
-          recover: bool = False) -> list[list[int]]:
+          recover: bool = False) -> list[list[int]] | dict[str, list[list[int]]]:
     import numpy as np
     import torch
     from scipy.optimize import linear_sum_assignment
@@ -95,15 +95,20 @@ def infer(path: Path, model_directory: Path, *, rotate: bool,
         weight = (0.5 * np.clip((distance - 50) / 50, 0, 1)).astype(np.float32)[:, None]
         activity = activity * (1 - weight) + shifted * weight
 
-    turns = []
-    active = supported_activity(activity) if rotate and recover else activity >= 0.45
-    for speaker, present in enumerate(active.T):
-        borders = np.flatnonzero(np.diff(np.r_[False, present, False]))
-        for left, right in zip(borders[::2], borders[1::2], strict=True):
-            start, end = int(left) * 10, min(int(right) * 10, stop_ms)
-            if start < end:
-                turns.append([start, end, speaker])
-    return sorted(turns)
+    def intervals(active):
+        turns = []
+        for speaker, present in enumerate(active.T):
+            borders = np.flatnonzero(np.diff(np.r_[False, present, False]))
+            for left, right in zip(borders[::2], borders[1::2], strict=True):
+                start, end = int(left) * 10, min(int(right) * 10, stop_ms)
+                if start < end:
+                    turns.append([start, end, speaker])
+        return sorted(turns)
+
+    primary = intervals(activity >= 0.45)
+    if rotate and recover:
+        return {"primary": primary, "supported": intervals(supported_activity(activity))}
+    return primary
 
 
 if __name__ == "__main__":
