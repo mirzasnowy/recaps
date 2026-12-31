@@ -1,9 +1,11 @@
-name: Speaker continuity audit
+name: Distant speech upload audit
 
 on:
   pull_request:
     paths:
       - 'eval/asr/word_continuity.py'
+      - 'apps/api/app/services/asr/nemotron_cpu.py'
+      - 'apps/api/app/services/asr/nemotron_upload.py'
       - 'apps/api/app/services/asr/diarization.py'
       - '.github/workflows/word-continuity.yml'
 
@@ -12,7 +14,7 @@ permissions:
 
 jobs:
   integration:
-    name: Speaker continuity on ${{ matrix.fixture }}
+    name: Distant speech upload on ${{ matrix.fixture }}
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -63,7 +65,8 @@ jobs:
           docker run --name "$container" --network none --read-only \
             --cpus 1 --memory 2300m --memory-swap 2300m --pids-limit 80 \
             --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
-            -e SOURCE_SHA=${{ github.event.pull_request.head.sha }} -e DIARIZATION_WORD_CONTINUITY=true -e PYTHONPATH=/app -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 \
+            -e DIARIZATION_NEMOTRON_RECOVER_ENGLISH=true -e DIARIZATION_WORD_CONTINUITY=true \
+            -e SOURCE_SHA=${{ github.event.pull_request.head.sha }} -e PYTHONPATH=/app -e HOME=/tmp -e HF_HOME=/tmp/hf -e HF_HUB_OFFLINE=1 \
             -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 -e NUMBA_CACHE_DIR=/tmp/numba \
             -v "$RUNNER_TEMP/speaker-input:/data:ro" -v "$RUNNER_TEMP/speaker-output:/tmp" \
             "recaps-speaker-word-audit:$GITHUB_RUN_ID" /app/.venv/bin/python -B \

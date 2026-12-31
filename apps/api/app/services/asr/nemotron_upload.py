@@ -52,6 +52,8 @@ def predict_upload(path: str, duration_ms: int, settings, *, language: str | Non
         rotate = settings.diarization_nemotron_rotate_english
         if rotate and language == "en" and duration_ms > 90000:
             args.append("--rotate")
+            if settings.diarization_nemotron_recover_english:
+                args.append("--recover")
         # The acoustic process only needs a local model and local WAV.
         env = {
             "HF_HUB_OFFLINE": "1",
